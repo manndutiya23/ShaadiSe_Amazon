@@ -1,0 +1,42 @@
+name: Feature
+description: Propose a user-facing capability or engineering improvement
+title: "[FEATURE] "
+labels: ["feature"]
+body:
+  - type: dropdown
+    id: workstream
+    attributes:
+      label: Workstream
+      options:
+        - Frontend / UX
+        - Backend / AWS
+        - Optimizer
+        - Shared contracts
+        - Infrastructure
+        - Cross-workstream
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options: ["P0 - Blocker", "P1 - High", "P2 - Normal"]
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: User problem / engineering need
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Contract / dependency impact
+      description: List schemas, endpoints, AWS services or workstreams affected.
