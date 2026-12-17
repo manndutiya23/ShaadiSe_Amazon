@@ -47,9 +47,9 @@ def test_request_id_is_generated_when_missing(client, valid_request):
 
 
 def test_internal_failure_never_leaks_details(client, valid_request, monkeypatch):
-    import app.api.optimize as route
+    import app.core.service as service
 
-    monkeypatch.setattr(route, "optimize", lambda request: {"status": "completed"})
+    monkeypatch.setattr(service, "optimize", lambda request: {"status": "completed"})
     response = client.post("/v1/optimize", json=valid_request)
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_ERROR"

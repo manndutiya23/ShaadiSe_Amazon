@@ -171,6 +171,31 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - Limits: greedy, so one wish can still lose to another; the weights are my defaults and are not tuned on real
     weddings; `must` dietary/age and `must` spatial rules are strong preferences, not filters; synthetic data only.
 
+- **Step 8 — Lambda handler (local only; nothing deployed)** (2026-12-17)
+  - `app/handler.py`, handler path **`app.handler.handler`**. One function, two kinds of event:
+    (1) HTTP-style events (API Gateway REST v1, HTTP API v2, Function URL; they carry `requestContext`, `httpMethod` or
+    `rawPath`) go to Mangum and the same FastAPI app as local development; (2) anything else is treated as a raw
+    `OptimizationRequest`: the event is the request and the return value is the `OptimizationResult`.
+  - Raw errors are exceptions so a state machine can `Catch` them by name: `InvalidOptimizationRequest` (the message lists
+    JSON pointers and rule names only, never submitted values) and `OptimizerFailure` (our result broke the contract).
+  - New `app/core/service.py` is the single pipeline (validate request, semantic checks, optimize, validate result) for
+    both entry points, so they cannot drift apart. `app/api/optimize.py` shrank to HTTP plumbing.
+  - Logging: one line per invocation, `event=optimize outcome=completed|rejected|invalid_result entry=http|invoke
+    requestId=... durationMs=... runId=... resultStatus=... guests=N tables=N assigned=N unassigned=N violations=N`. Only
+    counts and ids; no guest data (the optimizer's guest has no names anyway). The logger sets itself to INFO because
+    Lambda's root logger starts at WARNING. On Lambda, `requestId` is the Lambda request id (so a log line matches a
+    CloudWatch invocation) unless the caller sends `x-request-id`.
+  - Evidence: `pytest` 164 passed (25 new in `tests/test_handler.py`: raw, HTTP API v2, REST v1, base64 body, 400 envelope,
+    health, 404/405, request ids, no network connection opened, log content). Mutation checks: all 12 caught (event
+    detection flipped three ways, raw errors returned instead of raised, non-dict event accepted, context request id
+    ignored, logger level, result validation removed, success log removed, guest ids in the log, request validation
+    removed). `python tools/smoke_local.py` calls the handler with 6 events; all passed on the fixture and on a 450-guest
+    synthetic request. Live `uvicorn app.main:app` still serves `/health` and `POST /v1/optimize` (HTTP 200).
+  - Not proven: Mangum was tested with hand-written event samples, not with events captured from real API Gateway;
+    nothing ran in a Lambda runtime (that is Step 10 in the emulator and Step 13 on AWS).
+  - Limits: the "raw vs HTTP" test is by key (`requestContext`, `httpMethod`, `rawPath`); a raw request that someone
+    extends with such a key would be routed to Mangum, but the request schema forbids extra properties anyway.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -198,9 +223,11 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Step 8 — Lambda handler wrapper (Mangum for API-Gateway-style events, plus raw request) and a local smoke test.
-2. Steps 9-12 — Lambda handler, reproducible zip, emulator smoke test, invoke script.
-4. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
+1. Step 9 — reproducible Lambda zip with Docker (`public.ecr.aws/lambda/python:3.14`, runtime deps only, schemas copied
+   at build time, print size and sha256).
+2. Steps 10-12 — emulator smoke test, `LAMBDA.md` handoff for Mann, reproducible invoke script (dry-run) with CloudWatch
+   log fetch.
+3. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
 5. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 
 ## Open questions (to Mann / Laksh)

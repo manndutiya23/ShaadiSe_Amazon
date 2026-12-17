@@ -40,3 +40,16 @@ Error body: `{"error": {"code", "message", "details": [{"path", "rule", "message
 
 `changedGuestIds` lists guests who are newly seated, moved, or whose seat was released (for example cancelled guests).
 Unchanged existing assignments are returned as they were sent (same `source`, `locked` flag and `chairId`).
+
+## Errors when the Lambda is invoked directly (not through API Gateway)
+
+When the event is a raw `OptimizationRequest` (for example from a Step Functions task) the function does not return an
+HTTP envelope. It returns the `OptimizationResult` on success and **raises** on failure:
+
+| Error name | Meaning | Retry? |
+| --- | --- | --- |
+| `InvalidOptimizationRequest` | The event is not a valid request (schema or semantic problem). The message lists JSON pointers and rule names only, for example `2 schema violation(s): /guests/0/id (format); / (required)`. | No: the same input fails again. |
+| `OptimizerFailure` | Our own result broke the shared contract. A bug on our side. | Once is fine; then report it to Gandharva. |
+
+Through API Gateway the same two cases are HTTP 400 `VALIDATION_ERROR` and HTTP 500 `INTERNAL_ERROR`. A plan with
+`status: "infeasible"` is a normal successful return, not an error.

@@ -15,9 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from app.core.contracts import ContractValidationError, validate_request, validate_result
-from app.core.optimizer import optimize
-from app.core.semantics import validate_request_semantics
+from app.core.service import RequestRejected, ResultInvalid, run_optimization
 
 logger = logging.getLogger("shaadise.optimizer")
 
@@ -26,7 +24,10 @@ router = APIRouter()
 
 def _request_id(request: Request) -> str:
     supplied = request.headers.get("x-request-id", "").strip()
-    return supplied[:128] if supplied else str(uuid.uuid4())
+    if supplied:
+        return supplied[:128]
+    aws = request.scope.get("aws.context")  # set by Mangum on Lambda: lets API logs match CloudWatch's request id
+    return str(getattr(aws, "aws_request_id", "") or uuid.uuid4())
 
 
 def _error(status: int, code: str, message: str, request_id: str, details: list[Any] | None = None):
@@ -41,22 +42,14 @@ async def optimize_endpoint(request: Request):
     try:
         payload = json.loads(await request.body())
     except (ValueError, UnicodeDecodeError):
+        logger.info("event=optimize outcome=rejected entry=http requestId=%s reason=not_json", request_id)
         return _error(400, "VALIDATION_ERROR", "The request body is not valid JSON.", request_id)
 
     try:
-        validate_request(payload)
-        validate_request_semantics(payload)
-    except ContractValidationError as exc:
-        logger.info("request rejected: %d schema violation(s) requestId=%s", exc.total, request_id)
+        result = run_optimization(payload, request_id=request_id, entry="http")
+    except RequestRejected as exc:
         return _error(400, "VALIDATION_ERROR", "The request contains invalid fields.", request_id, exc.details)
-
-    result = optimize(payload)
-
-    try:
-        validate_result(result)
-    except ContractValidationError as exc:
-        # Our own bug, not the caller's. Log rule names only; never return internals.
-        logger.error("optimizer produced an invalid result: %s requestId=%s", exc.details[:3], request_id)
+    except ResultInvalid:
         return _error(500, "INTERNAL_ERROR", "The optimizer could not produce a valid result.", request_id)
 
     return JSONResponse(content=result, headers={"x-request-id": request_id})
