@@ -13,15 +13,15 @@ Open `ShaadiSe.code-workspace` in VS Code: **File → Open Workspace from File**
 
 ## First-time setup
 
-Run once at the repository root:
+From the repository root, verify the required versions and install the committed dependencies:
 
 ```powershell
 node --version
 npm --version
-npm install
+npm ci
 ```
 
-This installs the JavaScript workspaces and creates the root `package-lock.json`; commit that file. Later installs should use `npm ci`.
+Expected versions are Node.js `26.14.0` and npm `11.21.3`. The root `package-lock.json` is committed, so `npm ci` is the standard setup command. Use `npm install` only when intentionally changing dependencies or workspace manifests, then commit the updated lockfile.
 
 ### Python optimizer environment
 
