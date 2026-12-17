@@ -1,0 +1,15 @@
+{
+  "id": "70000000-0000-4000-8000-000000000001",
+  "eventId": "20000000-0000-4000-8000-000000000001",
+  "type": "keep_together",
+  "subjectType": "family_group",
+  "subjectIds": [
+    "mehta-family"
+  ],
+  "priority": "must",
+  "source": "manual",
+  "status": "active",
+  "description": "Keep the Mehta family together when capacity permits.",
+  "createdAt": "2026-12-17T10:00:00Z",
+  "updatedAt": "2026-12-17T10:00:00Z"
+}
