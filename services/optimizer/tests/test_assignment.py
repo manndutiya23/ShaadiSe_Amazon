@@ -122,23 +122,6 @@ def test_table_labels_use_natural_order(valid_request):
     assert first_table == tables[1]["id"]  # "Table 2"
 
 
-def test_existing_assignments_are_refused_until_locks_are_implemented(valid_request):
-    valid_request["existingAssignments"] = [
-        {
-            "guestId": valid_request["guests"][0]["id"],
-            "tableId": valid_request["venue"]["tables"][0]["id"],
-            "locked": True,
-            "source": "manual",
-        }
-    ]
-
-    result = run(valid_request)
-
-    assert result["status"] == "failed"
-    assert result["errorCode"] == "NOT_IMPLEMENTED"
-    assert result["assignments"] == []
-
-
 def test_duplicate_ids_are_rejected_by_the_endpoint(client, valid_request):
     valid_request["guests"][1]["id"] = valid_request["guests"][0]["id"]
 

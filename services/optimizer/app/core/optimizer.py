@@ -4,14 +4,16 @@ The optimizer is deterministic, has no database/network access and never publish
 it takes an already validated OptimizationRequest dict and returns an OptimizationResult
 dict (a proposal only). Persisting or publishing is done by Node-owned workflow logic.
 
-Current capability (Step 4): capacity-respecting, unique, deterministic table assignment that
+Current capability (Step 5): capacity-respecting, unique, deterministic table assignment that
 keeps families, couples and guardians together where capacity allows, enforces hard keep_together /
-keep_apart / mustNotSitWith rules, detects conflicts, and reports every split and every unmet
-constraint. Locks and spatial scoring are not implemented yet.
+keep_apart / mustNotSitWith rules, detects conflicts, preserves locked assignments, keeps valid
+existing assignments (targeted re-optimization), and reports every split, unmet constraint and
+changed guest. Spatial scoring and soft-preference optimisation are not implemented yet.
 """
 
 from __future__ import annotations
 
+import copy
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
@@ -19,7 +21,8 @@ from typing import Any
 from app.constraints.evaluate import evaluate
 from app.constraints.resolve import resolve_constraints
 from app.solver.assign import assign_guests, natural_key
-from app.solver.groups import build_blocks
+from app.solver.existing import plan_fixed
+from app.solver.groups import build_blocks, build_units
 
 
 def utc_now_iso() -> str:
@@ -60,38 +63,46 @@ def _family_split_reports(
     return reports
 
 
-def optimize(request: dict[str, Any], *, generated_at: str | None = None) -> dict[str, Any]:
+def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_unlocked: bool = True) -> dict[str, Any]:
     """Return a proposal for ``request``.
 
     ``generated_at`` exists so tests can pin the only non-deterministic field.
+    ``keep_unlocked=False`` would let unlocked existing assignments be reshuffled; no API field requests it yet
+    (open question for Mann), so the endpoint always uses the default of keeping valid existing assignments.
     """
     result = _base(request, generated_at)
 
-    if request["existingAssignments"]:
-        # Honouring locks is Step 5. Refuse rather than silently ignore a lock.
-        result.update(
-            status="failed",
-            errorCode="NOT_IMPLEMENTED",
-            errorMessage="Existing assignments and locks are not supported yet.",
-        )
-        return result
-
     guests = request["guests"]
     tables = request["venue"]["tables"]
+    existing = request["existingAssignments"]
     active = [g for g in guests if g["status"] == "active"]
 
     resolved = resolve_constraints(guests, request["constraints"])
     blocks = build_blocks(active, [(r.id, r.members) for r in resolved.keep_together_hard], resolved.apart)
-    placement = assign_guests(guests, tables, blocks.units, resolved.apart)
+    rejected = set(blocks.rejected_constraint_ids)
+    plan = plan_fixed(
+        existing,
+        guests,
+        tables,
+        resolved.apart,
+        [r.members for r in resolved.keep_together_hard if r.id not in rejected],
+        keep_unlocked=keep_unlocked,
+    )
+    placement = assign_guests(guests, tables, blocks.units, resolved.apart, fixed=plan.fixed)
     seat_of = dict(placement.pairs)
     table_order = {t["id"]: i for i, t in enumerate(sorted(tables, key=lambda t: (natural_key(t["label"]), t["id"])))}
 
+    # Fixed guests keep their original record (source, lock flag, chair); everyone else is a new optimizer seat.
     result["assignments"] = [
-        {"guestId": guest_id, "tableId": table_id, "locked": False, "source": "optimizer"}
+        copy.deepcopy(plan.records[guest_id])
+        if guest_id in plan.records
+        else {"guestId": guest_id, "tableId": table_id, "locked": False, "source": "optimizer"}
         for guest_id, table_id in placement.pairs
     ]
-    # With no existing assignments, every placed guest is a change.
-    result["changedGuestIds"] = sorted(seat_of)
+    before = {a["guestId"]: a["tableId"] for a in existing}
+    result["changedGuestIds"] = sorted(
+        {g for g, t in seat_of.items() if before.get(g) != t} | {g for g in before if g not in seat_of}
+    )
 
     cancelled = len(guests) - len(active)
     tables_used = len(set(seat_of.values()))
@@ -113,6 +124,28 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None) -> dic
         "Couples and guardians with their dependants are kept together whenever one table has room.",
     ]
 
+    if existing:
+        kept_locked = len(plan.locked)
+        kept_unlocked = len(plan.fixed) - kept_locked
+        explanations.append(
+            f"Kept {kept_locked} locked and {kept_unlocked} unlocked existing assignment(s) unchanged. "
+            f"{len(result['changedGuestIds'])} guest(s) changed (newly seated, moved or released)."
+        )
+        reasons = Counter(plan.released.values())
+        labels = {
+            "cancelled": "Released the seat(s) of {n} cancelled guest(s).",
+            "unknown": "Dropped {n} existing assignment(s) for guests that are not in this request.",
+            "table_missing": "{n} existing assignment(s) pointed to a table that is no longer in the venue.",
+            "capacity": "Moved {n} guest(s) because their table is over capacity.",
+            "apart": "Moved {n} guest(s) to respect a must-not-sit-together rule.",
+            "keep_together": "Moved {n} guest(s) to satisfy a hard keep-together constraint.",
+            "locked_over_capacity": "Released {n} locked guest(s) because more were locked to a table than it has seats.",
+            "reshuffle": "Re-optimized {n} unlocked guest(s).",
+        }
+        for reason in sorted(reasons):
+            explanations.append(labels[reason].format(n=reasons[reason]))
+    violations.extend(plan.violations)
+
     # Hard constraints that clash with must-not-sit-together rules were not applied.
     for constraint_id in blocks.rejected_constraint_ids:
         text = description_of[constraint_id]
@@ -126,10 +159,18 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None) -> dic
         )
         explanations.append(
             f"Constraint '{text}' cannot be met: some of its guests must not sit with each other. "
-            "The must-not-sit-together rule was kept."
+            "The must-not-sit-together rule was kept. Alternatives: change one of the two rules to 'prefer', "
+            "or remove one of them."
         )
 
-    violations.extend(evaluate(resolved, seat_of, table_order, set(blocks.rejected_constraint_ids)))
+    evaluated = evaluate(resolved, seat_of, table_order, rejected)
+    violations.extend(evaluated)
+    for violation in evaluated:
+        if violation["code"] in ("CONSTRAINT_VIOLATED", "MUST_NOT_SIT_WITH_VIOLATED"):
+            explanations.append(
+                f"{violation['message']} Alternatives: lower its priority to 'prefer', add table capacity, "
+                "or unlock or move the guests involved."
+            )
 
     for constraint, reason in resolved.not_applied:
         if reason == "subject":
@@ -172,21 +213,32 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None) -> dic
                 "affectedTableIds": table_ids,
             }
         )
-    for group, why in [(g, "no table had enough free seats") for g in placement.split_units] + [
-        (g, "a must-not-sit-together rule applies inside the group") for g in blocks.loosened_units
-    ]:
+
+    loosened = set(blocks.loosened_units)
+    for unit in sorted(build_units(active), key=lambda u: u.guest_ids):
+        if len(unit) < 2:
+            continue
+        seated_tables = {seat_of[g] for g in unit.guest_ids if g in seat_of}
+        unseated = [g for g in unit.guest_ids if g not in seat_of]
+        if not seated_tables or (len(seated_tables) == 1 and not unseated):
+            continue  # fully together, or fully unseated (reported as a capacity problem instead)
+        why = (
+            "a must-not-sit-together rule applies inside the group"
+            if unit.guest_ids in loosened
+            else "no single table could take the whole group (capacity, must-not-sit rules or locked seats)"
+        )
         violations.append(
             {
                 "severity": "warning",
                 "code": "GROUP_SPLIT",
-                "message": f"A couple or guardian group of {len(group)} guests could not be seated together: {why}.",
-                "affectedGuestIds": list(group),
-                "affectedTableIds": sorted({seat_of[g] for g in group if g in seat_of}, key=lambda t: table_order[t]),
+                "message": f"A couple or guardian group of {len(unit)} guests could not be seated together: {why}.",
+                "affectedGuestIds": list(unit.guest_ids),
+                "affectedTableIds": sorted(seated_tables, key=lambda t: table_order[t]),
             }
         )
-        explanations.append(f"A couple or guardian group of {len(group)} guests was separated because {why}.")
+        explanations.append(f"A couple or guardian group of {len(unit)} guests was separated because {why}.")
 
-    explanations.append("Locks and venue-position rules are not applied yet.")
+    explanations.append("Venue-position rules are not applied yet.")
     if cancelled:
         explanations.append(f"Skipped {cancelled} cancelled guest(s).")
     result["explanations"] = explanations

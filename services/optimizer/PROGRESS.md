@@ -77,6 +77,36 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     method found no seat, not that none exists. `prefer` / `low` constraints are only reported (Step 7 optimises them).
     Spatial constraint types are counted in the explanations and not applied (Step 6).
 
+- **Step 5 — locks, kept assignments, targeted re-optimization** (2026-12-17)
+  - `app/solver/existing.py` decides which existing assignments stay: locked ones always (own `locked` flag, or its
+    table is `locked`, or its chair is `locked`); unlocked ones stay while still valid, to minimise movement. An
+    unlocked assignment is released only for: cancelled/unknown guest, missing table, table over capacity, a
+    must-not-sit clash with a locked or earlier seat, or splitting a hard keep_together set (it then moves to the
+    anchor table: a locked member's table, else the table with most members).
+  - `app/solver/assign.py` takes the fixed seats as given. Guests who are not yet seated (new, released, unassigned)
+    join already seated partners first, then the family's main table, then the normal best-fit rules. Found and fixed
+    a gap while testing: tables of already fully seated family members were not counted as family tables.
+  - Result: fixed guests keep their original record (source, lock flag, chair id). `changedGuestIds` = guests newly
+    seated, moved, or whose seat was released (cancelled/unknown). Re-running a result as `existingAssignments`
+    changes nothing.
+  - New violation codes: `LOCKED_OVER_CAPACITY` (error: capacity wins, the extra locked guests are released),
+    `LOCKED_TABLE_MISSING` (error), `LOCKED_GUEST_CANCELLED` (warning). Hard-constraint conflicts and unmet hard
+    constraints now also add an "Alternatives" sentence to the explanations (the brief asks for alternatives).
+  - `GROUP_SPLIT` is now computed from the final seating for every couple/guardian group, so it also covers splits
+    that come from existing seats.
+  - Request semantics: duplicate guest or chair in `existingAssignments`, or a chair that is not on its table, give
+    400. `optimize(..., keep_unlocked=False)` exists for a full reshuffle of unlocked guests but is NOT reachable from
+    the API (see open questions).
+  - Evidence: `pytest` 85 passed. Mutation checks: never keeping unlocked seats failed 5 tests, ignoring locks failed 7,
+    ignoring table/chair locks failed 2 (after I strengthened a chair-lock test that had passed by luck), removing
+    "join seated relatives" and "family tables from seated members" each failed a dedicated test, and breaking
+    `changedGuestIds` failed 16. Scale tests: with 1 in 7 seats locked and 4 guests cancelled, only those 4 changed
+    and every locked record was identical; adding 15 new guests changed only those 15; shuffling input order gave
+    identical output. Live uvicorn on the fixture: re-run gave `changed: []`; lock + cancel + new Mehta cousin gave
+    `changed` = the cancelled guest and the new guest, new cousin seated at the Mehta table, lock preserved.
+  - Limits: unlocked couple/guardian groups that are already split in the existing plan are reported (`GROUP_SPLIT`)
+    but not repaired; only hard keep_together splits are repaired. Still greedy, not exact.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -89,6 +119,10 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   at one table; `keep_apart` keeps different subjects apart (members of one subject may share). Only `priority: must`
   is hard. Constraint `parameters` is not used yet. (Confirm all of this with Mann.)
 - `infeasible` also covers an unmet hard constraint, not only a capacity shortage.
+- Locks: an assignment is locked if its own flag, its table's `locked`, or its chair's `locked` is set (table/chair
+  lock = freeze what is already there; new guests may still use free seats of a locked table). Capacity beats locks.
+  An unlocked existing assignment is kept when valid; there is no API field to ask for a full reshuffle yet.
+- `changedGuestIds` includes guests whose seat was released (cancelled/unknown), not only seated ones.
 - Couple detection uses a working list of relationship words (`spouse`, `partner`, `husband`, `wife`, `fiance(e)`),
   case-insensitive, declared by either guest (`app/solver/groups.py`). Needs Mann's agreed vocabulary.
 - A couple or guardian group that links two different `familyGroupId`s is placed with the alphabetically first family.
@@ -97,8 +131,8 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Step 5 — locks and targeted re-optimization (`existingAssignments`, `changedGuestIds`).
-2. Steps 6-7 — spatial scoring, soft preferences, metrics, 400-500 guest timing.
+1. Step 6 — spatial scoring from venue geometry (entrance, stage, dance floor, no-placement zones).
+2. Step 7 — soft preferences (prefer/low), objective weights, metrics, 400-500 guest timing.
 3. Steps 8-12 — Lambda handler, reproducible zip, emulator smoke test, invoke script.
 4. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
 5. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
@@ -112,4 +146,14 @@ Messages drafted for Gandharva to send; no answers received yet.
   copying schemas into the zip at build time, route name `POST /v1/optimize`, contract gaps
   (relationship vocabulary, `mode`, `objectiveWeights`, constraint `parameters`, `relationship_group` IDs,
   `infeasible` meaning, capacity vs chairs), candidate-constraint schema for Bedrock.
+- Mann (found in the docs while checking assumptions): `PROJECT_BRIEF.md` TypeScript sketches differ from the committed
+  schemas (`relatedGuestId` vs `guestId`, `rotation` vs `rotationDegrees`, `lockedAssignmentIds` that the schema does
+  not have, Venue without `tables`). I follow the schemas as AGENTS.md says; the brief may need a docs fix.
+- Mann/Laksh: what does a table lock or chair lock mean exactly (my reading: freeze the guests already there)?
+- Mann: how should Node ask for a full re-shuffle of unlocked guests (my proposal: `objectiveWeights.movementPenalty`
+  = 0, or a new optional request flag)? Today the optimizer always keeps valid unlocked seats.
+- Mann: does Node turn accessibility/age/VIP flags into explicit constraints (the brief says presets create editable
+  constraints) or should the optimizer apply them implicitly? Needed for Step 6/7.
+- Confirmed by the brief (no longer open): `spouse` is the documented couple word, reciprocal duplicates are
+  discouraged, `must` is hard and `prefer`/`low` are soft, `mode` is only a preset label, capacity is authoritative.
 - Laksh: is `position` a centre or top-left, and rotation pivot; how violation codes/explanations are shown.
