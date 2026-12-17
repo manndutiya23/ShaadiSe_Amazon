@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/venue-object.schema.json",
+  "title": "VenueObject",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "type",
+    "position",
+    "dimensions",
+    "rotationDegrees"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "enum": [
+        "stage",
+        "mandap",
+        "dance_floor",
+        "entrance",
+        "exit",
+        "walkway",
+        "pillar",
+        "buffet",
+        "service_area",
+        "no_placement_zone",
+        "decoration"
+      ]
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height"
+      ],
+      "properties": {
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "rotationDegrees": {
+      "type": "number",
+      "minimum": -360,
+      "maximum": 360
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "properties": {
+      "type": "object"
+    }
+  }
+}
