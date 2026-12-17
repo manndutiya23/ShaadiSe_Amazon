@@ -56,6 +56,27 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - Still not implemented: constraints (Step 4), locks (Step 5), venue geometry (Step 6), soft preferences (Step 7).
     Tables are chosen by label order only, so family tables are not yet placed near each other.
 
+- **Step 4 — hard constraints and conflict detection** (2026-12-17)
+  - `app/constraints/resolve.py` turns active `keep_together` / `keep_apart` constraints (plus each guest's
+    `mustNotSitWithGuestIds`) into guest sets. `app/solver/groups.py` glues guests into blocks with precedence:
+    must-apart rules > hard keep_together > couple/guardian units. `app/solver/assign.py` never puts a must-apart pair at
+    one table. `app/constraints/evaluate.py` re-checks the finished proposal, so a broken hard rule is always reported.
+  - New violation codes: `CONSTRAINT_CONFLICT` (error: a hard keep_together clashes with a must-apart rule; the
+    apart rule wins and the clashing constraint is not applied), `CONSTRAINT_VIOLATED` (error, hard constraint unmet,
+    e.g. a group bigger than any table), `CONSTRAINT_NOT_MET` (compromise, soft constraint unmet),
+    `MUST_NOT_SIT_WITH_VIOLATED` (error), `HARD_CONSTRAINT_UNSATISFIABLE` (error: seats exist but apart rules forbid
+    them), `CONSTRAINT_SUBJECT_UNKNOWN` and `CONSTRAINT_NOT_APPLIED` (warnings), and `GROUP_SPLIT` when an apart rule
+    forces a couple/guardian group apart.
+  - `status` is now `infeasible` if any guest is unseated or any violation has severity `error`; the proposal is still a
+    best effort. Warnings and compromises keep `completed`.
+  - Evidence: `pytest` 63 passed. Mutation checks: ignoring apart rules in placement failed 7 tests, in block merging
+    failed 2, and silencing the evaluator failed 3. Live uvicorn: the fixture is `completed` with its must-keep-together
+    and must-not-sit-with rules honoured; a request with a conflicting keep_together/keep_apart pair is `infeasible`
+    with a `CONSTRAINT_CONFLICT` error.
+  - Limits: the placement is a greedy heuristic, not an exact solver. A `HARD_CONSTRAINT_UNSATISFIABLE` result means this
+    method found no seat, not that none exists. `prefer` / `low` constraints are only reported (Step 7 optimises them).
+    Spatial constraint types are counted in the explanations and not applied (Step 6).
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -63,6 +84,11 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 - Table `capacity` is the seat limit; `chairs` is ignored and no `chairId` is assigned yet (capacity vs chairs is open).
 - `infeasible` means a partial proposal plus an error violation; `changedGuestIds` is every placed guest when there
   are no existing assignments.
+- Constraint subjects: `guest` subjectIds are guest UUIDs; `family_group` subjectIds are `familyGroupId` strings;
+  `relationship_group` is undefined, so it is reported and not applied. `keep_together` seats the union of all subjects
+  at one table; `keep_apart` keeps different subjects apart (members of one subject may share). Only `priority: must`
+  is hard. Constraint `parameters` is not used yet. (Confirm all of this with Mann.)
+- `infeasible` also covers an unmet hard constraint, not only a capacity shortage.
 - Couple detection uses a working list of relationship words (`spouse`, `partner`, `husband`, `wife`, `fiance(e)`),
   case-insensitive, declared by either guest (`app/solver/groups.py`). Needs Mann's agreed vocabulary.
 - A couple or guardian group that links two different `familyGroupId`s is placed with the alphabetically first family.
@@ -71,8 +97,8 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Step 4 — hard constraints (keep_together, keep_apart, mustNotSitWith), conflict detection, infeasible outputs.
-2. Steps 5-7 — locks and re-optimization, spatial scoring, soft preferences, metrics, 400-500 guest timing.
+1. Step 5 — locks and targeted re-optimization (`existingAssignments`, `changedGuestIds`).
+2. Steps 6-7 — spatial scoring, soft preferences, metrics, 400-500 guest timing.
 3. Steps 8-12 — Lambda handler, reproducible zip, emulator smoke test, invoke script.
 4. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
 5. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
