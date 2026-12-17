@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/seating-constraint.schema.json",
+  "title": "SeatingConstraint",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "eventId",
+    "type",
+    "subjectType",
+    "subjectIds",
+    "priority",
+    "source",
+    "status",
+    "description",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "enum": [
+        "keep_together",
+        "keep_apart",
+        "near_entrance",
+        "near_stage",
+        "accessible_route",
+        "dietary_grouping",
+        "family_proximity",
+        "age_preference",
+        "avoid_activity_area"
+      ]
+    },
+    "subjectType": {
+      "enum": [
+        "guest",
+        "family_group",
+        "relationship_group"
+      ]
+    },
+    "subjectIds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "targetObjectId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "priority": {
+      "enum": [
+        "must",
+        "prefer",
+        "low"
+      ]
+    },
+    "source": {
+      "enum": [
+        "manual",
+        "ai",
+        "preset",
+        "system"
+      ]
+    },
+    "status": {
+      "enum": [
+        "pending_approval",
+        "active",
+        "rejected",
+        "disabled"
+      ]
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "parameters": {
+      "type": "object"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
