@@ -524,27 +524,27 @@ No public coordinator registration. Do not assume a Cognito group alone is suffi
 
 ## 11. Technical architecture
 
-### Locked technology and service decisions
+### Technology and service directions (implementation pending)
 
-| Layer | Technology / AWS service | Owner | Decision |
-|---|---|---|---|
-| Web application | React + TypeScript | Laksh | Selected |
-| 2D venue editor | React Konva | Laksh | Locked |
-| 3D walkthrough | Three.js + React Three Fiber | Laksh | Selected direction |
-| Application backend | Node.js + TypeScript | Mann | Selected |
-| Optimizer service | Python + FastAPI | Gandharva | Selected; Gandharva is comfortable with Python |
-| Repository | Monorepo | All; Mann coordinates | Locked |
-| Identity | Amazon Cognito User Pools | Mann | Locked |
-| Primary database | Amazon DynamoDB | Mann | Selected |
-| Object storage | Amazon S3 | Mann | Selected |
-| Event-driven compute | AWS Lambda | Mann | Required architecture component |
-| Workflow orchestration | AWS Step Functions | Mann | Locked for seating optimization |
-| AI interpretation | Amazon Bedrock | Mann integrates; product behavior jointly defined | Selected |
-| Frontend hosting | AWS Amplify Hosting | Mann | Architecture A |
-| API entry point | API Gateway HTTP API | Mann | Architecture A |
-| Application API | Node.js + TypeScript on AWS Lambda | Mann | Architecture A; Node remains the application backend |
-| Optimizer runtime | Python + FastAPI on AWS Lambda with an ASGI adapter | Gandharva | Architecture A; deterministic optimizer only |
-| Logs/monitoring | Amazon CloudWatch | Mann | Selected |
+| Layer | Technology / AWS service | Owner | Current direction | Status |
+|---|---|---|---|---|
+| Web application | React + TypeScript | Laksh | Selected design direction | Pending |
+| 2D venue editor | React Konva | Laksh | Selected design direction | Pending |
+| 3D walkthrough | Three.js + React Three Fiber | Laksh | Selected design direction | Pending |
+| Application backend | Node.js + TypeScript | Mann | Node owns application data and authorization | Pending |
+| Optimizer service | Python + FastAPI | Gandharva | Deterministic proposal only; no direct DB writes | Pending |
+| Repository | Monorepo | All; Mann coordinates | Monorepo structure | Pending |
+| Identity | Amazon Cognito User Pools | Mann | Owner/coordinator identity | Pending |
+| Primary database | Amazon DynamoDB | Mann | Event-scoped application state | Pending |
+| Object storage | Amazon S3 | Mann | Uploads, exports, assets and workflow snapshots | Pending |
+| Event-driven compute | AWS Lambda | Mann | Node API, optimizer, ingestion and discrete workflow tasks | Pending |
+| Workflow orchestration | AWS Step Functions Standard | Mann | Orchestrates seating optimization | Pending |
+| AI interpretation | Amazon Bedrock | Mann integrates; product behavior jointly defined | Proposes structured constraints for user approval | Pending |
+| Frontend hosting | AWS Amplify Hosting | Mann | Architecture A | Pending |
+| API entry point | API Gateway HTTP API | Mann | Architecture A → Node Lambda | Pending |
+| Application API runtime | Node.js + TypeScript on AWS Lambda | Mann | Architecture A; Node remains the application backend | Pending |
+| Optimizer runtime | Python + FastAPI on AWS Lambda with an ASGI adapter | Gandharva | Architecture A; deterministic optimizer only | Pending |
+| Logs/monitoring | Amazon CloudWatch | Mann | Operational logs and metrics | Pending |
 
 The AWS list is not decorative. The product should rely on AWS for identity, persistence, object storage, asynchronous processing, optimization orchestration, AI interpretation, deployment and operational visibility. However, service count is not the goal: every listed service must have an implemented and demonstrable responsibility.
 
@@ -885,6 +885,8 @@ interface OptimizationResult {
 The optimizer returns a proposal and explanation. It must not write to DynamoDB, publish a plan, or mutate the canonical application state. Node/Lambda workflow tasks validate and persist the proposal.
 
 ### Plan revision
+
+A **plan revision** is a versioned snapshot of the seating plan, not a change to the project roadmap. After a published plan needs changes, the system creates a new editable draft based on the previous published snapshot. The owner reviews and publishes that draft as a new revision. Earlier published versions remain unchanged; rolling back creates another revision based on an older snapshot rather than erasing history.
 
 ```ts
 interface PlanRevision {
@@ -1363,7 +1365,7 @@ Do not sacrifice a stable end-to-end product path for an unintegrated feature wi
 - Team: Mann (platform/AWS/backend), Laksh (frontend/UX/2D/3D), Gandharva (Python optimizer/AI constraint intelligence).
 - React + TypeScript frontend; Node.js + TypeScript backend; Python + FastAPI optimizer.
 - Monorepo.
-- React Konva locked for 2D.
+- React Konva is the selected 2D editor direction; implementation remains pending.
 - Cognito, DynamoDB, S3, Lambda and Step Functions are core AWS architecture components; Step Functions orchestrates seating optimization.
 - Node remains the application backend; Python optimizer does not directly write application data.
 
