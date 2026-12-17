@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/guest.schema.json",
+  "title": "Guest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "eventId",
+    "fullName",
+    "familyGroupId",
+    "relationshipToCouple",
+    "relationshipToGuests",
+    "dietaryPreference",
+    "status",
+    "createdAt",
+    "updatedAt"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "age"
+      ]
+    },
+    {
+      "required": [
+        "ageGroup"
+      ]
+    }
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "fullName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "age": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120
+    },
+    "ageGroup": {
+      "enum": [
+        "child",
+        "adult",
+        "elderly"
+      ]
+    },
+    "familyGroupId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "relationshipToCouple": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "relationshipToGuests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "guestId",
+          "relationship"
+        ],
+        "properties": {
+          "guestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relationship": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      }
+    },
+    "dietaryPreference": {
+      "enum": [
+        "vegetarian",
+        "non_vegetarian",
+        "jain",
+        "vegan"
+      ]
+    },
+    "accessibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mobilityAssistance": {
+          "type": "boolean"
+        },
+        "wheelchairAccess": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "preferredCompanionIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "mustNotSitWithGuestIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "guardianGuestId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "isVip": {
+      "type": "boolean"
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "status": {
+      "enum": [
+        "active",
+        "cancelled"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
