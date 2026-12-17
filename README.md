@@ -20,7 +20,7 @@ ShaadiSe helps couples and wedding coordinators turn a large guest list and a re
 - **Optimizer:** FastAPI 0.168.1 + Uvicorn 0.58.0 + Mangum 0.22.0; Lambda runtime `python3.14`.
 - **Contracts:** JSON Schema Draft 2020-12 in `packages/contracts/schemas/` is canonical.
 
-All JavaScript package versions are pinned in workspace manifests. Run `npm install` once at the root to create the single root `package-lock.json`, then commit it. Use `npm ci` for subsequent clean installs.
+All JavaScript package versions are pinned in workspace manifests. The root `package-lock.json` has been generated and committed. Use `npm ci` for reproducible installs after cloning or pulling the repository. Use `npm install` only when intentionally changing dependencies or workspace manifests, and commit the resulting lockfile with that change.
 
 ## Repository structure
 
@@ -50,15 +50,15 @@ Open `ShaadiSe.code-workspace` in VS Code (File → Open Workspace from File).
 
 ### 2. Install JavaScript workspaces
 
-Run once from the repository root:
+From the repository root, verify the required versions and install the committed dependencies:
 
 ```powershell
 node --version
 npm --version
-npm install
+npm ci
 ```
 
-This installs the JavaScript workspaces and generates the single root `package-lock.json`. Commit that lockfile. From then on, use `npm ci` for reproducible installs.
+Expected versions are Node.js `26.14.0` and npm `11.21.3`. The committed root `package-lock.json` makes `npm ci` the standard setup command for every teammate. Use `npm install` only when intentionally changing dependencies or workspace manifests, then commit the updated lockfile.
 
 ### 3. Set up the Python optimizer
 
