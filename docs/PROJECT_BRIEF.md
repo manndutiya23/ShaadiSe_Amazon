@@ -797,8 +797,7 @@ interface Chair {
   rotation?: number;
   assignedGuestId?: string;
   locked: boolean;
-}
-```
+}```
 
 A table may be represented as a venue object plus seating-specific data; choose one canonical representation at Checkpoint 0. Do not maintain two conflicting copies of its position/capacity. Capacity must agree with chair count when chair-level mode is active.
 
@@ -998,3 +997,421 @@ Exact workspace tooling (npm/pnpm/Turborepo or another familiar setup) is decide
 
 - Keep one repository with clear ownership by directory/workstream.
 - Use short-lived branches or PRs for significant changes; integrate frequently.
+- Commit `.env.example`; ignore `.env`, credentials, tokens, local data and build outputs.
+- Never commit AWS access keys, Cognito secrets, Bedrock credentials or real guest data.
+- Keep synthetic fixtures in version control and label them.
+- Use small, descriptive commits.
+- Run a clean-clone setup test before submission.
+
+### Shared contract rule
+
+No one independently invents a guest, venue, constraint, assignment or optimization-result schema. If a change is needed, propose it in `packages/contracts`, update fixtures/tests and notify affected owners before merging.
+
+---
+
+## 15. Team responsibilities and independent workstreams
+
+Work is divided by technical ownership, not by isolated feature silos. Each person must be able to make progress independently against the agreed contracts. Ownership means accountability for a testable deliverable, not that nobody else can review or contribute.
+
+### Mann — Platform architecture, AWS/backend and integration owner
+
+**Primary responsibilities**
+- Own Node.js + TypeScript application API and application business rules.
+- Own AWS architecture, Cognito, DynamoDB, S3, Lambda, Step Functions, Bedrock integration, deployment and CloudWatch visibility.
+- Define and maintain shared API/data contracts with Laksh and Gandharva.
+- Implement event membership and backend authorization checks.
+- Own optimization workflow initiation/status and integration between Node, Step Functions and Python optimizer.
+- Own import/export service integration and persistence boundaries.
+- Coordinate integration checkpoints, deployment readiness and final release verification.
+
+**Independent proof deliverables**
+- Running Node API skeleton with health endpoint.
+- Cognito owner sign-in and verified JWT path.
+- Event/role authorization middleware with tests.
+- DynamoDB read/write proof for one event-scoped record.
+- S3 presigned upload proof and import status path.
+- Step Functions execution started from Node and a visible status/result path.
+- API examples and contract tests.
+
+**Integration checkpoints**
+- C0: freeze API contracts, AWS account/region, service availability and deployment approach.
+- C1: working API skeleton, auth middleware, event model and sample responses.
+- C2: DynamoDB/S3 integration and optimizer workflow skeleton; UI can continue against stable API fixtures.
+- C3: end-to-end import and optimization proposal flows connected locally/deployed.
+- C4: publish/revision/guest lookup and exports integrated; authorization verified.
+- C5: release freeze, AWS proof, clean deployment and final demo sign-off.
+
+### Laksh — Frontend, UX, 2D venue editor and 3D experience
+
+**Primary responsibilities**
+- Own product UI/UX and first-time user journey.
+- Build React + TypeScript frontend.
+- Build editable 2D venue canvas using React Konva.
+- Build immersive 3D walkthrough using Three.js + React Three Fiber.
+- Maintain synchronization between 2D/3D views through canonical venue geometry.
+- Build guest import, validation, seating review, manual editing, publication, guest lookup and directions interfaces against shared contracts.
+- Build AI constraint preview/confirmation UX and optimization status/explanation views.
+- Own visual polish, responsive layout, loading/empty/error states and demo usability.
+
+**Independent proof deliverables**
+- Main application shell and navigation using mock fixtures.
+- Editable 2D venue canvas with representative objects and tables.
+- 3D walkthrough rendering the same seeded venue geometry.
+- Guest list/import review screens using agreed sample CSV responses.
+- Seating plan view with table occupancy, guest assignment, locks and changed-assignment highlighting.
+- Guest-facing lookup and simplified venue directions.
+
+**Integration checkpoints**
+- C0: agree coordinate convention, venue object schema, API shapes and UX states.
+- C1: UI shell and 2D editor work with mock data; 3D renderer reads the same venue fixture.
+- C2: guest and seating workflows operate against fixtures; AI preview and optimization states designed.
+- C3: connect real API, imported guests, venue persistence and optimizer proposal.
+- C4: 2D/3D synchronization, publication, guest lookup and exports integrated.
+- C5: UI freeze; every visible demo control works in the release build.
+
+### Gandharva — Seating optimization engine and AI constraint intelligence
+
+**Primary responsibilities**
+- Own Python + FastAPI optimizer service.
+- Define deterministic optimization logic for guest, family, relationship, dietary, accessibility, table capacity and spatial constraints.
+- Implement hard/soft constraint handling, priority weights, family splitting, lock preservation and targeted re-optimization.
+- Return assignments, violations, explanations and changed guest IDs in the shared result schema.
+- Work with Mann on Step Functions input/output contract and service invocation.
+- Work with Mann on Bedrock constraint interpretation schema/validation; the LLM proposes constraints, the deterministic optimizer assigns seats.
+- Provide reproducible fixtures, tests and performance measurements for the 400–500 guest demo scenario.
+
+**Independent proof deliverables**
+- FastAPI health endpoint and optimizer request endpoint.
+- Deterministic result for fixed input fixture.
+- Constraint validation and capacity/uniqueness checks.
+- Family split and locked-assignment tests.
+- Spatial placement scoring using venue coordinates.
+- Structured infeasibility/compromise explanations.
+- AI interpretation output that validates against the candidate-constraint schema (with a clear distinction between model output and approved constraints).
+
+**Integration checkpoints**
+- C0: freeze optimizer request/result schemas, coordinate system and hard/soft constraint semantics.
+- C1: optimizer service skeleton and deterministic fixture result.
+- C2: core optimizer handles capacity, family/couple constraints and locks; result validates against shared schema.
+- C3: spatial constraints and Step Functions invocation integrated.
+- C4: targeted re-optimization, explanation output and Bedrock preview flow integrated.
+- C5: optimizer reliability/performance verified against demo dataset; no unsupported claims.
+
+### Shared ownership and operating expectations
+
+- Mann coordinates integration but is not the default person responsible for finishing other people's work.
+- Each workstream owner commits reproducible artifacts, tests and known limitations.
+- Workstream owners communicate blockers early and do not change shared contracts silently.
+- A feature is not complete because it works on one local branch; it must pass its own checks and relevant integration test.
+- Review each other's work at integration checkpoints; do not require all three to work synchronously all day.
+
+---
+
+## 16. Integration checkpoints and delivery plan
+
+The team should integrate continuously through named checkpoints rather than waiting for a final merge. Each checkpoint has an artifact and an exit condition. The schedule is relative to the 72-hour window; adjust clock times to the team's actual start, but do not remove the checkpoints.
+
+### Checkpoint 0 — Contract and environment freeze
+
+**Everyone contributes; Mann coordinates.**
+- Confirm repo, package manager, branch approach and local run instructions.
+- Freeze guest, venue, table/chair, constraint, assignment, optimizer and revision schemas.
+- Freeze coordinate system, units, ID format, timestamp format and error format.
+- Confirm optimizer request/response fixtures and frontend mock mode.
+- Verify AWS account/region, Cognito, Bedrock model access, quotas/credits, S3, DynamoDB, Lambda, Step Functions and deployment path.
+- Confirm App Runner/Amplify feasibility; record fallback if required.
+- Establish a minimal deployed health path before building the full product.
+- Agree seed dataset and the core demo story.
+
+**Exit condition:** each workstream can implement against committed contracts and fixtures without waiting for another person. At least one AWS service path has been deployed and tested early.
+
+### Checkpoint 1 — Independent skeletons
+
+- Mann: Node API skeleton, auth verification path and initial AWS environment.
+- Laksh: app shell, 2D venue canvas using mock venue fixture, 3D view loading the same fixture.
+- Gandharva: FastAPI skeleton, shared-schema validation and deterministic optimizer stub/result fixture.
+
+**Exit condition:** all three components run independently; frontend and optimizer can be tested without the full backend.
+
+### Checkpoint 2 — Independently testable vertical components
+
+- Mann: event-scoped persistence, S3 upload path, role checks and API contract tests.
+- Laksh: guest import review UI, venue editing, seating view, locks and responsive states using fixtures.
+- Gandharva: capacity, family/couple, dietary, lock and spatial constraints with repeatable tests.
+
+**Exit condition:** each owner demonstrates a testable artifact with documented limitations. No one waits for perfect polish.
+
+### Checkpoint 3 — First local end-to-end slice
+
+- Import synthetic guest data through the agreed path or a clearly labelled local fixture path.
+- Persist guests and venue in the selected store.
+- Start optimization from Node and receive a structured proposal from Python.
+- Render proposal in the frontend and allow review.
+- Validate assignment uniqueness and table capacities.
+
+**Exit condition:** one complete local path works from guest data and venue through optimization to a visible proposed seating plan.
+
+### Checkpoint 4 — AWS-backed end-to-end slice
+
+- Demonstrate Cognito-authenticated owner access.
+- Upload CSV to S3 and process it through Lambda into DynamoDB.
+- Start Step Functions from Node and show the actual workflow stages.
+- Invoke the Python optimizer through the selected adapter and persist a draft result.
+- Display optimization status/result in the frontend.
+- Confirm CloudWatch logs and failure visibility.
+
+**Exit condition:** a deployed AWS-backed path works from a clean browser/session and can be repeated without manually editing database records.
+
+### Checkpoint 5 — Differentiators integrated
+
+- Bedrock interprets a natural-language instruction into a preview; owner approves it.
+- Approved constraint is included in a subsequent optimization request.
+- 2D and 3D views reflect the same venue layout and assignment state.
+- Coordinator role restrictions are enforced by the backend.
+- Guest lookup reads only the published assignment.
+- Export workflow produces the agreed outputs.
+
+**Exit condition:** the Tier 2 experience is demonstrable and all displayed behavior matches the real implementation.
+
+### Checkpoint 6 — Release candidate and demo freeze
+
+- Stop adding features; only fix release-blocking defects and high-value polish.
+- Run the core demo from a clean browser/session and deployed environment.
+- Verify the seeded guest dataset, venue, constraints and optimization result are deterministic/reproducible enough for the demo.
+- Test the most likely failure points: invalid CSV, optimizer failure, duplicate workflow start, missing assignment, table capacity violation, revoked coordinator, invalid guest lookup token, and stale published revision.
+- Verify every visible control in the demo works.
+- Verify AWS claims against actual deployed service configuration and logs.
+- Prepare a backup recording and seeded fallback scenario; clearly distinguish a fallback fixture from a live workflow.
+
+**Exit condition:** stable release build, repeatable demo, no misleading claims, and all three owners sign off.
+
+### Integration rules
+
+- Do not leave integration until the final hours.
+- Keep frontend mocks and optimizer fixtures aligned to the shared contracts.
+- If an upstream component is late, use the committed fixture; do not silently invent a new interface.
+- A contract change requires updated schemas, fixtures, tests and documentation.
+- Keep the first end-to-end path small, then layer the differentiators on top.
+- Reserve explicit time for deployment, end-to-end QA, video capture and submission.
+
+---
+
+## 17. Core demo story
+
+The demo should tell one coherent story, not tour every screen. Use a realistic synthetic wedding with 400–500 guests, a visually distinctive indoor or outdoor venue, and a deliberately chosen set of constraints that makes the optimizer's value visible.
+
+### Suggested walkthrough
+
+1. **Problem and setup:** Introduce the challenge of seating hundreds of guests while respecting relationships and venue geometry.
+2. **Import:** Owner signs in through Cognito and uploads the guest CSV; show S3 upload and successful Lambda/DynamoDB import result.
+3. **Venue:** Open a prepared venue template, make a visible edit in the React Konva 2D canvas, then switch to the synchronized 3D walkthrough.
+4. **Constraints:** Select a seating preset and enter a natural-language instruction (for example: keep two related family groups near one another and place elderly guests close to the entrance).
+5. **AI preview:** Show Bedrock's structured interpretation; edit/approve it. Explain that AI interprets intent, not assignments.
+6. **Optimization:** Start optimization. Show Step Functions execution stages and the Python optimizer producing a proposal.
+7. **Result:** Return to the seating plan; show family grouping, spatial placement, capacity, explanations and changed assignments.
+8. **Human control:** Move or lock a guest/group, re-optimize remaining seats and show that locked assignments remain fixed.
+9. **Publish and guest experience:** Owner publishes; guest scans QR/opens link, enters invitation code and finds their table/seat with simplified directions.
+10. **Close:** State the concrete benefit: a complex seating workflow becomes editable, explainable and usable by organizers and guests.
+
+Do not attempt to show every feature if doing so makes the video rushed. The 3D walkthrough, AI preview and AWS-backed optimization are the key differentiators; the core import-to-published-plan workflow must remain intact.
+
+### Three-minute video structure
+
+The internal playbook uses a maximum three-minute structure; confirm the final event submission instructions before recording.
+
+| Time | Content | Purpose |
+|---|---|---|
+| 0:00–0:20 | Problem and target user | Make the pain immediately understandable |
+| 0:20–0:40 | Product and differentiator | Establish why this is more than a seating spreadsheet |
+| 0:40–2:10 | Working end-to-end walkthrough | Prove the product creates a useful result |
+| 2:10–2:40 | AWS architecture in context | Show AWS services doing real work in the workflow |
+| 2:40–2:55 | Outcome and closing | Leave one memorable takeaway |
+
+Use the actual integrated application. A scripted demo scenario and synthetic data are acceptable when labelled as such. Never claim mocked behavior is live, claim unmeasured performance, or show a service in the video that is not integrated.
+
+---
+
+## 18. Quality, evaluation and acceptance criteria
+
+### Product acceptance
+
+- Owner can sign in and access only their event.
+- Coordinator invitation and role restrictions work through backend authorization.
+- Guest CSV can be uploaded, validated and imported; row-level failures are visible.
+- A realistic synthetic guest dataset of approximately 400–500 guests is supported by the demo workflow.
+- Venue templates and blank canvas can be edited.
+- Venue objects, tables and chairs share a canonical coordinate model.
+- 2D and 3D views render the same venue state.
+- Optimizer respects table capacity, unique assignments, locks and encoded hard constraints.
+- Family splitting and couple/guardian preservation are demonstrated with representative fixtures.
+- Spatial constraints influence seating output, not merely the visual background.
+- Optimizer returns structured explanations/violations and does not directly publish.
+- AI constraint interpretation is previewed and approved before activation.
+- Manual edits and targeted re-optimization work without silently reshuffling unrelated/locked assignments.
+- Draft/review/publish/revision flow works; published revisions are immutable.
+- Guest lookup exposes only permitted assignment data and requires an invitation-specific secret/token.
+- Required PDF/CSV exports are generated from the correct draft or published version.
+- Last-minute changes can be represented and a targeted revision proposed.
+
+### AWS acceptance
+
+- Cognito authenticates owner/coordinator users.
+- Node verifies tokens and enforces event roles.
+- DynamoDB persists the canonical event data and seating workflow state.
+- S3 stores CSV uploads and generated exports.
+- Lambda performs actual ingestion/workflow tasks.
+- Step Functions orchestrates the optimization pipeline and exposes execution status.
+- Python optimizer is invoked through the workflow and does not directly mutate application storage.
+- Bedrock is used for actual constraint interpretation when that feature is shown.
+- CloudWatch contains useful logs for key workflow stages and failures.
+- The deployed frontend reaches the deployed backend and all service integrations are verified.
+
+### Reliability and release acceptance
+
+- One complete demo path runs without manually editing database records mid-demo.
+- Errors are visible and actionable; no silent success when a workflow fails.
+- Retries are bounded and idempotency prevents duplicate import/optimization effects.
+- No secrets or real guest data are committed.
+- README explains setup, architecture, AWS services, environment variables, demo steps and limitations.
+- Clean clone/setup and release-build checks pass.
+
+---
+
+## 19. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Scope expands into a full wedding SaaS | Protect the single-event seating workflow; use tier sequence and ROI test |
+| 2D and 3D drift apart | One canonical geometry schema; shared fixtures and synchronization test from the start |
+| Optimizer and frontend invent incompatible models | Freeze shared schemas and JSON fixtures before parallel implementation |
+| Optimizer returns invalid or duplicate assignments | Validate output in workflow before persisting; test uniqueness, capacity and locks |
+| AI hallucinates guest/location references | Validate every ID against event data; preview/confirm; clarify ambiguity |
+| Soft preferences conflict | Weight/compromise soft constraints and explain; never silently relax hard constraints |
+| Family splitting separates critical relationships | Explicit couple/guardian relationships and hard-constraint tests |
+| Venue changes invalidate assignments | Preserve plan, detect impact, offer proposed re-optimization and require approval |
+| AWS configuration consumes hackathon time | Deploy a minimal AWS path at C0/C1; verify account, region, quotas and service availability early |
+| Step Functions / Lambda / optimizer integration fails | Build a thin end-to-end orchestration spike early; bounded payloads/timeouts; clear status and failure handling |
+| App Runner or Amplify deployment constraints | Verify availability and quotas in target account/region; document fallback before full implementation |
+| Bedrock model access/quota unavailable | Verify model access and invoke test early; if fallback fixture is used, label it and do not claim live AI |
+| Public guest lookup leaks guest data | Invitation-specific token/code, rate limits, minimal payload, generic errors, no private fields |
+| Coordinator over-permission | Backend authorization tests for every restricted action; revoke access centrally |
+| Last-minute changes destabilize published plan | Immutable published revisions; changes produce draft proposals and owner approval |
+| Demo relies on fragile live dependencies | Seeded synthetic dataset, repeatable scenario, backup recording; label fallback data honestly |
+| 3D polish consumes all frontend time | Deliver a functional walkthrough early; add selected realism after 2D/3D sync works |
+| Secrets or personal data enter Git | `.gitignore`, `.env.example`, least-privilege IAM, synthetic data only |
+
+---
+
+## 20. Feature prioritization and freeze policy
+
+The judging dimensions identified in the team playbook are idea and impact, built on AWS, design and usability, execution, and demo video. The team playbook is an interpretation of the published dimensions, not an official weighting breakdown. Do not invent weights or assume equal weighting.
+
+For each proposed feature/improvement, ask:
+1. Which judging dimension does it improve?
+2. What visible or verifiable evidence will judges see?
+3. How much does it improve user value or product credibility?
+4. How long will implementation, integration, testing and demonstration take?
+5. What existing behavior could it break?
+
+Suggested comparison formula:
+
+`Feature ROI = (User impact + Rubric leverage + Demo visibility + Differentiation + Confidence of delivery) ÷ Estimated hours`
+
+Score factors from 1–5 as a planning aid, not a prediction of judging results. Estimate total effort, including integration and demo preparation.
+
+### Priority order when trade-offs are close
+
+1. Fix a broken/unreliable core workflow.
+2. Remove major user confusion.
+3. Improve visible proof of the product's core outcome.
+4. Deliver the committed Tier 2 differentiators.
+5. Add high-confidence Tier 3 explanation/visual polish.
+6. Improve meaningful AWS integration and observability.
+7. Polish secondary details.
+
+### Feature freeze
+
+Stop adding features when the core demo path is unreliable, a new feature cannot be integrated and tested before submission, remaining time is needed for deployment/QA/video, or the feature adds complexity without clear user/judging value. At freeze, focus on reliability, visual consistency, realistic demo data, AWS proof, documentation and recording.
+
+Do not sacrifice a stable end-to-end product path for an unintegrated feature with uncertain payoff.
+
+---
+
+## 21. Decisions log
+
+### Locked / agreed
+
+- Product name: ShaadiSe .
+- One event at a time; no multi-function wedding management suite.
+- Product ambition: full-product experience, not production-scale completeness.
+- Target demo: approximately 400–500 guests.
+- Indoor/outdoor venue support; 3–5 editable templates plus blank canvas.
+- Guest CSV import plus manual entry/editing; mandatory relationship and dietary dimensions.
+- Family splitting with preservation of couples/guardians and nearby split tables.
+- Configurable seating presets and hard/soft priority model.
+- Manual moves, swaps, locks and targeted re-optimization.
+- Spatially aware optimizer; table placement and guest assignment are separate.
+- Venue change preserves current seating and offers re-optimization rather than silently rearranging.
+- 2D editor: React Konva.
+- 3D: immersive walkthrough with selected realistic visual elements; Three.js + React Three Fiber selected direction.
+- 2D/3D share one canonical venue model.
+- AI flow: Interpret → Preview → Confirm → Optimize; LLM does not assign seats.
+- Guest lookup through QR/shareable link; no guest account; own assignment by default.
+- Draft → Review → Published → Revision; published plan immutable; rollback creates a new revision.
+- Coordinator permissions as defined in Section 10.
+- Invitation-only coordinator provisioning through Cognito.
+- Three export types/formats as defined in Tier 1.
+- Last-minute guest additions/cancellations/changes with targeted re-optimization and owner approval before publishing.
+- Three-tier delivery sequence is a commitment, not an optional/stretch list.
+- Team: Mann (platform/AWS/backend), Laksh (frontend/UX/2D/3D), Gandharva (Python optimizer/AI constraint intelligence).
+- React + TypeScript frontend; Node.js + TypeScript backend; Python + FastAPI optimizer.
+- Monorepo.
+- React Konva locked for 2D.
+- Cognito, DynamoDB, S3, Lambda and Step Functions are core AWS architecture components; Step Functions orchestrates seating optimization.
+- Node remains the application backend; Python optimizer does not directly write application data.
+
+### Proposed pending validation at Checkpoint 0
+
+- Amplify Hosting for frontend deployment.
+- App Runner for Node and Python service hosting; verify current account/region availability and quotas; choose a compatible AWS container alternative if needed.
+- Exact DynamoDB table strategy and key design.
+- Exact monorepo tooling/package manager.
+- Exact JSON Schema implementation and API route naming.
+- Exact Lambda/Step Functions integration pattern, optimizer invocation adapter and network/security configuration.
+- Exact Bedrock model/region and service quota.
+- AWS region, deployment/IaC tool and cost/credit guardrails.
+- Coordinate origin, units and rotation convention (metres, top-left origin, positive X right, positive Y down proposed).
+- Final guest lookup token/code design and expiry/revocation behavior.
+
+### Change control
+
+This document is the project source of truth. Any material change to a locked decision must include:
+- What is changing and why.
+- Which product behavior or contract is affected.
+- Which workstreams and integrations are affected.
+- Time/deployment/demo risk.
+- Replacement acceptance criteria.
+
+Do not silently change scope, shared schemas, service responsibilities or ownership.
+
+---
+
+## 22. Operating rules
+
+1. Build and deploy a thin end-to-end path early.
+2. Keep the central user journey visible in every scope decision.
+3. AWS services must perform real product work and have demo proof.
+4. Do not add AWS services solely to increase service count.
+5. Freeze contracts before parallel implementation.
+6. Keep the optimizer deterministic and independently testable; AI proposes constraints, not seat assignments.
+7. Preserve human approval for publication, AI constraints and post-publication changes.
+8. Keep one canonical venue model across 2D, 3D and optimization.
+9. Keep published plans immutable and preserve revision history.
+10. Use synthetic demo data; never commit real guest personal information.
+11. Label simulations, fixtures and fallbacks honestly.
+12. Never claim unimplemented integrations, validated performance or safety certification.
+13. Prioritize a coherent, polished, repeatable demo over invisible edge-case coverage.
+14. Integrate continuously; no final-night mega-merge.
+15. Treat this document as the source of truth and update the decisions log when material decisions change.
+
+**Immediate next step:** Create the GitHub monorepo, add this document as `docs/PROJECT_BRIEF.md`, establish `packages/contracts`, commit the first guest/venue/constraint/optimizer fixtures, and complete Checkpoint 0 before the three workstreams build in parallel.
