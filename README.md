@@ -1,7 +1,8 @@
 # ShaadiSe 💍
 
 **Intelligent wedding seating, designed around people and the venue.**  
-Amazon Winter Hacks 2026 · Team: Mann, Laksh, Gandharva
+Amazon Winter Hacks 2026 · Team: Mann, Laksh, Gandharva  
+**Canonical repository:** https://github.com/manndutiya23/ShaadiSe_Amazon
 
 > **Current phase:** C1 — implementation active. C0 product/architecture/contract baseline is complete. Architecture A and the local toolchain are frozen; AWS services are not yet claimed as integrated. See [prototype status](docs/PROTOTYPE_STATUS.md).
 
