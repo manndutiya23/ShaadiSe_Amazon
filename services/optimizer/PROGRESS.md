@@ -220,8 +220,8 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     Mutation checks: 14 more mutations tried; the first run MISSED two, so I added a test (one id per request: the id used
     while working equals the id returned) and re-checked the handler `from None` mutation; all caught after that. One
     service-level mutation (`from exc` instead of `from None`) is harmless because the handler cuts the chain.
-  - **Sync with main:** merged `origin/main` (it only changed `apps/api/**`; no conflict, no change to my files). Full
-    suite rerun after the merge: see the result line in the PR conversation / this file's next update.
+  - **Sync with main:** merged `origin/main` at `e3719a8` (it only changed `apps/api/**`; no conflict, none of my files
+    touched). `pytest` rerun after the merge: 182 passed. Only `services/optimizer/**` differs from `main`.
   - **README rewritten** (it still said the scaffold had no seating algorithm): stack, setup, tests, entry points, error
     table, layout, honest "not done yet" list.
   - Limits: the log line holds the exception class and stack, which can contain ids from the request; logs stay inside
