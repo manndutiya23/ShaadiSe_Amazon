@@ -77,8 +77,8 @@ def test_not_enough_capacity_is_infeasible_with_partial_proposal(valid_request):
     assert_invariants(valid_request, result)
     assert result["metrics"]["assignedCount"] == 8
     assert result["metrics"]["unassignedCount"] == 2
-    [violation] = result["violations"]
-    assert violation["code"] == "INSUFFICIENT_CAPACITY" and violation["severity"] == "error"
+    [violation] = [v for v in result["violations"] if v["code"] == "INSUFFICIENT_CAPACITY"]
+    assert violation["severity"] == "error"
     assert len(violation["affectedGuestIds"]) == 2
     seated = {a["guestId"] for a in result["assignments"]}
     assert seated.isdisjoint(violation["affectedGuestIds"])

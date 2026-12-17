@@ -20,8 +20,8 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - `POST /v1/optimize`: validates request, calls `optimize()`, validates result before returning.
     Errors use the `docs/API_CONTRACT.md` envelope (`error.code/message/details`, `requestId`; `x-request-id`
     header is echoed or generated). Error details hold JSON pointers and rule names only, never submitted values.
-  - `optimize()` is a **placeholder**: it returns a schema-valid `status: "failed"`, `errorCode: "NOT_IMPLEMENTED"`
-    result. It is not a seating proposal.
+  - `optimize()` started as a placeholder returning a schema-valid `status: "failed"` / `NOT_IMPLEMENTED` result
+    (replaced from Step 2 on).
   - Added synthetic fixture `tests/fixtures/optimization-request.valid.json` (10 guests, 4 tables, 3 venue objects,
     3 constraints) and `jsonschema==4.26.0` to `requirements.txt`.
   - Evidence: `pytest` 23 passed. Live check with uvicorn: valid fixture gives 200 with a schema-valid result;
@@ -41,6 +41,21 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - This is **not** a good seating plan yet: it ignores families, constraints and venue geometry. The 450-guest test
     checks correctness only; no performance has been measured.
 
+- **Step 3 — families, couples, guardians, family splitting** (2026-12-17)
+  - `app/solver/groups.py` builds *units* (guests who must not be separated): couple links from
+    `relationshipToGuests` plus `guardianGuestId` links, merged transitively. Unknown or cancelled references are ignored.
+  - `app/solver/assign.py`: families are placed largest first. A family goes whole to the tightest table that fits it.
+    If none fits, it is split along unit boundaries into as few tables as possible. A unit is only broken if no table
+    has room for it; that is reported as a `GROUP_SPLIT` warning.
+  - Splits are reported: each family seated at more than one table gets a `FAMILY_SPLIT` violation (severity
+    `compromise`) and an explanation such as "spread over 2 tables (3 + 3)". Fully unseated groups are not called splits.
+  - Evidence: `pytest` 46 passed. Mutation checks: ignoring guardian links failed 4 tests, ignoring couple links
+    failed 6, first-fit instead of best-fit failed 1. Two tests passed by luck of id order at first; I made partners
+    non-adjacent so only real couple detection can pass them.
+  - Live uvicorn check on the fixture: `completed`, all 4 families at one table, 3 of 4 tables used, 0 violations.
+  - Still not implemented: constraints (Step 4), locks (Step 5), venue geometry (Step 6), soft preferences (Step 7).
+    Tables are chosen by label order only, so family tables are not yet placed near each other.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -48,12 +63,16 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 - Table `capacity` is the seat limit; `chairs` is ignored and no `chairId` is assigned yet (capacity vs chairs is open).
 - `infeasible` means a partial proposal plus an error violation; `changedGuestIds` is every placed guest when there
   are no existing assignments.
+- Couple detection uses a working list of relationship words (`spouse`, `partner`, `husband`, `wife`, `fiance(e)`),
+  case-insensitive, declared by either guest (`app/solver/groups.py`). Needs Mann's agreed vocabulary.
+- A couple or guardian group that links two different `familyGroupId`s is placed with the alphabetically first family.
+- Guest references (`guardianGuestId`, `relationshipToGuests`) to unknown ids are ignored, not rejected.
 - Relationship strings in my fixture (`spouse`, `parent`, `child`) are my own guesses; no vocabulary is defined.
 
 ## Next
 
-1. Step 3 — family grouping, oversized family splitting, couple and guardian preservation.
-2. Steps 4-7 — core optimizer (capacity, families, constraints, locks, spatial, metrics).
+1. Step 4 — hard constraints (keep_together, keep_apart, mustNotSitWith), conflict detection, infeasible outputs.
+2. Steps 5-7 — locks and re-optimization, spatial scoring, soft preferences, metrics, 400-500 guest timing.
 3. Steps 8-12 — Lambda handler, reproducible zip, emulator smoke test, invoke script.
 4. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
 5. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
