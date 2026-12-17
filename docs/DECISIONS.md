@@ -27,7 +27,7 @@ Record material choices here with date, owner, context, alternatives, consequenc
 | AI | Bedrock proposes structured constraints; user previews/approves; optimizer assigns | Pending |
 | Frontend hosting | Amplify Hosting | Pending |
 | Logs | CloudWatch | Pending |
-| Deployment architecture | **Architecture A — serverless**; no App Runner/container service in the initial design | Pending |
+| Deployment architecture | **Architecture A — serverless** | Pending |
 
 ## Open implementation decisions and checks
 
