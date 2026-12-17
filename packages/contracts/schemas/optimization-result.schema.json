@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/optimization-result.schema.json",
+  "title": "OptimizationResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "optimizationRunId",
+    "eventId",
+    "status",
+    "assignments",
+    "violations",
+    "explanations",
+    "changedGuestIds",
+    "generatedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "optimizationRunId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "infeasible",
+        "failed"
+      ]
+    },
+    "assignments": {
+      "type": "array",
+      "items": {
+        "$ref": "https://shaadise.dev/schemas/seating-assignment.schema.json"
+      }
+    },
+    "violations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "constraintId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "severity": {
+            "enum": [
+              "error",
+              "warning",
+              "compromise"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "affectedGuestIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "affectedTableIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      }
+    },
+    "explanations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "changedGuestIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "assignedCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unassignedCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tablesUsed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "softPreferenceSatisfaction": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "errorCode": {
+      "type": "string"
+    },
+    "errorMessage": {
+      "type": "string"
+    }
+  }
+}
