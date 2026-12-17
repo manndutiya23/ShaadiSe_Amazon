@@ -27,8 +27,8 @@ Do not modify another owner's path without an explicit handoff. Cross-workstream
 
 Requirements: Node.js 26.14.0, npm 11.21.3 and Python 3.14.
 
-- Run `npm install` once at repository root to create the single root `package-lock.json`; commit it.
-- Use `npm ci` for later clean installs.
+- The root `package-lock.json` is committed. After cloning or pulling, run `npm ci` from the repository root.
+- Use `npm install` only when intentionally changing dependencies or workspace manifests, and commit the resulting lockfile update.
 - `npm run dev` starts web + Node API.
 - Activate `services/optimizer/.venv`, then `npm run dev:all` to start all three services.
 - `npm run typecheck` and `npm run build` run JavaScript workspace checks.
