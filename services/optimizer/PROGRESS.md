@@ -13,10 +13,31 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     (uvicorn on 127.0.0.1:8000).
   - Added `requirements-dev.txt` (pytest 9.2.0, httpx2 2.18.1 (Starlette deprecates plain httpx for TestClient)), `pytest.ini`, `tests/test_health.py`.
 
+- **Step 1 — contract validation and `POST /v1/optimize` skeleton** (2026-12-17)
+  - `app/core/contracts.py` loads the 14 canonical schemas from `packages/contracts/schemas/`
+    (nothing redefined) and validates with JSON Schema Draft 2020-12, `uuid` and `date-time` formats on.
+    Lookup order: `SHAADISE_SCHEMA_DIR`, bundled `app/contract_schemas` (Lambda build will copy it), repo path.
+  - `POST /v1/optimize`: validates request, calls `optimize()`, validates result before returning.
+    Errors use the `docs/API_CONTRACT.md` envelope (`error.code/message/details`, `requestId`; `x-request-id`
+    header is echoed or generated). Error details hold JSON pointers and rule names only, never submitted values.
+  - `optimize()` is a **placeholder**: it returns a schema-valid `status: "failed"`, `errorCode: "NOT_IMPLEMENTED"`
+    result. It is not a seating proposal.
+  - Added synthetic fixture `tests/fixtures/optimization-request.valid.json` (10 guests, 4 tables, 3 venue objects,
+    3 constraints) and `jsonschema==4.26.0` to `requirements.txt`.
+  - Evidence: `pytest` 23 passed. Live check with uvicorn: valid fixture gives 200 with a schema-valid result;
+    guest with numeric `age` gives 400 `VALIDATION_ERROR` pointing at `/guests/0`.
+  - The 4 committed shared fixtures (guest, optimizer-guest, venue, constraint) all validate against their schemas.
+
+## Assumptions made (not decided by the contract; confirm with Mann)
+
+- Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
+- Internal route name `POST /v1/optimize`.
+- Relationship strings in my fixture (`spouse`, `parent`, `child`) are my own guesses; no vocabulary is defined.
+
 ## Next
 
-1. Step 1 — request/result JSON Schema validation and `POST /v1/optimize` skeleton.
-2. Steps 2-7 — core optimizer (capacity, families, constraints, locks, spatial, metrics).
+1. Step 2 — basic deterministic assignment (capacity, unique assignment, cancelled guests skipped).
+2. Steps 3-7 — core optimizer (capacity, families, constraints, locks, spatial, metrics).
 3. Steps 8-12 — Lambda handler, reproducible zip, emulator smoke test, invoke script.
 4. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
 5. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
