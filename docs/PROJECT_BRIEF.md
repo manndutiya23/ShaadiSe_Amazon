@@ -5,7 +5,7 @@
 **Project:** ShaadiSe  
 **Team:** Mann, Laksh, Gandharva  
 **Hackathon window:** 17-20 December 2026 (72 hours)  
-**Status:** Product direction, team ownership, and primary architecture agreed; implementation contract to be frozen at Checkpoint 0.  
+**Status:** Product direction and team ownership are documented. Architecture A (serverless) is selected and frozen at the design level. This phase is documentation/contract refinement only; implementation and AWS verification are planned for later.  
 **Document purpose:** Define the product promise, scope, workflows, AWS architecture, shared contracts, access boundaries, workstreams, integration checkpoints, demo, acceptance criteria, risks, and operating rules before parallel implementation.
 
 > **Product ambition:** Build an experience that feels like a coherent, polished wedding-seating product—not a production-scale wedding SaaS platform. The hackathon implementation should make the central product promise real and demonstrable. Do not spend scarce time on edge cases that do not materially improve user value, judging evidence, or reliability of the core demo.
@@ -184,13 +184,13 @@ Tier 3 is not permission for uncontrolled scope growth. Apply the feature ROI de
 
 The import template and canonical guest model must support:
 - `fullName`
-- `age` and/or `ageGroup`
+- `ageGroup` only (`child`, `adult` or `elderly`; do not collect/import/store numeric age)
 - `familyGroupId`
 - `relationshipToCouple` (for example: bride's uncle, groom's friend, colleague)
 - `relationshipToGuests` (links to other guests with a relationship label, for example spouse, parent, child, sibling)
 - `dietaryPreference` (vegetarian, non-vegetarian, Jain, vegan)
 
-These dimensions are distinct. Do not infer family membership from a relationship label, or infer dietary preference from family membership.
+Age group is the only age-related guest input. Do not ask for, import or store a numeric age. Other dimensions are distinct: do not infer family membership from a relationship label, or infer dietary preference from family membership.
 
 ### Optional fields
 
@@ -540,8 +540,10 @@ No public coordinator registration. Do not assume a Cognito group alone is suffi
 | Event-driven compute | AWS Lambda | Mann | Required architecture component |
 | Workflow orchestration | AWS Step Functions | Mann | Locked for seating optimization |
 | AI interpretation | Amazon Bedrock | Mann integrates; product behavior jointly defined | Selected |
-| Frontend hosting | AWS Amplify Hosting | Mann | Proposed; verify deployment path/account/region |
-| Node/Python service hosting | AWS App Runner | Mann | Proposed; verify current availability, quotas and region before committing |
+| Frontend hosting | AWS Amplify Hosting | Mann | Architecture A |
+| API entry point | API Gateway HTTP API | Mann | Architecture A |
+| Application API | Node.js + TypeScript on AWS Lambda | Mann | Architecture A; Node remains the application backend |
+| Optimizer runtime | Python + FastAPI on AWS Lambda with an ASGI adapter | Gandharva | Architecture A; deterministic optimizer only |
 | Logs/monitoring | Amazon CloudWatch | Mann | Selected |
 
 The AWS list is not decorative. The product should rely on AWS for identity, persistence, object storage, asynchronous processing, optimization orchestration, AI interpretation, deployment and operational visibility. However, service count is not the goal: every listed service must have an implemented and demonstrable responsibility.
@@ -561,7 +563,7 @@ Browser (React + TypeScript)
 AWS Amplify Hosting
           │
           ▼
-Node.js + TypeScript application API (App Runner — proposed)
+Node.js + TypeScript application API (AWS Lambda)
   ├── JWT verification + event authorization
   ├── Guest / venue / constraint / revision APIs
   ├── DynamoDB application access
@@ -588,7 +590,7 @@ AWS Step Functions — seating optimization workflow
   └── Complete / fail with structured status
           │
           ▼
-Python FastAPI optimizer (App Runner — proposed)
+Python + FastAPI optimizer (AWS Lambda + ASGI adapter)
   └── deterministic constraint + spatial optimization
 
 S3 ObjectCreated event → CSV ingestion Lambda → DynamoDB
@@ -605,7 +607,9 @@ CloudWatch → logs, metrics and execution visibility
 | Lambda | File ingestion and discrete workflow tasks | S3 upload triggers import; workflow tasks execute and log outcomes |
 | Step Functions | Orchestrates optimization stages | Execution view/status shows validation → optimizer → result validation → draft persistence |
 | Bedrock | Interprets natural-language constraints | User instruction becomes a structured preview that can be approved or rejected |
-| App Runner | Hosts Node and Python services | Deployed frontend calls deployed API; optimizer endpoint is invoked |
+| API Gateway HTTP API | Exposes the Node application API | Authenticated API request reaches Node Lambda |
+| Node.js Lambda | Hosts the application API and enforces authorization | Event-scoped API request and role check |
+| Python Lambda | Runs the FastAPI optimizer through an ASGI adapter | Step Functions invokes optimizer and receives proposal |
 | Amplify Hosting | Hosts frontend | Public deployed application URL |
 | CloudWatch | Operational visibility | Logs for import and optimization failures/successes |
 
@@ -658,11 +662,7 @@ S3 stores raw CSV uploads, generated PDFs/CSVs and static assets. Use object key
 
 ### Deployment caveats / validation gate
 
-Amplify Hosting and App Runner are the current proposed deployment choices, not a reason to block the project. During Checkpoint 0, verify service availability for the target AWS account/region, quotas, build/runtime support, networking between App Runner services and Lambda, Cognito configuration, Bedrock model access and budget/credits. If App Runner is unavailable or introduces disproportionate friction, choose a compatible AWS-hosted container option (for example ECS on Fargate) and record the decision. Do not silently change architecture or spend hours fighting a service limitation.
-
-API Gateway is not required in the initial design because the Node application API is hosted as a service. Add it only if a concrete routing, auth, throttling or integration need justifies it; do not duplicate the API layer without purpose.
-
----
+Architecture A is the selected and frozen deployment design: Amplify Hosting → API Gateway HTTP API → Node.js Lambda, with Step Functions orchestrating the Python optimizer Lambda. This choice is not an open hosting comparison. During implementation, verify the AWS account/region, quotas, Lambda runtime/dependencies/package constraints, IAM, Step Functions integration, Cognito configuration, Bedrock model access and budget/credits. Revisit a container-based optimizer only if measured runtime or dependency constraints make Lambda unsuitable; it is not part of the initial design.
 
 ## 12. Shared data contracts
 
@@ -718,7 +718,6 @@ interface Guest {
   id: string;
   eventId: string;
   fullName: string;
-  age?: number;
   ageGroup: "child" | "adult" | "elderly";
   familyGroupId: string;
   relationshipToCouple: string;
@@ -1111,19 +1110,17 @@ Work is divided by technical ownership, not by isolated feature silos. Each pers
 
 The team should integrate continuously through named checkpoints rather than waiting for a final merge. Each checkpoint has an artifact and an exit condition. The schedule is relative to the 72-hour window; adjust clock times to the team's actual start, but do not remove the checkpoints.
 
-### Checkpoint 0 — Contract and environment freeze
+### Checkpoint 0 — Documentation and contract baseline (current phase)
 
 **Everyone contributes; Mann coordinates.**
-- Confirm repo, package manager, branch approach and local run instructions.
-- Freeze guest, venue, table/chair, constraint, assignment, optimizer and revision schemas.
-- Freeze coordinate system, units, ID format, timestamp format and error format.
-- Confirm optimizer request/response fixtures and frontend mock mode.
-- Verify AWS account/region, Cognito, Bedrock model access, quotas/credits, S3, DynamoDB, Lambda, Step Functions and deployment path.
-- Confirm App Runner/Amplify feasibility; record fallback if required.
-- Establish a minimal deployed health path before building the full product.
-- Agree seed dataset and the core demo story.
+- Align README, project brief, architecture, API contract, data model, decisions log, service map and workstream handoffs.
+- Record Architecture A (serverless) as the selected and frozen design direction.
+- Ensure the guest contract uses `ageGroup` only; numeric age is not collected, imported or stored.
+- Identify committed schemas/fixtures, missing examples and planned validation tooling accurately.
+- Keep decision statuses Pending until implementation/verification; record unresolved implementation choices separately.
+- Keep this checkpoint documentation-only. No application code, AWS account verification or deployed health path is required now.
 
-**Exit condition:** each workstream can implement against committed contracts and fixtures without waiting for another person. At least one AWS service path has been deployed and tested early.
+**Exit condition:** documentation is internally consistent, committed artifacts are accurately described, and open implementation decisions are visible. Coding and AWS deployment begin in a later phase.
 
 ### Checkpoint 1 — Independent skeletons
 
@@ -1291,7 +1288,7 @@ Use the actual integrated application. A scripted demo scenario and synthetic da
 | Venue changes invalidate assignments | Preserve plan, detect impact, offer proposed re-optimization and require approval |
 | AWS configuration consumes hackathon time | Deploy a minimal AWS path at C0/C1; verify account, region, quotas and service availability early |
 | Step Functions / Lambda / optimizer integration fails | Build a thin end-to-end orchestration spike early; bounded payloads/timeouts; clear status and failure handling |
-| App Runner or Amplify deployment constraints | Verify availability and quotas in target account/region; document fallback before full implementation |
+| Lambda runtime/dependency or API integration constraints | Verify runtime, package, quota and workflow behavior when implementation begins |
 | Bedrock model access/quota unavailable | Verify model access and invoke test early; if fallback fixture is used, label it and do not claim live AI |
 | Public guest lookup leaks guest data | Invitation-specific token/code, rate limits, minimal payload, generic errors, no private fields |
 | Coordinator over-permission | Backend authorization tests for every restricted action; revoke access centrally |
@@ -1370,16 +1367,16 @@ Do not sacrifice a stable end-to-end product path for an unintegrated feature wi
 - Cognito, DynamoDB, S3, Lambda and Step Functions are core AWS architecture components; Step Functions orchestrates seating optimization.
 - Node remains the application backend; Python optimizer does not directly write application data.
 
-### Proposed pending validation at Checkpoint 0
+### Pending implementation decisions and verification
 
-- Amplify Hosting for frontend deployment.
-- App Runner for Node and Python service hosting; verify current account/region availability and quotas; choose a compatible AWS container alternative if needed.
+Architecture A is selected and frozen at the design level. The following details remain pending for the implementation phase:
 - Exact DynamoDB table strategy and key design.
 - Exact monorepo tooling/package manager.
-- Exact JSON Schema implementation and API route naming.
-- Exact Lambda/Step Functions integration pattern, optimizer invocation adapter and network/security configuration.
-- Exact Bedrock model/region and service quota.
-- AWS region, deployment/IaC tool and cost/credit guardrails.
+- JSON Schema validation tooling, type generation and API route details.
+- Python Lambda packaging/runtime/dependencies and the FastAPI ASGI adapter.
+- Step Functions task integration, retries, timeouts and idempotency.
+- Bedrock model/inference profile, region and service quota.
+- AWS account, region, permissions, IaC approach and cost/credit guardrails.
 - Coordinate origin, units and rotation convention (metres, top-left origin, positive X right, positive Y down proposed).
 - Final guest lookup token/code design and expiry/revocation behavior.
 
@@ -1414,4 +1411,4 @@ Do not silently change scope, shared schemas, service responsibilities or owners
 14. Integrate continuously; no final-night mega-merge.
 15. Treat this document as the source of truth and update the decisions log when material decisions change.
 
-**Immediate next step:** Create the GitHub monorepo, add this document as `docs/PROJECT_BRIEF.md`, establish `packages/contracts`, commit the first guest/venue/constraint/optimizer fixtures, and complete Checkpoint 0 before the three workstreams build in parallel.
+**Immediate next step:** Complete and review the documentation/contract baseline, keep repository status accurate, and record remaining implementation decisions. Application coding, AWS setup and deployment are deliberately deferred until the team moves out of this documentation phase.
