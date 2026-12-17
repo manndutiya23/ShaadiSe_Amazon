@@ -3,9 +3,9 @@
 **Intelligent wedding seating, designed around people and the venue.**  
 Amazon Winter Hacks 2026 · Team: Mann, Laksh, Gandharva
 
-> **Project status:** Initial repository scaffold. Product direction and architecture are documented; implementation has not started. See [prototype status](docs/PROTOTYPE_STATUS.md).
+> **Current phase:** Documentation and contract refinement only. Product direction and Architecture A are documented; application implementation and AWS deployment are planned for a later phase. See [prototype status](docs/PROTOTYPE_STATUS.md).
 
-ShaadiSe helps couples and wedding coordinators turn a large guest list and a real venue layout into a socially aware, spatially informed seating plan. It combines family relationships, dietary needs, accessibility, table capacities and venue geometry, then lets organizers review, edit, publish and share the result with guests.
+ShaadiSe helps couples and wedding coordinators turn a large guest list and a real venue layout into a socially aware, spatially informed seating plan. It combines family relationships, age groups, dietary needs, accessibility, table capacities and venue geometry, then lets organizers review, edit, publish and share the result with guests.
 
 **Core journey:** Import guests → configure venue → define preferences → generate a seating plan → review/edit → publish → guests find their seats.
 
@@ -13,15 +13,17 @@ ShaadiSe helps couples and wedding coordinators turn a large guest list and a re
 
 ShaadiSe focuses on one wedding function at a time. It is not a general wedding-planning suite or production-scale venue-design system. The hackathon goal is a coherent, polished, demonstrable product experience. See [the project brief](docs/PROJECT_BRIEF.md).
 
-## Technology direction
+## Technology and architecture direction
 
-- Web: React + TypeScript
-- 2D editor: React Konva
-- 3D walkthrough: Three.js + React Three Fiber
-- Application API: Node.js + TypeScript
-- Optimizer: Python + FastAPI
-- AWS: Cognito, DynamoDB, S3, Lambda, Step Functions, Bedrock and CloudWatch
-- Proposed hosting: Amplify Hosting and App Runner, subject to Checkpoint 0 validation
+- Web: React + TypeScript, hosted on AWS Amplify Hosting.
+- 2D editor: React Konva.
+- 3D walkthrough: Three.js + React Three Fiber.
+- Application API: Node.js + TypeScript on AWS Lambda, exposed through API Gateway HTTP API.
+- Optimizer: Python + FastAPI on AWS Lambda, using a Lambda-compatible ASGI adapter.
+- Workflow: AWS Step Functions Standard orchestrates optimization asynchronously.
+- Core AWS services: Cognito, DynamoDB, S3, Lambda, Step Functions, Bedrock, API Gateway and CloudWatch.
+
+**Architecture A (serverless) is the selected and frozen design direction.** App Runner and an always-on container-service architecture are not part of the initial design. Actual AWS account permissions, quotas, model access and deployed behavior will be checked when implementation begins.
 
 ## Repository structure
 
@@ -35,7 +37,7 @@ data/demo/                  Synthetic demo data only
 docs/                       Project and engineering documentation
 ```
 
-Workspace tooling and app setup commands will be added after Checkpoint 0 freezes the package manager and scaffolding approach. Do not create duplicate app structures or choose tooling independently before reading [CONTRIBUTING.md](CONTRIBUTING.md).
+Workspace tooling and app setup commands will be added during the implementation phase. Do not create duplicate app structures or choose tooling independently before reading [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Start here
 
@@ -62,7 +64,7 @@ Workspace tooling and app setup commands will be added after Checkpoint 0 freeze
 
 ## Current status
 
-No application feature or AWS integration is claimed as implemented yet. See [Prototype status](docs/PROTOTYPE_STATUS.md) for evidence-based status.
+The documentation scaffold, draft schema set and initial fixtures are committed. Application features, contract validation tooling and AWS integrations are not implemented or verified yet. See [Prototype status](docs/PROTOTYPE_STATUS.md) for evidence-based status.
 
 ## License
 
