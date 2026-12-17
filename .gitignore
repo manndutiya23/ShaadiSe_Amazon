@@ -1,0 +1,72 @@
+# Secrets / environment
+.env
+.env.*
+!.env.example
+!.env.*.example
+.aws/
+.aws-sam/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Node / frontend
+node_modules/
+**/node_modules/
+dist/
+build/
+coverage/
+.vite/
+.turbo/
+.next/
+out/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Local data / temp / databases
+data/local/
+data/private/
+*.sqlite
+*.sqlite3
+*.db
+*.tmp
+*.temp
+
+# IaC artifacts
+cdk.out/
+.sam/
+terraform.tfstate
+terraform.tfstate.*
+.terraform/
+.serverless/
+
+# IDE / OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Demo media captures
+*.mp4
+*.mov
+*.wav
+*.mp3
+*.local
