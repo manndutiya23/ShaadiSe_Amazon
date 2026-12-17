@@ -1,0 +1,29 @@
+{
+  "name": "shaadise",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.21.3",
+  "engines": {
+    "node": ">=26.0.0 <27",
+    "npm": ">=11.0.0 <12"
+  },
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n WEB,API -c cyan,green \"npm run dev:web\" \"npm run dev:api\"",
+    "dev:all": "concurrently -k -n WEB,API,OPTIMIZER -c cyan,green,yellow \"npm run dev:web\" \"npm run dev:api\" \"npm run dev:optimizer\"",
+    "dev:web": "npm run dev --workspace @shaadise/web",
+    "dev:api": "npm run dev --workspace @shaadise/api",
+    "dev:optimizer": "python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --app-dir services/optimizer",
+    "typecheck": "npm run typecheck --workspace @shaadise/web && npm run typecheck --workspace @shaadise/api",
+    "build": "npm run build --workspace @shaadise/web && npm run build --workspace @shaadise/api"
+  },
+  "devDependencies": {
+    "concurrently": "10.1.0",
+    "typescript": "7.0.2"
+  }
+}

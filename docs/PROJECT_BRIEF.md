@@ -5,8 +5,8 @@
 **Project:** ShaadiSe  
 **Team:** Mann, Laksh, Gandharva  
 **Hackathon window:** 17-20 December 2026 (72 hours)  
-**Status:** Product direction and team ownership are documented. Architecture A (serverless) is selected and frozen at the design level. This phase is documentation/contract refinement only; implementation and AWS verification are planned for later.  
-**Document purpose:** Define the product promise, scope, workflows, AWS architecture, shared contracts, access boundaries, workstreams, integration checkpoints, demo, acceptance criteria, risks, and operating rules before parallel implementation.
+**Status:** Implementation phase active (C1). The team-approved product scope, architecture, technology baseline, canonical contracts, venue coordinates and file ownership are frozen. Local application scaffolds are being established; product features and AWS integrations will be implemented and verified incrementally.  
+**Document purpose:** Maintain the frozen product and engineering baseline, canonical schema interpretation, access boundaries, workstream ownership, integration checkpoints, demo, acceptance criteria, risks and implementation operating rules.
 
 > **Product ambition:** Build an experience that feels like a coherent, polished wedding-seating product—not a production-scale wedding SaaS platform. The hackathon implementation should make the central product promise real and demonstrable. Do not spend scarce time on edge cases that do not materially improve user value, judging evidence, or reliability of the core demo.
 
@@ -303,7 +303,7 @@ Table placement and guest assignment are separate decisions. The optimizer shoul
 - Blank canvas.
 - Templates are starting layouts, not locked designs.
 - Add/move/resize/rotate/remove venue objects.
-- Maintain a consistent world coordinate system and unit convention. Proposed convention: metres, origin at top-left of the venue's 2D plan, positive X to the right and positive Y downward. Confirm in Checkpoint 0 and use it everywhere.
+- Use the frozen canonical world coordinate system: metres; origin at the top-left of the venue's 2D plan; positive X to the right; positive Y downward; `rotationDegrees` is clockwise from positive X. Store domain geometry in metres, never renderer pixels. The Three.js floor-plane adapter maps canonical `(x, y)` to world `(x, 0, -y)`; camera/zoom/selection state is not persisted.
 
 ### Venue objects
 
@@ -344,7 +344,7 @@ Avoid CAD-like complexity. Build the interactions that make the venue understand
 
 ### 3D walkthrough — Three.js + React Three Fiber
 
-**Proposed/selected stack:** Three.js with React Three Fiber.
+**Frozen stack:** Three.js with React Three Fiber.
 
 The 3D experience is a major product differentiator, not a decorative screenshot. It should:
 - Allow a user to enter and move around the venue in a first-/third-person walkthrough.
@@ -524,28 +524,33 @@ No public coordinator registration. Do not assume a Cognito group alone is suffi
 
 ## 11. Technical architecture
 
-### Technology and service directions (implementation pending)
+### Frozen technology and service baseline
 
-| Layer | Technology / AWS service | Owner | Current direction | Status |
-|---|---|---|---|---|
-| Web application | React + TypeScript | Laksh | Selected design direction | Pending |
-| 2D venue editor | React Konva | Laksh | Selected design direction | Pending |
-| 3D walkthrough | Three.js + React Three Fiber | Laksh | Selected design direction | Pending |
-| Application backend | Node.js + TypeScript | Mann | Node owns application data and authorization | Pending |
-| Optimizer service | Python + FastAPI | Gandharva | Deterministic proposal only; no direct DB writes | Pending |
-| Repository | Monorepo | All; Mann coordinates | Monorepo structure | Pending |
-| Identity | Amazon Cognito User Pools | Mann | Owner/coordinator identity | Pending |
-| Primary database | Amazon DynamoDB | Mann | Event-scoped application state | Pending |
-| Object storage | Amazon S3 | Mann | Uploads, exports, assets and workflow snapshots | Pending |
-| Event-driven compute | AWS Lambda | Mann | Node API, optimizer, ingestion and discrete workflow tasks | Pending |
-| Workflow orchestration | AWS Step Functions Standard | Mann | Orchestrates seating optimization | Pending |
-| AI interpretation | Amazon Bedrock | Mann integrates; product behavior jointly defined | Proposes structured constraints for user approval | Pending |
-| Frontend hosting | AWS Amplify Hosting | Mann | Architecture A | Pending |
-| API entry point | API Gateway HTTP API | Mann | Architecture A → Node Lambda | Pending |
-| Application API runtime | Node.js + TypeScript on AWS Lambda | Mann | Architecture A; Node remains the application backend | Pending |
-| Optimizer runtime | Python + FastAPI on AWS Lambda with an ASGI adapter | Gandharva | Architecture A; deterministic optimizer only | Pending |
-| Logs/monitoring | Amazon CloudWatch | Mann | Operational logs and metrics | Pending |
+The following implementation baseline was reviewed by the team and is frozen. Exact package versions are pinned in workspace manifests; the first `npm install` generates the single root lockfile.
 
+| Layer | Frozen implementation | Owner |
+|---|---|---|
+| Monorepo | npm 11.21.3 workspaces; one root `package.json` and `package-lock.json` | Mann |
+| JavaScript runtime | Node.js 26.14.0 LTS locally; AWS Lambda runtime `nodejs26.x` | Mann |
+| Web | React 19.3.1, TypeScript 7.0.2, Vite 8.4.4 | Laksh |
+| 2D venue editor | React Konva 19.3.2 + Konva 10.14.0 | Laksh |
+| 3D walkthrough | Three.js 0.187.0 + React Three Fiber 9.8.2 + Drei 10.7.9 | Laksh |
+| API | Hono 5.0.3; `@hono/node-server` 2.1.13 locally; `@hono/aws-lambda` 1.0.3 on Lambda | Mann |
+| Optimizer | Python 3.14; FastAPI 0.168.1; Uvicorn 0.58.0; Mangum 0.22.0; AWS Lambda runtime `python3.14` | Gandharva |
+| Shared contracts | JSON Schema Draft 2020-12 under `packages/contracts/schemas/` is canonical | Mann steward; team review |
+| Frontend hosting | AWS Amplify Hosting | Mann |
+| API entry | API Gateway HTTP API → Node.js Lambda | Mann |
+| Identity | Amazon Cognito User Pools | Mann |
+| Primary database | Amazon DynamoDB | Mann |
+| Object storage | Amazon S3 | Mann |
+| Compute | AWS Lambda for Node API, optimizer, ingestion and discrete tasks | Mann |
+| Workflow orchestration | AWS Step Functions Standard | Mann |
+| AI interpretation | Amazon Bedrock; proposes constraints for human preview/approval | Mann + team |
+| Observability | Amazon CloudWatch | Mann |
+
+JavaScript workspaces are `apps/web`, `apps/api` and `packages/contracts`. The optimizer is a separate Python project with its own `.venv` and pinned `requirements.txt`. Mann owns root manifests, workspace configuration, Node version files, scripts and the root lockfile. Workstream owners do not independently change those files.
+
+Frozen means these are the agreed technology/design directions. It does not mean product features, AWS resources or service integrations are already implemented or verified.
 The AWS list is not decorative. The product should rely on AWS for identity, persistence, object storage, asynchronous processing, optimization orchestration, AI interpretation, deployment and operational visibility. However, service count is not the goal: every listed service must have an implemented and demonstrable responsibility.
 
 ### High-level architecture
@@ -563,7 +568,10 @@ Browser (React + TypeScript)
 AWS Amplify Hosting
           │
           ▼
-Node.js + TypeScript application API (AWS Lambda)
+Amazon API Gateway HTTP API
+          │
+          ▼
+Hono 5 application API (Node.js 26 AWS Lambda)
   ├── JWT verification + event authorization
   ├── Guest / venue / constraint / revision APIs
   ├── DynamoDB application access
@@ -917,7 +925,7 @@ A published revision is immutable. A new publication supersedes the previous act
 
 ## 13. API surface (initial proposal)
 
-Exact paths can be adjusted during Checkpoint 0, but request/response shapes and authorization rules must be frozen before parallel work.
+The route set below is the frozen v1 API baseline. Request/response payloads conform to the committed JSON Schemas and API contract. Any material route or payload change requires a coordinated contract change; workstreams must not independently rename routes or invent fields.
 
 ### Authentication / membership
 - Cognito handles sign-in/token issuance.
@@ -989,10 +997,13 @@ shaadi-seating-solver/
 ├── .env.example
 ├── .gitignore
 ├── README.md
-└── package.json / workspace config
+├── package.json                 # npm workspaces and root commands
+├── package-lock.json             # one root lockfile, generated by npm install
+├── .nvmrc                        # Node.js 26.14.0
+└── ShaadiSe.code-workspace       # VS Code workspace
 ```
 
-Exact workspace tooling (npm/pnpm/Turborepo or another familiar setup) is decided at Checkpoint 0. Prefer the tool the team can operate immediately; do not spend hackathon time evaluating monorepo frameworks.
+Workspace tooling is frozen: npm 11.21.3 workspaces at the repository root. JavaScript workspaces are `apps/web`, `apps/api` and `packages/contracts`; use one root `package-lock.json`. The optimizer is a separate Python 3.14 project with its own `.venv` and pinned `requirements.txt`. Mann owns root package/config/lockfile changes; other owners do not edit root workspace configuration.
 
 ### Git hygiene
 
@@ -1017,7 +1028,8 @@ Work is divided by technical ownership, not by isolated feature silos. Each pers
 ### Mann — Platform architecture, AWS/backend and integration owner
 
 **Primary responsibilities**
-- Own Node.js + TypeScript application API and application business rules.
+- Own Node.js 26 + TypeScript + Hono application API and application business rules.
+- Own root npm workspace configuration, Node version files, root scripts, root lockfile and shared developer tooling.
 - Own AWS architecture, Cognito, DynamoDB, S3, Lambda, Step Functions, Bedrock integration, deployment and CloudWatch visibility.
 - Define and maintain shared API/data contracts with Laksh and Gandharva.
 - Implement event membership and backend authorization checks.
@@ -1112,25 +1124,29 @@ Work is divided by technical ownership, not by isolated feature silos. Each pers
 
 The team should integrate continuously through named checkpoints rather than waiting for a final merge. Each checkpoint has an artifact and an exit condition. The schedule is relative to the 72-hour window; adjust clock times to the team's actual start, but do not remove the checkpoints.
 
-### Checkpoint 0 — Documentation and contract baseline (current phase)
+### Checkpoint 0 — Product, architecture and contract baseline (complete)
 
-**Everyone contributes; Mann coordinates.**
-- Align README, project brief, architecture, API contract, data model, decisions log, service map and workstream handoffs.
-- Record Architecture A (serverless) as the selected and frozen design direction.
-- Ensure the guest contract uses `ageGroup` only; numeric age is not collected, imported or stored.
-- Identify committed schemas/fixtures, missing examples and planned validation tooling accurately.
-- Keep decision statuses Pending until implementation/verification; record unresolved implementation choices separately.
-- Keep this checkpoint documentation-only. No application code, AWS account verification or deployed health path is required now.
+**Everyone contributed; Mann coordinated.**
+- Product promise, single-event scope, three-tier sequence, team ownership and demo direction are frozen.
+- Architecture A (serverless) is selected and frozen at design level.
+- The committed JSON Schemas in `packages/contracts/schemas/` are canonical; examples in this brief match them.
+- Guest records use `ageGroup` only; numeric `age` is not collected, imported or stored.
+- The venue coordinate convention is frozen: metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X; Three.js maps canonical `(x,y)` to `(x,0,-y)`.
+- npm workspaces, Node 26, React/Vite, Hono and Python 3.14/FastAPI/Mangum baseline are frozen.
+- File ownership and shared-contract change control are frozen.
 
-**Exit condition:** documentation is internally consistent, committed artifacts are accurately described, and open implementation decisions are visible. Coding and AWS deployment begin in a later phase.
+**Exit:** complete. C0 is the approved product, architecture and contract baseline.
 
-### Checkpoint 1 — Independent skeletons
+### Checkpoint 1 — Runnable local workspace and independent skeletons (active)
 
-- Mann: Node API skeleton, auth verification path and initial AWS environment.
-- Laksh: app shell, 2D venue canvas using mock venue fixture, 3D view loading the same fixture.
-- Gandharva: FastAPI skeleton, shared-schema validation and deterministic optimizer stub/result fixture.
+- **Mann:** owns root npm workspaces, root scripts/lockfile, Node 26/Hono API, AWS/backend boundary and shared contract stewardship.
+- **Laksh:** owns React/Vite frontend in `apps/web/**`, consumes canonical fixtures and the frozen venue contract, and starts the 2D editor against the shared model.
+- **Gandharva:** owns Python 3.14/FastAPI optimizer in `services/optimizer/**`, uses Mangum for Lambda adaptation and consumes committed optimizer schemas.
+- Web and Node API run locally from npm workspaces. Python optimizer runs independently inside its own virtual environment.
+- The web shell can use fixtures/mocks while the API is unfinished. The optimizer can run locally without Node or AWS.
+- Local health endpoints are scaffold proofs only. They do not prove Cognito, DynamoDB, S3, Step Functions, Bedrock or AWS deployment.
 
-**Exit condition:** all three components run independently; frontend and optimizer can be tested without the full backend.
+**Exit:** a clean clone can install npm workspaces; web and Node API start locally; Python optimizer starts in its virtual environment; health endpoints respond; each owner has a reproducible starting point.
 
 ### Checkpoint 2 — Independently testable vertical components
 
@@ -1369,18 +1385,37 @@ Do not sacrifice a stable end-to-end product path for an unintegrated feature wi
 - Cognito, DynamoDB, S3, Lambda and Step Functions are core AWS architecture components; Step Functions orchestrates seating optimization.
 - Node remains the application backend; Python optimizer does not directly write application data.
 
-### Pending implementation decisions and verification
+### Frozen implementation baseline
 
-Architecture A is selected and frozen at the design level. The following details remain pending for the implementation phase:
-- Exact DynamoDB table strategy and key design.
-- Exact monorepo tooling/package manager.
-- JSON Schema validation tooling, type generation and API route details.
-- Python Lambda packaging/runtime/dependencies and the FastAPI ASGI adapter.
-- Step Functions task integration, retries, timeouts and idempotency.
-- Bedrock model/inference profile, region and service quota.
-- AWS account, region, permissions, IaC approach and cost/credit guardrails.
-- Coordinate origin, units and rotation convention (metres, top-left origin, positive X right, positive Y down proposed).
-- Final guest lookup token/code design and expiry/revocation behavior.
+The following choices were reviewed by the team and are frozen directions, not options for each workstream to replace independently:
+
+- **Monorepo:** npm 11.21.3 workspaces; `apps/web`, `apps/api`, `packages/contracts`; one root `package-lock.json`.
+- **JavaScript runtime:** Node.js 26.14.0 LTS; AWS Lambda runtime `nodejs26.x`.
+- **Frontend:** React 19.3.1 + TypeScript 7.0.2 + Vite 8.4.4.
+- **2D editor:** React Konva 19.3.2 + Konva 10.14.0.
+- **3D:** Three.js 0.187.0 + React Three Fiber 9.8.2 + Drei 10.7.9.
+- **API:** Hono 5.0.3; `@hono/node-server` 2.1.13 locally; `@hono/aws-lambda` 1.0.3 on Lambda.
+- **Optimizer:** Python 3.14 + FastAPI 0.168.1 + Uvicorn 0.58.0 + Mangum 0.22.0; AWS Lambda runtime `python3.14`.
+- **Contracts:** JSON Schema Draft 2020-12 under `packages/contracts/schemas/` is the canonical shared definition.
+- **Coordinates:** metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X; Three.js maps `(x,y)` to `(x,0,-y)`.
+- **Deployment architecture:** Architecture A — Amplify Hosting → API Gateway HTTP API → Node.js Lambda; Step Functions Standard orchestrates optimizer Lambda tasks.
+- **Persistence boundary:** Python optimizer returns proposals only. Node-owned workflow logic validates and persists; Python has no DynamoDB write access.
+- **Team ownership:** Laksh owns `apps/web/**`; Mann owns `apps/api/**`, `infrastructure/**`, root tooling and contract stewardship; Gandharva owns `services/optimizer/**`.
+
+### Implementation work under the frozen baseline
+
+These are engineering tasks, not undecided architecture alternatives:
+
+- Generate/commit the root npm lockfile after the first clean `npm install`.
+- Implement JSON Schema runtime validation, TypeScript types and Node/Python parity tests.
+- Derive DynamoDB keys/indexes from actual query patterns before provisioning.
+- Choose and benchmark the deterministic optimizer algorithm against the frozen constraints and 400–500 guest target.
+- Implement AWS account/region setup, least-privilege IAM, quotas, budget/credit guardrails and Bedrock model access.
+- Implement Step Functions retries, timeouts, idempotency and the exact Node-owned proposal-persistence task.
+- Implement guest lookup token format, expiry, revocation and rate limits.
+- Implement infrastructure-as-code and verify deployed paths under Architecture A.
+- Build feature-specific details inside the frozen workflows; a material change to a shared contract or frozen baseline must be reviewed before code is changed.
+
 
 ### Change control
 
@@ -1413,4 +1448,4 @@ Do not silently change scope, shared schemas, service responsibilities or owners
 14. Integrate continuously; no final-night mega-merge.
 15. Treat this document as the source of truth and update the decisions log when material decisions change.
 
-**Immediate next step:** Complete and review the documentation/contract baseline, keep repository status accurate, and record remaining implementation decisions. Application coding, AWS setup and deployment are deliberately deferred until the team moves out of this documentation phase.
+**Immediate next step:** Open `ShaadiSe.code-workspace`, run `npm install` once to generate the root lockfile, set up the Python 3.14 virtual environment, then run the local web/API/optimizer health checks. Parallel C1 implementation proceeds inside the assigned workstream paths; AWS resources are added and verified incrementally.

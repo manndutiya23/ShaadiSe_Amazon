@@ -1,0 +1,37 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #f6f4ef;
+  background: #111311;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-width: 320px; min-height: 100vh;
+  background: radial-gradient(circle at 78% 8%, rgba(191,157,105,.12), transparent 30rem), #111311;
+}
+a { color: inherit; text-decoration: none; }
+a:hover { color: #d8bd91; }
+.page-shell { width: min(1120px, calc(100% - 48px)); min-height: 100vh; margin: 0 auto; display:flex; flex-direction:column; }
+.topbar { height:84px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid rgba(255,255,255,.1); }
+.brand { display:inline-flex; align-items:center; gap:11px; font-size:17px; font-weight:650; letter-spacing:-.03em; }
+.brand-mark { display:grid; width:30px; height:30px; place-items:center; border-radius:9px; color:#151612; background:#d6bd91; font-family:Georgia,serif; font-size:19px; }
+.phase-label,.eyebrow,.card-heading,.workspace-footer { font-size:10px; letter-spacing:.15em; text-transform:uppercase; }
+.phase-label { color:#a99c84; }
+.hero { padding:clamp(72px,12vh,132px) 0 58px; }
+.eyebrow { color:#c2a97f; margin:0 0 24px; }
+h1 { margin:0; max-width:800px; font-family:Georgia,"Times New Roman",serif; font-size:clamp(48px,8vw,88px); line-height:.98; font-weight:400; letter-spacing:-.055em; }
+h1 span { color:#cfb58b; }
+.intro { max-width:610px; margin:26px 0 0; color:#aaa99f; font-size:16px; line-height:1.8; }
+.status-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.status-card { min-height:152px; padding:20px; border:1px solid rgba(255,255,255,.12); border-radius:14px; background:rgba(255,255,255,.035); }
+.card-heading { display:flex; align-items:center; justify-content:space-between; color:#99988e; font-size:9px; letter-spacing:.13em; }
+.status-dot { display:inline-block; width:7px; height:7px; border-radius:50%; }
+.status-live { background:#95bc91; box-shadow:0 0 12px rgba(149,188,145,.4); }
+.status-pending { background:#b5a27e; }
+.status-card strong { display:block; margin-top:26px; font-size:16px; font-weight:550; }
+.status-card p { margin:8px 0 0; color:#92928a; font-size:12px; }
+.workspace-footer { margin-top:auto; padding:30px 0 22px; display:flex; justify-content:space-between; gap:20px; color:#74766e; font-size:9px; letter-spacing:.1em; }
+@media (max-width:720px) { .status-grid{grid-template-columns:1fr} .workspace-footer{flex-direction:column;line-height:1.6} .phase-label{font-size:8px} }

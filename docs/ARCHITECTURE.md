@@ -1,14 +1,16 @@
 # ShaadiSe — Architecture
 
-**Status:** Architecture A (serverless) is selected and frozen as the design direction. Implementation, AWS account verification and runtime validation remain pending.
+**Status:** Implementation phase active (C1). Architecture A and the local technology baseline are frozen. The local web/API/optimizer health scaffolds do not prove AWS deployment; AWS account verification and deployed paths remain pending.
 
 ## System boundary
 
-The browser runs React + TypeScript. React Konva renders 2D; React Three Fiber renders 3D. Both consume the same canonical venue geometry model. Owner/coordinator sign-in uses Cognito. The browser calls the Node application API through API Gateway HTTP API; it never accesses DynamoDB directly.
+The browser runs React 19 + TypeScript 7 using Vite 8.4.4. React Konva renders 2D; React Three Fiber renders 3D. Both consume the same canonical venue geometry model. Owner/coordinator sign-in uses Cognito.
 
-Node.js + TypeScript remains the application backend and authorization boundary. It verifies Cognito tokens and event roles, owns application business rules, reads/writes DynamoDB, brokers S3 uploads/downloads, invokes Bedrock for constraint interpretation and starts/inspects Step Functions executions.
+The browser calls the Node application API through API Gateway HTTP API in AWS. Locally, Vite proxies `/api/*` to the Hono Node server. The browser never accesses DynamoDB directly.
 
-The deterministic Python + FastAPI optimizer runs as a Python Lambda function through a Lambda-compatible ASGI adapter (for example, Mangum). It receives a versioned optimization request, computes a proposal and returns structured results. It never writes application state directly and has no DynamoDB write credentials.
+Node.js 26 + TypeScript remains the application backend and authorization boundary. Hono 5 defines the HTTP API; `@hono/node-server` serves it locally and `@hono/aws-lambda` adapts the same Hono app for AWS Lambda.
+
+The deterministic Python 3.14 + FastAPI optimizer runs as a Python Lambda function through Mangum. It receives a versioned optimization request, computes a proposal and returns structured results. It never writes application state directly and has no DynamoDB write credentials.
 
 ## Architecture A — serverless deployment
 
@@ -26,7 +28,7 @@ AWS Amplify Hosting
 Amazon API Gateway HTTP API
           │
           ▼
-Node.js + TypeScript application API (AWS Lambda)
+Hono 5 — Node.js 26 application API (AWS Lambda)
   ├── Cognito JWT verification + event authorization
   ├── Guest / venue / constraint / revision APIs
   ├── DynamoDB application access
@@ -49,7 +51,7 @@ AWS Step Functions Standard — optimization workflow
   └── Complete/fail with structured status
           │
           ▼
-Python + FastAPI optimizer (AWS Lambda + ASGI adapter)
+Python 3.14 + FastAPI optimizer (AWS Lambda + Mangum)
   └── deterministic constraint + spatial optimization
 
 S3 ObjectCreated → CSV ingestion Lambda → DynamoDB
@@ -61,7 +63,7 @@ CloudWatch → logs, metrics and execution visibility
 1. Node authenticates and authorizes the caller, validates event/snapshot context, creates an optimization run and starts Step Functions.
 2. The workflow validates the request and invokes the Python optimizer Lambda.
 3. The optimizer returns a proposal, violations, explanations and changed guest IDs. It does not persist or publish anything.
-4. Workflow tasks validate the output and persist the proposal through the Node-owned application boundary.
+4. Workflow tasks validate the output and persist the proposal through Node-owned application logic.
 5. Node exposes status and results. The frontend polls while the workflow runs; publication remains a separate human-approved action.
 
 Optimization is asynchronous: the API returns `202 Accepted` with an optimization run ID/status reference rather than holding an HTTP request open. Store large request/result snapshots in S3 and pass object references through the workflow rather than moving full guest datasets through every state transition.
@@ -71,12 +73,12 @@ Optimization is asynchronous: the API returns `202 Accepted` with an optimizatio
 | Service | Responsibility |
 |---|---|
 | Amplify Hosting | Host the React frontend |
-| API Gateway HTTP API | Expose the Node API over HTTPS |
+| API Gateway HTTP API | Expose the Hono Node API over HTTPS |
 | Cognito User Pools | Owner/coordinator identity |
-| Node.js Lambda | Application APIs, authorization, business rules and AWS orchestration entry point |
+| Node.js 26 Lambda (Hono) | Application APIs, authorization, business rules and orchestration entry point |
 | DynamoDB | Event-scoped application state |
 | S3 | CSV uploads, exports, assets and larger workflow snapshots |
-| Python Lambda | Run the deterministic FastAPI optimizer through an ASGI adapter |
+| Python 3.14 Lambda (FastAPI/Mangum) | Run the deterministic optimizer |
 | Other Lambda tasks | CSV ingestion, request/result validation and workflow task handling |
 | Step Functions Standard | Orchestrate validation → optimizer → validation → proposal persistence |
 | Bedrock | Natural-language instruction → pending structured constraint preview |
@@ -100,6 +102,16 @@ Node sends constrained context and schema instructions to Bedrock, validates the
 - Workflow starts and persistence operations must be idempotent and have bounded retries/timeouts.
 - Guest lookup returns only the permitted published assignment fields.
 
-## Pending implementation checks
+## Frozen local implementation baseline
 
-Architecture A is selected; these checks do not reopen the hosting decision. During implementation, verify the target AWS account/region, IAM permissions, Lambda runtime/dependencies/package size, API Gateway integration behavior, Step Functions permissions, Bedrock model access, quotas and cost. Revisit a container-based optimizer only if measured runtime or dependency constraints make the Lambda implementation unsuitable; it is not part of the initial architecture.
+- Node.js 26.14.0 + npm 11.21.3, npm workspaces.
+- React 19.3.1 + TypeScript 7.0.2 + Vite 8.4.4.
+- React Konva 19.3.2 + Konva 10.14.0.
+- Three.js 0.187.0 + React Three Fiber 9.8.2 + Drei 10.7.9.
+- Hono 5.0.3 + `@hono/node-server` 2.1.13 + `@hono/aws-lambda` 1.0.3.
+- Python 3.14 + FastAPI 0.168.1 + Uvicorn 0.58.0 + Mangum 0.22.0.
+- JSON Schema Draft 2020-12 in `packages/contracts/schemas/` is canonical.
+
+## Implementation-time checks
+
+Verify AWS account/region, IAM permissions, Lambda runtime/dependencies/package size, API Gateway integration behavior, Step Functions permissions, Bedrock model access, quotas, costs and workflow retries/timeouts during implementation. The exact Node-owned proposal-persistence task and DynamoDB keys/indexes must be derived and tested before provisioning. Do not report an AWS integration as verified until its actual service path has been exercised.

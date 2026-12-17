@@ -3,69 +3,133 @@
 **Intelligent wedding seating, designed around people and the venue.**  
 Amazon Winter Hacks 2026 · Team: Mann, Laksh, Gandharva
 
-> **Current phase:** Documentation and contract refinement only. Product direction and Architecture A are documented; application implementation and AWS deployment are planned for a later phase. See [prototype status](docs/PROTOTYPE_STATUS.md).
+> **Current phase:** C1 — implementation active. C0 product/architecture/contract baseline is complete. Architecture A and the local toolchain are frozen; AWS services are not yet claimed as integrated. See [prototype status](docs/PROTOTYPE_STATUS.md).
 
-ShaadiSe helps couples and wedding coordinators turn a large guest list and a real venue layout into a socially aware, spatially informed seating plan. It combines family relationships, age groups, dietary needs, accessibility, table capacities and venue geometry, then lets organizers review, edit, publish and share the result with guests.
+ShaadiSe helps couples and wedding coordinators turn a large guest list and a real venue layout into a socially aware, spatially informed seating plan.
 
 **Core journey:** Import guests → configure venue → define preferences → generate a seating plan → review/edit → publish → guests find their seats.
 
-## Product boundaries
+## Frozen stack
 
-ShaadiSe focuses on one wedding function at a time. It is not a general wedding-planning suite or production-scale venue-design system. The hackathon goal is a coherent, polished, demonstrable product experience. See [the project brief](docs/PROJECT_BRIEF.md).
+- **Deployment architecture:** AWS Amplify Hosting → API Gateway HTTP API → Node.js Lambda; Step Functions Standard orchestrates optimizer workflow.
+- **Runtime/tooling:** Node.js 26.14.0 LTS, npm 11.21.3, Python 3.14.
+- **Frontend:** React 19.3.1, TypeScript 7.0.2, Vite 8.4.4.
+- **2D:** React Konva 19.3.2 + Konva 10.14.0.
+- **3D:** Three.js 0.187.0 + React Three Fiber 9.8.2 + Drei 10.7.9.
+- **API:** Hono 5.0.3; `@hono/node-server` locally and `@hono/aws-lambda` on Lambda.
+- **Optimizer:** FastAPI 0.168.1 + Uvicorn 0.58.0 + Mangum 0.22.0; Lambda runtime `python3.14`.
+- **Contracts:** JSON Schema Draft 2020-12 in `packages/contracts/schemas/` is canonical.
 
-## Technology and architecture direction
-
-- Web: React + TypeScript, hosted on AWS Amplify Hosting.
-- 2D editor: React Konva.
-- 3D walkthrough: Three.js + React Three Fiber.
-- Application API: Node.js + TypeScript on AWS Lambda, exposed through API Gateway HTTP API.
-- Optimizer: Python + FastAPI on AWS Lambda, using a Lambda-compatible ASGI adapter.
-- Workflow: AWS Step Functions Standard orchestrates optimization asynchronously.
-- Core AWS services: Cognito, DynamoDB, S3, Lambda, Step Functions, Bedrock, API Gateway and CloudWatch.
-
-**Architecture A (serverless) is the selected and frozen design direction.** The initial design uses Lambda-based application and optimizer services rather than always-running containers. Actual AWS account permissions, quotas, model access and deployed behavior will be checked when implementation begins.
+All JavaScript package versions are pinned in workspace manifests. Run `npm install` once at the root to create the single root `package-lock.json`, then commit it. Use `npm ci` for subsequent clean installs.
 
 ## Repository structure
 
 ```text
-apps/web/                  React application (Laksh)
-apps/api/                  Node.js application API (Mann)
-services/optimizer/        Python seating optimizer (Gandharva)
-packages/contracts/        Canonical schemas, types and fixtures (shared)
-infrastructure/             AWS infrastructure and deployment
+apps/web/                  React/Vite frontend (Laksh)
+apps/api/                  Hono Node API (Mann)
+services/optimizer/        FastAPI optimizer (Gandharva)
+packages/contracts/        Canonical schemas and fixtures (shared)
+infrastructure/             AWS infrastructure (Mann)
 data/demo/                  Synthetic demo data only
-docs/                       Project and engineering documentation
+docs/                       Product and engineering documentation
+package.json                npm workspaces and root commands
+ShaadiSe.code-workspace     VS Code workspace
 ```
 
-Workspace tooling and app setup commands will be added during the implementation phase. Do not create duplicate app structures or choose tooling independently before reading [CONTRIBUTING.md](CONTRIBUTING.md).
+## Quick start
 
-## Start here
+### Requirements
 
-1. [Project brief](docs/PROJECT_BRIEF.md)
-2. [Architecture](docs/ARCHITECTURE.md)
-3. [API contract](docs/API_CONTRACT.md)
-4. [Data model](docs/DATA_MODEL.md)
-5. [Integration plan](docs/INTEGRATION_PLAN.md)
-6. [Contributing](CONTRIBUTING.md)
-7. [Prototype status](docs/PROTOTYPE_STATUS.md)
+- Node.js 26.14.0 and npm 11.21.3.
+- Python 3.14.
+- VS Code (recommended).
+
+### 1. Open the workspace
+
+Open `ShaadiSe.code-workspace` in VS Code (File → Open Workspace from File).
+
+### 2. Install JavaScript workspaces
+
+Run once from the repository root:
+
+```powershell
+node --version
+npm --version
+npm install
+```
+
+This installs the JavaScript workspaces and generates the single root `package-lock.json`. Commit that lockfile. From then on, use `npm ci` for reproducible installs.
+
+### 3. Set up the Python optimizer
+
+Windows PowerShell:
+
+```powershell
+py -3.14 -m venv services/optimizer/.venv
+.\services\optimizer\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r services/optimizer/requirements.txt
+```
+
+macOS/Linux:
+
+```bash
+python3.14 -m venv services/optimizer/.venv
+source services/optimizer/.venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r services/optimizer/requirements.txt
+```
+
+In VS Code, select `services/optimizer/.venv` as the Python interpreter.
+
+### 4. Start the services
+
+Web + Node API:
+
+```bash
+npm run dev
+```
+
+- Web: http://127.0.0.1:5173
+- Node API health: http://127.0.0.1:3000/health
+- Web proxy health: http://127.0.0.1:5173/api/health
+
+With the Python virtual environment activated, start all three services:
+
+```bash
+npm run dev:all
+```
+
+Optimizer health: http://127.0.0.1:8000/health
+
+### Root commands
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start Vite web + Hono API |
+| `npm run dev:all` | Start web + API + Python optimizer (activate .venv first) |
+| `npm run dev:web` | Start web only |
+| `npm run dev:api` | Start API only |
+| `npm run dev:optimizer` | Start optimizer only (activate .venv first) |
+| `npm run typecheck` | Type-check web and API |
+| `npm run build` | Build web and API |
+
+## Current scaffold boundary
+
+The local scaffold provides a minimal React workspace, an API health route and an optimizer health route. It does not yet implement product screens, authentication, persistence, seating optimization, AWS deployment or AWS integrations. Do not claim a mocked/local endpoint is an AWS-backed path.
 
 ## Team ownership
 
-- Mann: platform architecture, Node API, AWS, security and integration.
-- Laksh: frontend, UX, 2D venue editor and 3D experience.
-- Gandharva: Python optimizer, constraint handling and AI constraint-intelligence collaboration.
+- Mann: `apps/api/**`, `infrastructure/**`, root configuration/lockfile and shared-contract stewardship.
+- Laksh: `apps/web/**`.
+- Gandharva: `services/optimizer/**`.
+- Shared schemas: `packages/contracts/**`; changes are coordinated by Mann and reviewed by affected owners.
 
-## Security and demo-data policy
+## Security and demo data
 
 - Never commit real guest personal information. Use synthetic guests only.
-- Never commit AWS credentials, Cognito secrets, Bedrock keys, tokens, presigned URLs or real environment files.
+- Never commit AWS credentials, Cognito secrets, tokens, presigned URLs or real environment files.
 - Frontend `VITE_*` variables are public build-time configuration, never secrets.
-- Keep guest lookup minimal and never expose private dietary/accessibility data.
+- Guest lookup must never expose private dietary/accessibility data.
 
-## Current status
-
-The documentation scaffold, draft schema set and initial fixtures are committed. Application features, contract validation tooling and AWS integrations are not implemented or verified yet. See [Prototype status](docs/PROTOTYPE_STATUS.md) for evidence-based status.
-
-## License
-
-No license has been selected. All rights reserved by default; do not assume reuse rights.
+See [Project Brief](docs/PROJECT_BRIEF.md), [Architecture](docs/ARCHITECTURE.md), [API Contract](docs/API_CONTRACT.md), [Data Model](docs/DATA_MODEL.md), [Contributing](CONTRIBUTING.md) and [Prototype Status](docs/PROTOTYPE_STATUS.md).

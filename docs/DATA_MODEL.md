@@ -1,46 +1,61 @@
 # ShaadiSe — Data Model
 
-**Status:** Draft domain model. Draft JSON Schemas are committed under `packages/contracts/schemas/`; review, missing fixture coverage and runtime validation remain pending.
+**Status:** Frozen schema-first contract baseline. The committed JSON Schemas under `packages/contracts/schemas/` are canonical. This document summarizes those schemas; implementation code must conform to the schema files.
 
-## Core entities
+## Canonical schema set
 
-Event; EventMembership; Guest; Venue; VenueObject; SeatingTable; Chair; SeatingConstraint; SeatingAssignment; OptimizationRequest; OptimizationResult; ConstraintViolation; PlanRevision; ImportJob; ExportJob; OptimizationRun.
+The 14 committed JSON Schema Draft 2020-12 files cover Event, EventMembership, Guest, OptimizerGuest, Venue, VenueObject, SeatingTable, Chair, SeatingConstraint, SeatingAssignment, OptimizationRequest, OptimizationResult, OptimizationExecutionInput and PlanRevision.
+
+UUID format is required wherever declared. Date-time values are ISO 8601 strings. Objects reject undeclared properties unless a schema explicitly permits extension data.
 
 ## Guest
 
-Required: `fullName`, `ageGroup`, `familyGroupId`, `relationshipToCouple`, `relationshipToGuests`, `dietaryPreference`. The only age-related input is `ageGroup`, with values `child`, `adult` or `elderly`. Do not ask for, import or store a numeric age.
+Required fields: `id`, `eventId`, `fullName`, `ageGroup`, `familyGroupId`, `relationshipToCouple`, `relationshipToGuests`, `dietaryPreference`, `status`, `createdAt` and `updatedAt`.
 
-Optional: accessibility, preferred companions, must-not-sit-with, guardian relation, VIP flag and organizer notes. These relationship dimensions are distinct. Accessibility stays private operational data.
+- The only age-related field is `ageGroup`: `child | adult | elderly`. Numeric `age` must never be collected, imported or stored.
+- `relationshipToGuests` entries use `guestId` and `relationship`.
+- Optional fields include accessibility, preferred companion IDs, must-not-sit-with IDs, guardian ID, VIP flag and notes.
+- The optimizer receives the reduced `OptimizerGuest` projection; do not invent a second guest representation.
 
-## Venue
+## Venue and geometry
 
-A Venue has stable ID, event ID, indoor/outdoor type, dimensions, object collection, geometry version and update time. VenueObject has stable ID, type, canonical position, dimensions, rotation, label and domain properties. Renderer-only camera/zoom/selection state is not domain data.
+A Venue requires `id`, `eventId`, `name`, `venueType`, `dimensions`, `geometryVersion`, `objects`, `tables`, `createdAt` and `updatedAt`.
 
-## Seating
+- `Venue.objects` contains non-table venue objects: stage, mandap, dance floor, entrance, exit, walkway, pillar, buffet, service area, no-placement zone and decoration.
+- Tables are a separate `Venue.tables` array of `SeatingTable` objects.
+- Venue objects and tables use `position`, `dimensions` and `rotationDegrees`.
+- A Chair contains its own ID, position, optional rotation and lock state. Parent table membership is represented by nesting under `SeatingTable.chairs`; guest assignment is represented separately by `SeatingAssignment`.
 
-Tables have shape/capacity/position/dimensions/rotation/lock. Chairs have stable ID, parent table, position, optional assigned guest and lock. Decide the physical table/key strategy during implementation; never keep competing copies of position/capacity.
+### Frozen coordinate convention
+
+- Unit: metres.
+- Origin: top-left of the venue plan.
+- +X: right.
+- +Y: down.
+- `rotationDegrees`: clockwise from +X.
+- Three.js floor-plane mapping: canonical `(x, y)` becomes world `(x, 0, -y)`.
+- Renderer pixels, zoom, camera and selection state are never persisted as domain geometry.
 
 ## Constraints and assignments
 
-Constraints have type, subject IDs, target object, priority (`must|prefer|low`), source (`manual|ai|preset|system`), approval status, description and parameters. Only active validated constraints go to optimizer. Assignments carry guest/table/optional chair, lock and source.
+`SeatingConstraint` requires `subjectType` (`guest | family_group | relationship_group`) as well as type, subject IDs, priority, source, approval status, description and timestamps. Only active, validated constraints are sent to the optimizer. AI-originated constraints begin as `pending_approval`.
 
-## Invariants
+`SeatingAssignment` requires guest ID, table ID, lock state and source; chair ID is optional. Assignment is the only guest-to-table/optional-chair link.
 
-- Every resource is event-scoped.
-- Stable opaque IDs; no array indexes as identity.
-- `ageGroup` is the only age-related guest field.
-- `relationshipToCouple`, `relationshipToGuests` and `familyGroupId` remain separate.
-- Venue geometry uses one canonical coordinate model across 2D, 3D and optimizer.
-- One active assignment per guest and one guest per chair.
-- Table capacity is never exceeded; cancelled guests are unassigned.
-- Locked assignments are preserved during normal optimization.
-- Optimizer proposal is validated before persistence; Python has no direct write access.
-- Published revisions are immutable; rollback creates a new revision.
+## Optimizer contract
 
-## Coordinates (pending)
+`OptimizationRequest` requires `schemaVersion: "1.0"`, run/event/venue identifiers, geometry and snapshot versions, `guests`, full `venue`, `constraints`, `existingAssignments` and mode. Lock state is carried by each existing assignment; there is no `lockedAssignmentIds` property in the committed schema.
 
-The current proposal is metres; origin at venue top-left; +X right; +Y down; rotation degrees clockwise from +X. Confirm and use one convention in Konva, R3F, JSON fixtures and Python. Renderer state is never persisted as venue domain data.
+`OptimizationResult` returns status, assignments, violations, explanations, changed guest IDs and generated timestamp, with optional metrics/error fields. Python is deterministic and proposal-only: it does not write to DynamoDB, mutate canonical application state or publish.
 
-## DynamoDB design (pending)
+`OptimizationExecutionInput` is a compact workflow envelope containing run/event IDs and an S3 snapshot reference (`bucket`, `key`, optional `versionId`, `sha256`). Large input snapshots are loaded by workflow tasks rather than copied through every Step Functions state.
 
-Choose physical table/key/index strategy from access patterns during implementation. Candidate groups: events/memberships, guests, venues/geometry versions, constraints, seating/revisions/assignments, optimizer runs, invitations/lookup tokens and import/export jobs. Do not create one table per TypeScript interface automatically.
+## Plan revisions
+
+`PlanRevision` is metadata, not an embedded assignment array. It requires ID, event ID, revision number, status, venue geometry version, `createdByCognitoSub` and creation time. Optional publication metadata includes `publishedAt`, `basedOnRevisionId`, `assignmentCount` and `assignmentsS3Key`.
+
+Published revisions are immutable. A new publication supersedes the prior active revision without deleting it; rollback creates a new revision based on an earlier snapshot.
+
+## Persistence boundary
+
+Node owns canonical application reads and writes. The optimizer receives a bounded input snapshot and returns a proposal. Node-owned workflow logic validates and persists the proposal. The optimizer has no DynamoDB write credentials.

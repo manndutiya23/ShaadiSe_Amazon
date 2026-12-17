@@ -1,18 +1,20 @@
 # ShaadiSe — API Contract
 
-**Status:** Documentation draft. Routes and payload semantics are being refined; runtime implementation and cross-language validation are planned for a later phase. Canonical draft schemas: `packages/contracts/schemas/`.
+**Status:** Frozen v1 route and interface baseline for implementation. Canonical JSON Schemas live in `packages/contracts/schemas/`. Runtime validation and cross-language contract tests are implemented incrementally; no workstream may invent competing field names or routes.
 
 ## Conventions
 
-- JSON over HTTPS through API Gateway HTTP API → Node.js Lambda.
-- IDs are opaque stable UUID strings in the current draft schemas; runtime validation is pending.
-- Timestamps are ISO 8601 UTC strings.
+- JSON over HTTPS through API Gateway HTTP API → Hono 5 on Node.js 26 Lambda.
+- Local API uses `@hono/node-server`; Lambda uses `@hono/aws-lambda`.
+- IDs are UUID strings wherever canonical schemas declare `format: "uuid"`.
+- Timestamps are ISO 8601 date-time strings.
 - Every protected resource is event-scoped; verify membership and role.
-- Venue geometry uses canonical coordinates/metres; exact coordinate convention remains pending.
+- Venue geometry uses metres, top-left origin, +X right, +Y down; `rotationDegrees` is clockwise from +X.
+- The Three.js floor-plane adapter maps canonical `(x,y)` to world `(x,0,-y)`.
 - Version optimizer and API payloads where compatibility matters.
 - Keep request/response examples in committed fixtures; fixture coverage is incomplete.
 - Never expose stack traces, credentials, tokens or raw AWS messages.
-- Guest records use `ageGroup` only (`child | adult | elderly`). Do not collect or store a numeric `age`.
+- Guest records use `ageGroup` only (`child | adult | elderly`). Do not collect, import or store numeric `age`.
 
 ## Error convention
 
@@ -25,7 +27,7 @@
 
 Optimization start returns `202 Accepted` with an `optimizationRunId`, status and status URL. The frontend polls status; do not hold HTTP open for the entire optimization.
 
-## Initial endpoints (proposed)
+## Frozen v1 endpoints
 
 | Method | Path | Authorization | Purpose |
 |---|---|---|---|
@@ -50,14 +52,16 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 | POST | `/guest-lookup` | Public/rate-limited | Invitation secret lookup |
 | POST/GET | `/events/{eventId}/exports[/{exportId}]` | Authorized | Create/download export |
 
+The method/path families above are the frozen product API surface. Exact request/response fields are governed by canonical schemas and examples/fixtures added during implementation; do not invent payloads where no fixture/schema exists yet.
+
 ## Authorization
 
 Cognito authenticates owner/coordinator. Node verifies JWT signature, issuer, audience/client, expiry and token use; resolves Cognito `sub` to event membership/role; checks role on every protected operation. Never trust client-supplied role/owner/event membership. Guest routes are separate and return minimal permitted data only. Accessibility/dietary/private notes never appear in guest lookup.
 
-## Optimizer contract
+## Optimizer boundary
 
-Versioned request includes run/event/venue IDs, geometry version, guest/constraint snapshot versions, existing assignments, locked assignments, mode and active validated constraints. Result includes status (`completed | infeasible | failed`), proposed assignments, violations, explanations, changed guest IDs, optional metrics and timestamp. Python validates shared JSON Schema, returns proposal only and never writes DynamoDB or publishes. Workflow validates before persistence.
+The optimizer receives a versioned request conforming to `optimization-request.schema.json`, including the guest projection, complete venue snapshot, active constraints and existing assignments. It returns a result conforming to `optimization-result.schema.json`. Python validates shared JSON Schema, returns a proposal only and never writes DynamoDB or publishes. Workflow logic validates before persistence.
 
 ## Contract change protocol
 
-Update schema, TS types, fixtures, Node/Python validation/tests and docs together; notify consumers and record breaking changes in `docs/DECISIONS.md`. Prefer additive changes during implementation.
+A material contract change requires review by Mann and affected consumers. Update schema, fixtures, TypeScript types/validators, Python validation/tests and docs together. Prefer additive changes during implementation; call out breaking changes explicitly.

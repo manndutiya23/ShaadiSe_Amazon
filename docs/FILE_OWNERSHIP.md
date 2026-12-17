@@ -5,14 +5,15 @@ Use these boundaries to avoid two people creating or editing the same applicatio
 | Owner | Owns these paths | Scope |
 |---|---|---|
 | Laksh | `apps/web/**` | React frontend: pages, components, features, assets, styling and frontend utilities. |
-| Mann | `apps/api/**`, `infrastructure/**` | Node.js application API, backend integrations and AWS infrastructure. |
+| Mann | `apps/api/**`, `infrastructure/**`, root workspace files | Node API, backend integrations, AWS infrastructure, root npm workspace, lockfile and shared developer tooling. |
 | Gandharva | `services/optimizer/**` | Python optimizer, constraints, solver and optimizer tests. |
 
 ## Shared contracts
 
 - `packages/contracts/**` is the single canonical contract location.
-- Mann is the contract steward and owns edits to shared contract files. Laksh and Gandharva should request or review changes rather than independently editing the same contract files.
+- Mann is the contract steward and owns edits to shared contract files. Laksh and Gandharva review changes that affect their interfaces.
 - Do not create duplicate Guest, Venue, Constraint, Optimization Request/Result or Seating Assignment definitions inside individual workstreams.
+- A contract change updates schemas, fixtures, TypeScript types/validators, Python validators/tests and docs together.
 
 ## Workstream documentation
 
@@ -20,4 +21,4 @@ Use these boundaries to avoid two people creating or editing the same applicatio
 - Mann: `docs/workstreams/BACKEND_AWS.md`
 - Gandharva: `docs/workstreams/OPTIMIZER.md`
 
-For shared documentation, coordinate one editor per change. The assigned workstream owner should make changes inside their own application paths; cross-workstream edits should be coordinated before they are made.
+For other shared documentation or demo data, coordinate one editor per file change. Cross-workstream edits must be coordinated with the assigned owner.

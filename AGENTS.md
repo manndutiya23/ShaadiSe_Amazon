@@ -12,45 +12,52 @@ Read before changing code.
 - Integration: `docs/INTEGRATION_PLAN.md`
 - Verified status: `docs/PROTOTYPE_STATUS.md`
 - Human workflow: `CONTRIBUTING.md`
+- File ownership: `docs/FILE_OWNERSHIP.md`
 
 Use **ShaadiSe** consistently. Product title: “ShaadiSe — intelligent wedding seating.”
 
 ## Current phase
 
-Documentation and contract refinement only. Do not start application code, deploy AWS infrastructure or describe any planned service as integrated until the project explicitly enters implementation and evidence exists.
+Implementation phase active (C1). C0 product/architecture/contract baseline is complete and frozen. Local scaffolds may be extended inside assigned workstreams. AWS integrations remain unverified until actual deployment evidence exists.
 
-## Architecture boundaries
+## Frozen architecture and stack
 
-- React + TypeScript; React Konva 2D; Three.js + React Three Fiber 3D.
-- Architecture A is the selected serverless design: Amplify Hosting → API Gateway HTTP API → Node.js Lambda.
-- Node.js + TypeScript remains the application backend, authorization boundary and application data owner.
-- Python + FastAPI optimizer runs on Lambda through a Lambda-compatible ASGI adapter; it is deterministic and independently testable.
+- Architecture A: Amplify Hosting → API Gateway HTTP API → Hono 5 on Node.js 26 Lambda.
+- Node.js 26.14.0 + npm 11.21.3; npm workspaces.
+- React 19.3.1 + TypeScript 7.0.2 + Vite 8.4.4.
+- React Konva 19.3.2 + Konva 10.14.0 for 2D.
+- Three.js 0.187.0 + React Three Fiber 9.8.2 + Drei 10.7.9 for 3D.
+- Hono 5.0.3; `@hono/node-server` 2.1.13 locally and `@hono/aws-lambda` 1.0.3 on Lambda.
+- Python 3.14 + FastAPI 0.168.1 + Uvicorn 0.58.0 + Mangum 0.22.0.
 - Cognito authenticates owner/coordinator; Node enforces event roles.
-- Step Functions Standard orchestrates optimization; Lambda executes discrete workflow and ingestion tasks.
+- DynamoDB is canonical application storage; S3 stores uploads/exports/assets/large snapshots.
+- Step Functions Standard orchestrates optimization; Lambda executes discrete workflow tasks.
 - Python optimizer never writes directly to DynamoDB or publishes plans.
 - Bedrock proposes structured constraints only; user approves; deterministic optimizer assigns.
 - One canonical venue geometry model is shared by 2D, 3D and optimizer.
 - Published revisions are immutable; edits create new drafts/revisions.
 
+## Frozen workspace ownership
+
+- Mann: `apps/api/**`, `infrastructure/**`, root workspace files/lockfile/scripts and shared contract stewardship.
+- Laksh: `apps/web/**`.
+- Gandharva: `services/optimizer/**`.
+- Shared contracts: `packages/contracts/**`; coordinate all changes through Mann.
+
+Do not modify another owner's files or root config without explicit coordination.
+
 ## Contract discipline
 
-Never invent/silently change shared field names or enums. Use `packages/contracts/`, canonical draft fixtures and schema validation. Contract changes update schema, types, fixtures, tests and docs. Guest records use `ageGroup` only (`child | adult | elderly`); never collect or store numeric `age`. Timestamps are ISO 8601 UTC; IDs are stable opaque strings. Renderer state is not domain data.
+JSON Schema Draft 2020-12 in `packages/contracts/schemas/` is canonical. Never invent or silently change shared field names/enums. Contract changes update schema, types/validators, fixtures, tests and docs. Guest records use `ageGroup` only (`child | adult | elderly`); never collect/import/store numeric `age`. Timestamps are ISO 8601 date-time strings; IDs are UUID strings where the schema declares UUID format. Renderer state is not domain data.
 
 ## Scope discipline
 
-Single-event seating workflow. Tier 1/2/3 are sequential commitments; don't silently remove Tier 2/3. No general wedding suite or CAD application. Prioritize visible user value and repeatable demo. No AWS service name-dropping.
+Single-event seating workflow. Tier 1/2/3 are sequential commitments; do not silently remove a tier. No general wedding suite or CAD application. Prioritize visible user value and repeatable demo.
 
 ## Security and truthfulness
 
-Synthetic demo data only. Never commit secrets/tokens/real guest data. Guest lookup must not expose accessibility, dietary or private notes. Do not claim a mock is live, unimplemented services integrated, unmeasured performance proven or certified safety compliance.
-
-## Workstream boundaries
-
-- Mann: `apps/api/`, `infrastructure/`, AWS/integration.
-- Laksh: `apps/web/`.
-- Gandharva: `services/optimizer/`.
-- Shared contracts require coordination.
+Synthetic demo data only. Never commit secrets/tokens/real guest data. Guest lookup must not expose accessibility, dietary or private notes. Do not claim a mock is live, an unimplemented service is integrated, unmeasured performance is proven or safety compliance is certified.
 
 ## Implementation discipline
 
-Inspect existing code/scripts before replacement; keep changes focused; add/update tests for behavior and contract changes; run relevant checks and report honestly; update prototype status only with evidence.
+Inspect existing code/scripts before replacement; keep changes within the assigned workstream; add/update tests for behavior and contract changes; run relevant checks and report honestly; update prototype status only with evidence.

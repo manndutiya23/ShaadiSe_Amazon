@@ -1,11 +1,12 @@
 # ShaadiSe — Prototype Status
 
-Update this file only when evidence exists. A mock/architecture diagram does not prove an AWS integration.
+Update this file only when evidence exists. A mock, scaffold or architecture diagram does not prove an AWS integration.
 
 ## Status definitions
 
-- **Planned:** in scope, not implemented.
-- **Partially implemented:** some required artifacts are committed, but coverage or validation is incomplete.
+- **Planned:** in scope, not yet scaffolded or implemented.
+- **Scaffolded (not locally verified):** starter files and commands are committed, but a clean local install/run has not yet been confirmed.
+- **Partially implemented:** some required artifacts or behavior exist, but coverage is incomplete.
 - **Implemented (documentation):** the documentation/artifact itself is committed; this does not imply an executable feature.
 - **In progress:** actively being built.
 - **Local verified:** runs locally and passes component checks.
@@ -15,34 +16,36 @@ Update this file only when evidence exists. A mock/architecture diagram does not
 
 ## Current phase
 
-Documentation and contract refinement only. Application implementation, runtime validation and AWS deployment are planned for a later phase.
+C1 — runnable workspace and independent implementation skeletons. C0 product/architecture/contract baseline is complete. The local scaffold is committed but must still be installed and run from a clean clone.
 
 ## Evidence-based status
 
 | Capability / artifact | Status | Owner | Evidence / limitation |
 |---|---|---|---|
-| Product brief and scope | Implemented (documentation) | Team | `docs/PROJECT_BRIEF.md` committed |
-| Repository/documentation scaffold | Implemented (documentation) | Mann | Root README, docs, workstreams and repo placeholders committed; no runnable application yet |
-| Architecture A design | Implemented (documentation) | Team | Serverless design documented in `docs/ARCHITECTURE.md`; not deployed |
-| Shared JSON Schemas | Partially implemented | Shared | 14 draft schema files committed; review and runtime validation tooling remain pending |
-| Shared JSON fixtures | Partially implemented | Shared | 4 draft valid fixtures committed (guest, optimizer guest, venue, constraint); request/result/revision fixtures remain pending |
-| Guest age-group contract | Implemented (draft artifact) | Shared | Guest schema requires `ageGroup` only; no numeric `age` field |
-| React frontend | Planned | Laksh | Not scaffolded |
-| React Konva editor | Planned | Laksh | Technology direction documented |
-| 3D walkthrough | Planned | Laksh | Stack direction documented |
-| Node API on Lambda | Planned | Mann | No application code or deployment |
-| API Gateway HTTP API | Planned | Mann | Architecture documented; not configured |
-| Cognito | Planned | Mann | Not configured |
-| DynamoDB | Planned | Mann | Not configured |
-| S3 CSV ingestion | Planned | Mann | Not configured |
-| Lambda workflow/ingestion tasks | Planned | Mann | Not deployed |
-| Step Functions | Planned | Mann | Not deployed |
-| Python optimizer Lambda | Planned | Gandharva | No optimizer implementation or deployment |
+| Product brief and scope | Implemented (documentation) | Team | Frozen baseline in `docs/PROJECT_BRIEF.md` |
+| File ownership | Implemented (documentation) | Mann | `docs/FILE_OWNERSHIP.md` |
+| Architecture A design | Implemented (documentation) | Team | Serverless design documented; not deployed |
+| Shared JSON Schemas | Implemented (contract artifacts; runtime validation pending) | Mann steward | 14 schema files committed; canonical but no runtime validators yet |
+| Shared JSON fixtures | Partially implemented | Shared | 4 valid draft fixtures committed; optimizer request/result/execution/revision and invalid fixtures remain |
+| Guest age-group contract | Implemented (contract artifact) | Shared | Guest schema requires `ageGroup` only; no numeric `age` field |
+| npm workspace manifests | Scaffolded (not locally verified) | Mann | Workspace manifests committed; first `npm install` must generate root `package-lock.json` |
+| React/Vite web shell | Scaffolded (not locally verified) | Laksh | Minimal app shell and API health indicator; no product feature workflows |
+| Hono Node API | Scaffolded (not locally verified) | Mann | Local Node server, Lambda adapter and `/health`; no auth or persistence |
+| FastAPI optimizer service | Scaffolded (not locally verified) | Gandharva | FastAPI `/health` and Mangum handler; no optimizer algorithm |
+| Local combined dev commands | Scaffolded (not locally verified) | Mann | `npm run dev` starts web/API; `npm run dev:all` starts Python optimizer when its venv is active |
+| React Konva editor | Planned | Laksh | Dependency included; editor behavior not implemented |
+| 3D walkthrough | Planned | Laksh | Dependencies included; scene not implemented |
+| Optimizer logic | Planned | Gandharva | No seating algorithm or constraint solver yet |
+| Contract validators/types/parity tests | Planned | Shared | Canonical schemas exist; runtime validators/parity checks not implemented |
+| Cognito | Planned | Mann | Not configured or AWS verified |
+| DynamoDB | Planned | Mann | Not configured or AWS verified |
+| S3 CSV ingestion | Planned | Mann | Not configured or AWS verified |
+| Step Functions | Planned | Mann | Not deployed or AWS verified |
+| Python optimizer Lambda | Planned | Gandharva | Local handler scaffold only; packaging/deploy path not verified |
 | Bedrock | Planned | Joint | Model access unverified; no live invocation |
 | Exports and guest lookup | Planned | Joint | Not implemented |
-| Contract validation scripts/CI | Planned | Shared | No validators or workflow committed |
-| Deployment | Planned | Mann | Architecture A selected; account/region/runtime checks pending |
+| Deployment | Planned | Mann | Architecture A selected; account/region/IAM/resource verification pending |
 
 ## Evidence rule
 
-Link PR/commit, tests, deployed resource/log or reproducible demo evidence for every status promotion. A committed schema or fixture is evidence that the artifact exists, not proof that it validates across Node/Python or is used by an application.
+Link PR/commit, tests, deployed resource/log or reproducible demo evidence for every status promotion. Committed files prove that scaffolds exist, not that they install, run, validate contracts or use AWS.

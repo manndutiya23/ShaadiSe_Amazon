@@ -2,8 +2,10 @@
 
 Canonical cross-workstream contract package.
 
-- `schemas/`: 14 draft JSON Schema files are committed, covering Event, Membership, Guest, Venue, VenueObject, Table/Chair, Constraint, Assignment, Optimizer request/result, execution input and Revision.
-- `src/`: TypeScript types/exports for React and Node are planned; not implemented yet.
-- `fixtures/`: 4 committed draft valid JSON examples for Guest, OptimizerGuest, Venue and Constraint. More optimizer request/result/execution/revision and invalid fixtures are still needed.
+- `schemas/`: 14 JSON Schema Draft 2020-12 files. These are the canonical source of truth for Event, EventMembership, Guest, OptimizerGuest, Venue, VenueObject, SeatingTable, Chair, Constraint, Assignment, OptimizationRequest, OptimizationResult, OptimizationExecutionInput and PlanRevision.
+- `src/`: TypeScript types/exports are generated or maintained in sync with the schemas; they must not become a competing source of truth.
+- `fixtures/`: 4 committed valid JSON examples (Guest, OptimizerGuest, Venue and Constraint). Optimizer request/result/execution/revision and invalid fixtures remain to be added.
 
-JSON Schema is intended to be the language-neutral validation source; TypeScript types must be generated or kept in sync, not treated as a competing specification. Schema validation scripts, Python/Node parity checks and CI are planned, not implemented. The current schemas are draft artifacts and still require review before application implementation.
+The team has frozen the schema-first approach. React, Node and Python consumers conform to the same schemas. Runtime validation, schema tests and Node/Python parity checks are still to be implemented. Shared contract changes are coordinated through Mann and require fixture, type/validator, test and documentation updates.
+
+Guest age is `ageGroup` only; there is no numeric `age` property. Venue has separate `objects` and `tables` arrays. Tables contain chairs; SeatingAssignment links a guest to a table/optional chair.
