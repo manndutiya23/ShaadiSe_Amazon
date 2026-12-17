@@ -7,7 +7,9 @@ Errors are exceptions so each entry point can report them its own way:
 
 * ``RequestRejected``  - the caller sent something invalid (HTTP 400). ``details`` holds JSON pointers and rule names only,
   never submitted values.
-* ``ResultInvalid``    - our own bug: the optimizer produced a result that breaks the shared contract (HTTP 500).
+* ``OptimizerFault``   - our own bug (HTTP 500). Two kinds: ``ResultInvalid`` (the optimizer produced a result that
+  breaks the shared contract) and ``UnexpectedFailure`` (any other exception, for example a defect in the solver).
+  Neither carries the original message: it is logged (class name and stack, tied to the request id) and never returned.
 """
 
 from __future__ import annotations
@@ -31,18 +33,39 @@ class RequestRejected(Exception):
         self.total = total
 
 
-class ResultInvalid(Exception):
+class OptimizerFault(Exception):
+    """Base for failures on our side. Entry points turn it into HTTP 500 / ``OptimizerFailure`` with a generic text."""
+
+
+class ResultInvalid(OptimizerFault):
     def __init__(self, details: list[Any]) -> None:
         super().__init__("The optimizer could not produce a valid result.")
         self.details = details
 
 
+class UnexpectedFailure(OptimizerFault):
+    def __init__(self) -> None:
+        super().__init__("An unexpected error occurred.")
+
+
 def run_optimization(payload: Any, *, request_id: str, entry: str) -> dict[str, Any]:
-    """Return a contract-valid OptimizationResult for ``payload`` or raise ``RequestRejected`` / ``ResultInvalid``.
+    """Return a contract-valid OptimizationResult for ``payload`` or raise ``RequestRejected`` / ``OptimizerFault``.
 
     ``entry`` only labels the log line (``http`` or ``invoke``). Logged fields are counts and ids, never guest data.
+    Any exception that is not ``RequestRejected`` / ``ResultInvalid`` becomes ``UnexpectedFailure`` after one error log
+    line (outcome=failed, errorName, stack) so no entry point ever sees a raw exception.
     """
     started = time.perf_counter()
+    try:
+        return _run(payload, request_id=request_id, entry=entry, started=started)
+    except (RequestRejected, ResultInvalid):
+        raise
+    except Exception as exc:  # noqa: BLE001 - this is the one place that turns unknown bugs into a safe failure
+        logger.error(_line("failed", request_id, entry, started, errorName=type(exc).__name__), exc_info=exc)
+        raise UnexpectedFailure() from None
+
+
+def _run(payload: Any, *, request_id: str, entry: str, started: float) -> dict[str, Any]:
     try:
         validate_request(payload)
         validate_request_semantics(payload)

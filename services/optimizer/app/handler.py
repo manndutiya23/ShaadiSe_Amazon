@@ -21,7 +21,7 @@ from typing import Any
 
 from mangum import Mangum
 
-from app.core.service import RequestRejected, ResultInvalid, run_optimization
+from app.core.service import OptimizerFault, RequestRejected, run_optimization
 from app.main import app
 
 _http = Mangum(app, lifespan="off")
@@ -35,7 +35,8 @@ class InvalidOptimizationRequest(Exception):
 
 
 class OptimizerFailure(Exception):
-    """The optimizer failed on its own side (for example its result broke the shared contract)."""
+    """The optimizer failed on its own side (a result that broke the shared contract, or any unexpected exception).
+    The message is always the same generic text; the real cause is in the CloudWatch log line for the same request id."""
 
 
 def is_http_event(event: Any) -> bool:
@@ -58,5 +59,5 @@ def _invoke(event: Any, context: Any) -> dict[str, Any]:
         listed = "; ".join(f"{d.get('path', '/')} ({d.get('rule', '?')})" for d in exc.details[:_MAX_LISTED])
         more = f" and {exc.total - _MAX_LISTED} more" if exc.total > _MAX_LISTED else ""
         raise InvalidOptimizationRequest(f"{exc.total} schema violation(s): {listed}{more}") from None
-    except ResultInvalid:
+    except OptimizerFault:
         raise OptimizerFailure("The optimizer could not produce a valid result.") from None

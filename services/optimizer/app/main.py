@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from app.api.errors import install_error_handlers
 from app.api.optimize import router as optimize_router
 
 app = FastAPI(
@@ -8,6 +9,7 @@ app = FastAPI(
     description="Deterministic wedding seating optimizer service.",
 )
 
+install_error_handlers(app)
 app.include_router(optimize_router)
 
 

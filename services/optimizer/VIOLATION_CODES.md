@@ -14,7 +14,7 @@ tests. `explanations` are plain English sentences for people; `violations[].code
 Suggested workflow rule: never auto-apply or publish an `infeasible` proposal; show its `error` violations to the owner.
 
 HTTP: `200` for any valid request (also `infeasible`), `400 VALIDATION_ERROR` for a request that breaks the schema or has
-duplicate guest/table/chair ids, `500 INTERNAL_ERROR` if the optimizer itself produced an invalid result.
+duplicate guest/table/chair ids, `500 INTERNAL_SERVER_ERROR` for any internal fault (an invalid result or any unexpected exception), `404 NOT_FOUND` / `405 METHOD_NOT_ALLOWED` for a wrong route or method.
 Error body: `{"error": {"code", "message", "details": [{"path", "rule", "message"}]}, "requestId"}`; values are never echoed.
 
 ## Violation codes
@@ -49,7 +49,7 @@ HTTP envelope. It returns the `OptimizationResult` on success and **raises** on 
 | Error name | Meaning | Retry? |
 | --- | --- | --- |
 | `InvalidOptimizationRequest` | The event is not a valid request (schema or semantic problem). The message lists JSON pointers and rule names only, for example `2 schema violation(s): /guests/0/id (format); / (required)`. | No: the same input fails again. |
-| `OptimizerFailure` | Our own result broke the shared contract. A bug on our side. | Once is fine; then report it to Gandharva. |
+| `OptimizerFailure` | A fault on our side: the result broke the shared contract, or any unexpected exception. The message is always generic; the cause is in the CloudWatch log for the same request id. | Once is fine; then report it to Gandharva. |
 
-Through API Gateway the same two cases are HTTP 400 `VALIDATION_ERROR` and HTTP 500 `INTERNAL_ERROR`. A plan with
+Through API Gateway the same two cases are HTTP 400 `VALIDATION_ERROR` and HTTP 500 `INTERNAL_SERVER_ERROR`. A plan with
 `status: "infeasible"` is a normal successful return, not an error.

@@ -1,6 +1,6 @@
 # Optimizer progress (Gandharva)
 
-Owner: Gandharva. Path: `services/optimizer/**`. Branch: `feat/optimizer-core-and-lambda`.
+Owner: Gandharva. Path: `services/optimizer/**`. Branch: `feat/optimizer-seating-and-lambda-handler`.
 Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Done
@@ -19,7 +19,7 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     Lookup order: `SHAADISE_SCHEMA_DIR`, bundled `app/contract_schemas` (Lambda build will copy it), repo path.
   - `POST /v1/optimize`: validates request, calls `optimize()`, validates result before returning.
     Errors use the `docs/API_CONTRACT.md` envelope (`error.code/message/details`, `requestId`; `x-request-id`
-    header is echoed or generated). Error details hold JSON pointers and rule names only, never submitted values.
+    header; changed in the review fixes below: ids are now always server-made). Error details hold JSON pointers and rule names only, never submitted values.
   - `optimize()` started as a placeholder returning a schema-valid `status: "failed"` / `NOT_IMPLEMENTED` result
     (replaced from Step 2 on).
   - Added synthetic fixture `tests/fixtures/optimization-request.valid.json` (10 guests, 4 tables, 3 venue objects,
@@ -184,7 +184,7 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     requestId=... durationMs=... runId=... resultStatus=... guests=N tables=N assigned=N unassigned=N violations=N`. Only
     counts and ids; no guest data (the optimizer's guest has no names anyway). The logger sets itself to INFO because
     Lambda's root logger starts at WARNING. On Lambda, `requestId` is the Lambda request id (so a log line matches a
-    CloudWatch invocation) unless the caller sends `x-request-id`.
+    CloudWatch invocation). (Review fixes below: a caller-sent `x-request-id` is no longer used.)
   - Evidence: `pytest` 164 passed (25 new in `tests/test_handler.py`: raw, HTTP API v2, REST v1, base64 body, 400 envelope,
     health, 404/405, request ids, no network connection opened, log content). Mutation checks: all 12 caught (event
     detection flipped three ways, raw errors returned instead of raised, non-dict event accepted, context request id
@@ -195,6 +195,37 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     nothing ran in a Lambda runtime (that is Step 10 in the emulator and Step 13 on AWS).
   - Limits: the "raw vs HTTP" test is by key (`requestContext`, `httpMethod`, `rawPath`); a raw request that someone
     extends with such a key would be routed to Mangum, but the request schema forbids extra properties anyway.
+
+- **Review fixes after Mann's feedback** (2026-12-17)
+  - Mann asked for: fix unexpected exception handling and add the missing tests; update README and progress docs; sync with
+    latest `main` and rerun all tests. Done as below (local evidence only).
+  - **Gaps found and fixed.** Before: any unexpected exception (a bug in the solver or in validation) over HTTP produced
+    Starlette's plain-text 500, not the shared envelope, with no log line carrying the request id; on a raw Lambda invoke
+    it escaped as the original exception, so its class and message would reach the caller (and a Step Functions
+    state's error output). Unknown routes and wrong methods returned FastAPI's `{"detail": ...}`, not the envelope. A
+    caller-supplied `x-request-id` was trusted and written into logs (forgeable, newlines possible), unlike the Node API
+    which generates ids server-side.
+  - **Now:** `run_optimization` turns every unexpected exception into `UnexpectedFailure` after one ERROR log line
+    (`outcome=failed`, `errorName`, stack, same `requestId`). `RequestRejected` stays 400. Both entry points handle the new
+    `OptimizerFault` base (`ResultInvalid` and `UnexpectedFailure`): HTTP gives the generic 500 envelope, raw invoke raises
+    `OptimizerFailure` with fixed text. New `app/api/errors.py` holds the envelope, the server-made request id (Lambda
+    request id when behind API Gateway, else a uuid), a 404/405 envelope and a catch-all handler for bugs outside the
+    pipeline. Error codes now match the Node API: `INTERNAL_SERVER_ERROR` (was `INTERNAL_ERROR`) and `NOT_FOUND`;
+    `METHOD_NOT_ALLOWED` is mine (the API contract defines none).
+  - **Evidence:** `pytest` 182 passed (164 before; 18 new in `tests/test_failures.py`, 3 existing tests updated for the new
+    id rule and error code). New tests cover: solver bug and validation bug over HTTP, raw invoke and through the gateway;
+    generic text with no leaked message, class or traceback; the real cause and request id in the log with the stack;
+    a bad request still 400 when the solver would also crash; catch-all handler; 404/405 envelopes; JSON bodies that are not
+    requests (`[]`, `null`, `42`, string, `{}`); forged `x-request-id` ignored; one id per request.
+    Mutation checks: 14 more mutations tried; the first run MISSED two, so I added a test (one id per request: the id used
+    while working equals the id returned) and re-checked the handler `from None` mutation; all caught after that. One
+    service-level mutation (`from exc` instead of `from None`) is harmless because the handler cuts the chain.
+  - **Sync with main:** merged `origin/main` (it only changed `apps/api/**`; no conflict, no change to my files). Full
+    suite rerun after the merge: see the result line in the PR conversation / this file's next update.
+  - **README rewritten** (it still said the scaffold had no seating algorithm): stack, setup, tests, entry points, error
+    table, layout, honest "not done yet" list.
+  - Limits: the log line holds the exception class and stack, which can contain ids from the request; logs stay inside
+    CloudWatch and are never returned. Not tested on a real Lambda runtime.
 
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
@@ -228,11 +259,11 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 2. Steps 10-12 — emulator smoke test, `LAMBDA.md` handoff for Mann, reproducible invoke script (dry-run) with CloudWatch
    log fetch.
 3. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
-5. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
+4. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 
 ## Open questions (to Mann / Laksh)
 
-The full list with my recommendations is in `DECISIONS_TO_CONFIRM.md` (M1-M19 for Mann, L1-L3 for Laksh, T1-T3 for the team).
+The full list with my recommendations is in `DECISIONS_TO_CONFIRM.md` (M1-M25 for Mann, L1-L3 for Laksh, T1-T3 for the team).
 No answers received yet. Short version of the earlier list:
 
 - Mann: invocation payload shape (HTTP-style event vs raw `OptimizationRequest`), S3 pointer vs inline

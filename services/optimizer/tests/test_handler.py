@@ -131,10 +131,10 @@ def test_http_request_id_comes_from_the_lambda_context_when_no_header_is_sent(va
     assert response["headers"]["x-request-id"] == REQUEST_ID
 
 
-def test_a_caller_supplied_request_id_wins(valid_request):
+def test_a_caller_supplied_request_id_is_not_trusted(valid_request):
     event = http_api_event("POST", "/v1/optimize", valid_request, headers={"x-request-id": "from-caller"})
 
-    assert handler(event, FakeContext())["headers"]["x-request-id"] == "from-caller"
+    assert handler(event, FakeContext())["headers"]["x-request-id"] == REQUEST_ID
 
 
 @pytest.mark.parametrize("make", [http_api_event, rest_api_event])
