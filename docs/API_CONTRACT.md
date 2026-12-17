@@ -1,22 +1,24 @@
 # ShaadiSe — API Contract
 
-**Status:** Initial outline. Exact routes/schemas freeze at Checkpoint 0. Canonical schemas: `packages/contracts/schemas/`.
+**Status:** Documentation draft. Routes and payload semantics are being refined; runtime implementation and cross-language validation are planned for a later phase. Canonical draft schemas: `packages/contracts/schemas/`.
 
 ## Conventions
-- JSON over HTTPS.
-- IDs are opaque UUID/ULID strings (choice freezes at C0).
+
+- JSON over HTTPS through API Gateway HTTP API → Node.js Lambda.
+- IDs are opaque stable UUID strings in the current draft schemas; runtime validation is pending.
 - Timestamps are ISO 8601 UTC strings.
 - Every protected resource is event-scoped; verify membership and role.
-- Venue geometry uses canonical coordinates/metres (freeze at C0).
+- Venue geometry uses canonical coordinates/metres; exact coordinate convention remains pending.
 - Version optimizer and API payloads where compatibility matters.
-- Every request/response has a committed example fixture.
+- Keep request/response examples in committed fixtures; fixture coverage is incomplete.
 - Never expose stack traces, credentials, tokens or raw AWS messages.
+- Guest records use `ageGroup` only (`child | adult | elderly`). Do not collect or store a numeric `age`.
 
 ## Error convention
 
 ```json
 {
-  "error": {"code": "VALIDATION_ERROR", "message": "The request contains invalid fields.", "details": []},
+  "error": { "code": "VALIDATION_ERROR", "message": "The request contains invalid fields.", "details": [] },
   "requestId": "example-request-id"
 }
 ```
@@ -54,8 +56,8 @@ Cognito authenticates owner/coordinator. Node verifies JWT signature, issuer, au
 
 ## Optimizer contract
 
-Versioned request includes run/event/venue IDs, geometry version, guest/constraint snapshot versions, existing assignments, locked assignments, mode and active validated constraints. Result includes status (`completed | infeasible | failed`), proposed assignments, violations, explanations, changed guest IDs, optional metrics and timestamp. Python validates shared JSON Schema, returns proposal only and never writes DynamoDB/publishes. Workflow validates before persistence.
+Versioned request includes run/event/venue IDs, geometry version, guest/constraint snapshot versions, existing assignments, locked assignments, mode and active validated constraints. Result includes status (`completed | infeasible | failed`), proposed assignments, violations, explanations, changed guest IDs, optional metrics and timestamp. Python validates shared JSON Schema, returns proposal only and never writes DynamoDB or publishes. Workflow validates before persistence.
 
 ## Contract change protocol
 
-Update schema, TS types, fixtures, Node/Python validation/tests and docs together; notify consumers and record breaking changes in `docs/DECISIONS.md`. Prefer additive changes during hackathon.
+Update schema, TS types, fixtures, Node/Python validation/tests and docs together; notify consumers and record breaking changes in `docs/DECISIONS.md`. Prefer additive changes during implementation.
