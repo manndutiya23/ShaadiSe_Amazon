@@ -23,7 +23,7 @@ ShaadiSe focuses on one wedding function at a time. It is not a general wedding-
 - Workflow: AWS Step Functions Standard orchestrates optimization asynchronously.
 - Core AWS services: Cognito, DynamoDB, S3, Lambda, Step Functions, Bedrock, API Gateway and CloudWatch.
 
-**Architecture A (serverless) is the selected and frozen design direction.** App Runner and an always-on container-service architecture are not part of the initial design. Actual AWS account permissions, quotas, model access and deployed behavior will be checked when implementation begins.
+**Architecture A (serverless) is the selected and frozen design direction.** The initial design uses Lambda-based application and optimizer services rather than always-running containers. Actual AWS account permissions, quotas, model access and deployed behavior will be checked when implementation begins.
 
 ## Repository structure
 
