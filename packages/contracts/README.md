@@ -2,8 +2,8 @@
 
 Canonical cross-workstream contract package.
 
-- `schemas/`: JSON Schema for Event, Membership, Guest, Venue, VenueObject, Table/Chair, Constraint, Assignment, Optimizer request/result, Import/Export and Revision.
-- `src/`: TypeScript types/exports for React and Node.
-- `fixtures/`: valid/invalid JSON examples shared with Python tests.
+- `schemas/`: 14 draft JSON Schema files for Event, Membership, Guest, Venue, VenueObject, Table/Chair, Constraint, Assignment, Optimizer request/result, execution input and Revision.
+- `src/`: TypeScript types/exports for React and Node (not implemented yet).
+- `fixtures/`: 4 committed draft valid JSON examples for Guest, OptimizerGuest, Venue and Constraint. More optimizer request/result/execution/revision and invalid fixtures are still needed.
 
-JSON Schema is the language-neutral validation source; TypeScript types are generated or kept in sync, not a competing specification. Python validates these definitions. Tooling/generation freezes at C0; no finalized schemas are claimed until present and validated from both languages.
+JSON Schema is intended to be the language-neutral validation source; TypeScript types must be generated or kept in sync, not treated as a competing specification. Schema validation scripts, Python/Node parity checks and CI are planned, not implemented. The current files are draft artifacts and still require review before application implementation.
