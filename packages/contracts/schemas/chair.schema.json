@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/chair.schema.json",
+  "title": "Chair",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "position",
+    "locked"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "rotationDegrees": {
+      "type": "number",
+      "minimum": -360,
+      "maximum": 360
+    },
+    "locked": {
+      "type": "boolean"
+    }
+  }
+}
