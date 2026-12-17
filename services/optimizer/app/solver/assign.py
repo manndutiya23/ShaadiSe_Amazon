@@ -14,14 +14,14 @@ Rules implemented here (highest precedence first):
    are already fixed, the rest join them first.
 5. A family is kept at one table when some table can hold all of it (best fit). Otherwise it is
    split along unit boundaries into as few tables as possible, preferring tables near each other.
-6. With a ``SpatialModel``: families covered by spatial constraints are placed first (must, prefer, low), each
-   choosing the table with the lowest spatial cost before any packing rule; tables that overlap a blocked area
+6. With a ``Scorer`` (spatial rules + soft preferences): families covered by those rules are placed first (must,
+   prefer, low), each choosing the table with the lowest cost before any packing rule; tables that overlap a blocked area
    are never used for new guests.
 
 This is a greedy heuristic, not an exact solver: if it reports a guest as blocked by an apart rule,
 that means *this method* found no seat, not that none exists.
 
-Not implemented yet: non-spatial soft preferences (Step 7).
+Everything is greedy: families are placed one after another, so earlier families shape later choices.
 """
 
 from __future__ import annotations
@@ -32,9 +32,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.solver.groups import Unit, build_units
-from app.solver.spatial import SpatialModel
+from app.solver.scoring import Scorer
 
 _DIGITS = re.compile(r"(\d+)")
+SPARE_OFF = 0.03  # at or below this share of spare seats, wishes reserve nothing
+SPARE_FULL = 0.08  # at or above it, they reserve in full
 _NONE: frozenset[str] = frozenset()
 
 
@@ -66,7 +68,7 @@ def assign_guests(
     units: list[Unit] | None = None,
     apart: dict[str, set[str]] | None = None,
     fixed: dict[str, str] | None = None,
-    spatial: SpatialModel | None = None,
+    scorer: Scorer | None = None,
 ) -> Placement:
     active = [g for g in guests if g["status"] == "active"]
     apart = apart or {}
@@ -81,22 +83,62 @@ def assign_guests(
         seat_of[guest_id] = table_id
         remaining[table_id] -= 1
         occupants[table_id].add(guest_id)
-    if spatial is not None:
-        for table_id in spatial.unusable:  # nobody new at a table that overlaps a blocked area
+    if scorer is not None:
+        for table_id in scorer.unusable:  # nobody new at a table that overlaps a blocked area
             remaining[table_id] = 0
 
+    holds_cache: dict[str, Any] = {"size": -1, "value": {}}
+
+    scale_cache: dict[str, float] = {}
+
+    def hold_scale() -> float:
+        """Wishes may only reserve seats while the venue has spare room. Nearly full (3 % spare or less) every seat is
+        needed to keep families whole, which outranks a wish; at 8 % spare or more reservations are fully on."""
+        if "value" not in scale_cache:
+            to_seat = sum(len(p.free) for plist in families.values() for p in plist)
+            open_seats = sum(max(0, r) for r in remaining.values())
+            spare = (open_seats - to_seat) / open_seats if open_seats else 0.0
+            scale_cache["value"] = min(1.0, max(0.0, (spare - SPARE_OFF) / (SPARE_FULL - SPARE_OFF)))
+        return scale_cache["value"]
+
+    def hold_cost(guest_ids, table_id: str) -> float:
+        """Weighted price of using seats that half-seated soft partners are waiting for, or that these guests' own
+        not-yet-seated partners will need. It is part of the cost, so a prefer-level wish outweighs a weaker pull."""
+        if scorer is None:
+            return 0.0
+        if holds_cache["size"] != len(seat_of):
+            holds_cache.update(size=len(seat_of), value=scorer.holds(seat_of))
+        own = set(guest_ids)
+        slack = max(0, remaining[table_id] - len(guest_ids))
+        others = [(c, w) for unseated, c, w in holds_cache["value"].get(table_id, ()) if not unseated & own]
+        held = sum(c for c, _ in others)
+        total = 0.0
+        if held:
+            total += (sum(c * w for c, w in others) / held) * min(1.0, max(0, held - slack) / held)
+        need, weight = scorer.reserve(guest_ids, seat_of)
+        if need:
+            total += weight * min(1.0, max(0, need - slack) / need)
+        return total * hold_scale()
+
     def cost(guest_ids, table_id: str) -> float:
-        return spatial.cost(guest_ids, table_id, seat_of) if spatial is not None else 0.0
+        if scorer is None:
+            return 0.0
+        return round(scorer.cost(guest_ids, table_id, seat_of) + hold_cost(guest_ids, table_id), 6)
 
     def nearest(table_id: str, others: list[str]) -> float:
-        if spatial is None or not others:
+        if scorer is None or not others:
             return 0.0
-        return round(min(spatial.table_distance(table_id, other) for other in others), 6)
+        return round(min(scorer.table_distance(table_id, other) for other in others), 6)
 
     def family_rank(family_id: str) -> int:
-        if spatial is None:
+        if scorer is None:
             return 0
-        return max(spatial.priority_of(g) for p in families[family_id] for g in p.free)
+        return max(scorer.priority_of(g) for p in families[family_id] for g in p.free)
+
+    def family_order_key(family_id: str) -> tuple:
+        if scorer is None:
+            return ()
+        return scorer.order_key([g for p in families[family_id] for g in p.free])
 
     families: dict[str, list[_Pending]] = {}
     family_seated: dict[str, Counter] = {}  # tables of every already seated member, including whole units
@@ -126,7 +168,7 @@ def assign_guests(
         if table_id not in family_tables:
             family_tables.append(table_id)
 
-    for family_id in sorted(families, key=lambda f: (-family_rank(f), -family_size(f), f)):
+    for family_id in sorted(families, key=lambda f: (-family_rank(f), family_order_key(f), -family_size(f), f)):
         pendings = sorted(families[family_id], key=lambda p: (-len(p.free), p.free[0]))
         seated_here = family_seated[family_id]
         family_tables: list[str] = sorted(seated_here, key=lambda t: (-seated_here[t], order[t]))
@@ -137,7 +179,14 @@ def assign_guests(
         if not family_tables and not internal_clash:  # nobody seated yet: try the whole family at one table
             whole = [t for t in ordered if remaining[t["id"]] >= len(everyone) and not clashes(t["id"], everyone)]
             if whole:
-                best = min(whole, key=lambda t: (cost(everyone, t["id"]), remaining[t["id"]], order[t["id"]]))
+                best = min(
+                    whole,
+                    key=lambda t: (
+                        cost(everyone, t["id"]),
+                        remaining[t["id"]],
+                        order[t["id"]],
+                    ),
+                )
                 for guest_id in everyone:
                     put(guest_id, best["id"], family_tables)
                 continue
@@ -153,7 +202,12 @@ def assign_guests(
                 shared = [t for t in roomy if t["id"] in family_tables]
                 if shared:  # stay with relatives already seated: tightest fit
                     chosen_id = min(
-                        shared, key=lambda t: (cost(pending.free, t["id"]), remaining[t["id"]], order[t["id"]])
+                        shared,
+                        key=lambda t: (
+                            cost(pending.free, t["id"]),
+                            remaining[t["id"]],
+                            order[t["id"]],
+                        ),
                     )["id"]
                 else:  # open a table: best spatial cost, then fewest pieces, then nearest to the family's tables
                     chosen_id = min(

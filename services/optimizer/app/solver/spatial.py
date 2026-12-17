@@ -72,6 +72,8 @@ class SpatialModel:
     obstructed: dict[str, list[str]] = field(default_factory=dict)  # table id -> blocking object ids
     diagonal: float = 1.0
     default_radius: float = 1.0
+    spatial_weight: float = 1.0  # objectiveWeights.spatial (near/avoid rules)
+    proximity_weight: float = 1.0  # objectiveWeights.proximity (family_proximity rules)
 
     def __post_init__(self) -> None:
         width, height = self.venue["dimensions"]["width"], self.venue["dimensions"]["height"]
@@ -160,10 +162,10 @@ class SpatialModel:
         for guest_id in guest_ids:
             for rule, group_index in self._guest_rules.get(guest_id, ()):
                 if rule.kind == "near":
-                    total += rule.weight * self.distance_to_targets(table_id, rule) / self.diagonal
+                    total += self.spatial_weight * rule.weight * self.distance_to_targets(table_id, rule) / self.diagonal
                 elif rule.kind == "avoid":
                     distance = self.distance_to_targets(table_id, rule)
-                    total += rule.weight * max(0.0, 1.0 - distance / rule.radius)
+                    total += self.spatial_weight * rule.weight * max(0.0, 1.0 - distance / rule.radius)
                 else:  # proximity: pull towards the tables of the other groups already seated
                     others = [
                         seat_of[g]
@@ -173,10 +175,40 @@ class SpatialModel:
                         if g in seat_of
                     ]
                     if others:
-                        total += rule.weight * min(self.table_distance(table_id, t) for t in others) / self.diagonal
-        return round(total, 6)
+                        total += (
+                            self.proximity_weight * rule.weight * min(self.table_distance(table_id, t) for t in others)
+                            / self.diagonal
+                        )
+        return total
 
     # -- reporting --------------------------------------------------------------------------------------
+
+    def soft_scores(self, seat_of: dict[str, str]) -> list[float]:
+        """0..1 per non-``must`` rule that can be judged: share of seated guests (or 1/0 for proximity) that meet it."""
+        scores: list[float] = []
+        for rule in self.rules:
+            if rule.item.hard:
+                continue
+            if rule.kind == "proximity":
+                seated = [{seat_of[g] for g in group if g in seat_of} for group in rule.groups]
+                if any(not s for s in seated):
+                    continue
+                worst = max(
+                    min(self.table_distance(a, b) for a in first for b in second)
+                    for i, first in enumerate(seated)
+                    for second in seated[i + 1 :]
+                )
+                scores.append(1.0 if worst <= rule.radius else 0.0)
+                continue
+            checked = [g for group in rule.groups for g in group if g in seat_of]
+            if not checked:
+                continue
+            good = 0
+            for guest_id in checked:
+                distance = self.distance_to_targets(seat_of[guest_id], rule)
+                good += distance <= rule.radius if rule.kind == "near" else distance >= rule.radius
+            scores.append(good / len(checked))
+        return scores
 
     def evaluate(self, seat_of: dict[str, str], table_order: dict[str, int]) -> list[dict[str, Any]]:
         violations: list[dict[str, Any]] = []

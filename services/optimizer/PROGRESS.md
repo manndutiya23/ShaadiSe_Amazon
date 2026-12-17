@@ -134,6 +134,43 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - New docs: `VIOLATION_CODES.md` (for Laksh and Mann) and `DECISIONS_TO_CONFIRM.md` (every open assumption with my
     recommendation, grouped by Mann / Laksh / team).
 
+- **Step 7 — soft preferences, objectiveWeights, satisfaction metrics, 400-500 guest data** (2026-12-17)
+  - `app/solver/prefs.py` (soft rules), `app/solver/scoring.py` (spatial + soft in one scorer, `objectiveWeights`),
+    `tools/synthetic.py` (seeded 400-500 guest wedding), `tools/benchmark.py`.
+  - Soft rules now steer table choice: `keep_together` / `keep_apart` with priority `prefer` or `low`, each guest's
+    `preferredCompanionIds` (treated as mutual), `dietary_grouping` and `age_preference`. All of them only choose between
+    tables that already have room: they never override capacity, locks, hard constraints or family cohesion.
+  - `objectiveWeights` (proposal, nothing in the schema defines keys): `spatial`, `proximity`, `grouping`, `dietary`,
+    `age`, each a multiplier that defaults to 1. `0` switches that kind of steering off (misses are still reported).
+    Unknown keys are ignored and named in the explanations.
+  - `metrics.softPreferenceSatisfaction` (schema: free keys, each 0..1): `familiesTogether`,
+    `couplesAndGuardiansTogether`, `keepTogether`, `keepApart`, `preferredCompanions`, `dietaryGrouping`,
+    `agePreference`, `spatial`. A key appears only when there is something to judge. `must` rules are not in this metric;
+    they are errors in `violations`.
+  - Looking ahead: a greedy packer used to fill the first family's table and strand its wish partner. Now (a) families in
+    one soft rule are placed one after another, (b) the first family leaves room for its partners and (c) a half-seated wish
+    holds the missing members' seats against strangers. These holds are part of the weighted cost, and they switch
+    themselves off as the venue fills (none at 3 % spare seats or less, full at 8 % or more), because keeping families
+    whole matters more than a wish. I measured that, see below.
+  - Dietary/age rules (ASSUMED, not in the contract): subjects are split by `dietaryPreference` / `ageGroup`;
+    `parameters.mode` = `"together"` (default) or `"separate"`. With `must` they cannot be a filter, so an unmet one is an
+    error (`CONSTRAINT_VIOLATED`) like the other `must` rules.
+  - Evidence: `pytest` 139 passed. Mutation checks, all caught by a test: scorer cost 0, seat holds off, partner
+    lookahead off, hold ignores spare room, half-seated holds off, objectiveWeights ignored, spatial weight ignored,
+    keep_apart pushed together, wish not mutual, wrong satisfaction share, must grouping not reported, separate mode
+    ignored, hard rules counted in the soft metric, attribute ordering off. Five of these were first MISSED; I added
+    tests until each failed.
+  - Measured, 30 seeds x 400/450/500 guests (90 runs, this laptop, not a benchmark of AWS): every run `completed`; family
+    splits 1 of 90 (a 98 %-full venue); mean `keepTogether` 0.77 (0.70 with reservations off, 0.81 when always on but then
+    10 of 90 families split, which is why the spare-seat switch exists); mean `spatial` 0.79; `dietaryGrouping` 0.60;
+    `preferredCompanions` 0.29 (about 59 wishes compete for few free seats, so low values are normal).
+  - Timing (`tools/benchmark.py`, median of 5, one laptop, single run each, noisy between runs): 400 guests 0.05 s,
+    450 guests 0.06 s, 500 guests 0.06 s to optimise; schema + semantic validation 0.05-0.09 s; request 126-154 KiB.
+    Live `POST /v1/optimize` with 450 guests through uvicorn on localhost: HTTP 200 in 0.14-0.20 s, 80.6 KB response.
+    This is **not** a Lambda number (cold start, memory size and API Gateway are not included).
+  - Limits: greedy, so one wish can still lose to another; the weights are my defaults and are not tuned on real
+    weddings; `must` dietary/age and `must` spatial rules are strong preferences, not filters; synthetic data only.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -161,9 +198,8 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Step 7 — non-spatial soft preferences (prefer/low keep_together/keep_apart, preferredCompanionIds, dietary and age
-   rules), `objectiveWeights`, `softPreferenceSatisfaction` metrics, seeded 400-500 guest dataset and timing.
-3. Steps 8-12 — Lambda handler, reproducible zip, emulator smoke test, invoke script.
+1. Step 8 — Lambda handler wrapper (Mangum for API-Gateway-style events, plus raw request) and a local smoke test.
+2. Steps 9-12 — Lambda handler, reproducible zip, emulator smoke test, invoke script.
 4. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
 5. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 

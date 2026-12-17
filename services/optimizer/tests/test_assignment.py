@@ -48,7 +48,9 @@ def test_fixture_is_fully_seated(valid_request):
     assert result["violations"] == []
     assert_invariants(valid_request, result)
     assert len(result["assignments"]) == 10
-    assert result["metrics"] == {"assignedCount": 10, "unassignedCount": 0, "tablesUsed": 3}
+    core = {k: result["metrics"][k] for k in ("assignedCount", "unassignedCount", "tablesUsed")}
+    assert core == {"assignedCount": 10, "unassignedCount": 0, "tablesUsed": 3}
+    assert result["metrics"]["softPreferenceSatisfaction"]["familiesTogether"] == 1.0
     assert all(a["locked"] is False and a["source"] == "optimizer" for a in result["assignments"])
     assert result["changedGuestIds"] == sorted(a["guestId"] for a in result["assignments"])
 
@@ -160,4 +162,5 @@ def test_four_hundred_fifty_guests_fit_exactly(valid_request):
 
     assert result["status"] == "completed"
     assert_invariants(valid_request, result)
-    assert result["metrics"] == {"assignedCount": 450, "unassignedCount": 0, "tablesUsed": 45}
+    core = {k: result["metrics"][k] for k in ("assignedCount", "unassignedCount", "tablesUsed")}
+    assert core == {"assignedCount": 450, "unassignedCount": 0, "tablesUsed": 45}

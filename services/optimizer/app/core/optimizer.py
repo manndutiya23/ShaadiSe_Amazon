@@ -4,12 +4,13 @@ The optimizer is deterministic, has no database/network access and never publish
 it takes an already validated OptimizationRequest dict and returns an OptimizationResult
 dict (a proposal only). Persisting or publishing is done by Node-owned workflow logic.
 
-Current capability (Step 6): capacity-respecting, unique, deterministic table assignment that
+Current capability (Step 7): capacity-respecting, unique, deterministic table assignment that
 keeps families, couples and guardians together where capacity allows, enforces hard keep_together /
 keep_apart / mustNotSitWith rules, detects conflicts, preserves locked assignments, keeps valid
 existing assignments (targeted re-optimization), scores tables from the venue geometry (near
 entrance/stage, away from the dance floor, nearby families, blocked areas), and reports every split,
-unmet constraint and changed guest. Non-spatial soft-preference optimisation is not implemented yet.
+unmet constraint and changed guest. Soft preferences (soft keep_together/keep_apart, preferred companions,
+dietary and age grouping) and objectiveWeights steer table choice and are reported as satisfaction metrics.
 """
 
 from __future__ import annotations
@@ -24,6 +25,8 @@ from app.constraints.resolve import resolve_constraints
 from app.solver.assign import assign_guests, natural_key
 from app.solver.existing import plan_fixed
 from app.solver.groups import build_blocks, build_units
+from app.solver.prefs import SoftPrefs
+from app.solver.scoring import Scorer, parse_weights
 from app.solver.spatial import SpatialModel
 
 
@@ -65,6 +68,23 @@ def _family_split_reports(
     return reports
 
 
+def _structural_scores(active: list[dict[str, Any]], seat_of: dict[str, str]) -> dict[str, float]:
+    """Share of families and of couple/guardian groups (size 2 or more) that sit together at one table."""
+    scores: dict[str, float] = {}
+    families: dict[str, list[str]] = {}
+    for guest in active:
+        families.setdefault(guest["familyGroupId"], []).append(guest["id"])
+    for name, groups in (
+        ("familiesTogether", [tuple(m) for m in families.values()]),
+        ("couplesAndGuardiansTogether", [u.guest_ids for u in build_units(active)]),
+    ):
+        judged = [g for g in groups if len(g) > 1 and any(m in seat_of for m in g)]
+        if judged:
+            together = sum(1 for g in judged if all(m in seat_of for m in g) and len({seat_of[m] for m in g}) == 1)
+            scores[name] = round(together / len(judged), 4)
+    return scores
+
+
 def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_unlocked: bool = True) -> dict[str, Any]:
     """Return a proposal for ``request``.
 
@@ -82,7 +102,20 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
     resolved = resolve_constraints(guests, request["constraints"])
     blocks = build_blocks(active, [(r.id, r.members) for r in resolved.keep_together_hard], resolved.apart)
     rejected = set(blocks.rejected_constraint_ids)
-    spatial = SpatialModel(request["venue"], resolved.applied)
+    weights = parse_weights(request.get("objectiveWeights"))
+    spatial = SpatialModel(
+        request["venue"],
+        resolved.applied,
+        spatial_weight=weights.values.get("spatial", 1.0),
+        proximity_weight=weights.values.get("proximity", 1.0),
+    )
+    prefs = SoftPrefs(
+        active,
+        [r for r in resolved.applied if not r.spatial],
+        weights.values,
+        max_capacity=max((t["capacity"] for t in tables), default=1),
+    )
+    scorer = Scorer(spatial, prefs)
     plan = plan_fixed(
         existing,
         guests,
@@ -92,7 +125,7 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
         keep_unlocked=keep_unlocked,
         unusable=spatial.unusable,
     )
-    placement = assign_guests(guests, tables, blocks.units, resolved.apart, fixed=plan.fixed, spatial=spatial)
+    placement = assign_guests(guests, tables, blocks.units, resolved.apart, fixed=plan.fixed, scorer=scorer)
     seat_of = dict(placement.pairs)
     table_order = {t["id"]: i for i, t in enumerate(sorted(tables, key=lambda t: (natural_key(t["label"]), t["id"])))}
 
@@ -115,11 +148,19 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
     description_of = {r.id: r.description for r in resolved.applied}
     violations: list[dict[str, Any]] = result["violations"]
 
+    satisfaction = prefs.category_scores(seat_of)
+    spatial_scores = spatial.soft_scores(seat_of)
+    if spatial_scores:
+        satisfaction["spatial"] = round(sum(spatial_scores) / len(spatial_scores), 4)
+    structural = _structural_scores(active, seat_of)
+    satisfaction.update(structural)
     result["metrics"] = {
         "assignedCount": len(seat_of),
         "unassignedCount": len(placement.unassigned),
         "tablesUsed": tables_used,
     }
+    if satisfaction:
+        result["metrics"]["softPreferenceSatisfaction"] = dict(sorted(satisfaction.items()))
 
     explanations = [
         f"Placed {len(seat_of)} of {len(active)} active guests at {tables_used} of {len(tables)} tables, "
@@ -191,6 +232,13 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
                 ),
             }
         )
+    must_groupings = prefs.evaluate_must(seat_of, table_order)
+    violations.extend(must_groupings)
+    for violation in must_groupings:
+        explanations.append(
+            f"{violation['message']} Alternatives: lower its priority to 'prefer', add table capacity, "
+            "or unlock or move the guests involved."
+        )
     spatial_violations = spatial.evaluate(seat_of, table_order)
     violations.extend(spatial_violations)
     for violation in spatial_violations:
@@ -231,14 +279,28 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
             )
     unsupported_types = Counter(c["type"] for c, reason in resolved.not_applied if reason == "type")
 
-    social = [r for r in resolved.applied if not r.spatial]
+    social = [r for r in resolved.applied if r.type in ("keep_together", "keep_apart")]
     hard_count = sum(1 for r in social if r.hard)
     enforced = hard_count - len(blocks.rejected_constraint_ids)
     if social or resolved.must_not_sit_pairs:
         explanations.append(
             f"Enforced {enforced} hard constraint(s) and {len(resolved.must_not_sit_pairs)} must-not-sit-with pair(s). "
-            f"{len(social) - hard_count} soft constraint(s) are checked and reported but not optimised yet."
+            f"{len(social) - hard_count} soft constraint(s) steer table choice and are reported when unmet."
         )
+    attribute_rules = [r for r in resolved.applied if r.type in ("dietary_grouping", "age_preference")]
+    if attribute_rules or prefs.rules:
+        wishes = sum(1 for r in prefs.rules if r.kind == "wish")
+        explanations.append(
+            f"Soft preferences scored: {len(attribute_rules)} dietary/age grouping constraint(s) and {wishes} "
+            "preferred-companion wish(es). They steer table choice only and never override capacity, locks or hard rules."
+        )
+    if satisfaction:
+        listing = ", ".join(f"{name} {round(100 * value)} %" for name, value in sorted(satisfaction.items()))
+        explanations.append(f"Soft preference satisfaction: {listing}.")
+    if weights.values or weights.unknown:
+        used = ", ".join(f"{k}={v:g}" for k, v in sorted(weights.values.items())) or "none"
+        extra = f" Ignored unknown objectiveWeights key(s): {', '.join(weights.unknown)}." if weights.unknown else ""
+        explanations.append(f"objectiveWeights used: {used}.{extra}")
     if spatial.rules:
         explanations.append(
             f"Scored {len(spatial.rules)} spatial constraint(s) from the venue geometry: guests were placed at the "

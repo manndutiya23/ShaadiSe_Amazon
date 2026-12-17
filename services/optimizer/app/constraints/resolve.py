@@ -2,8 +2,8 @@
 
 Supported: ``keep_together`` and ``keep_apart`` (plus the per-guest ``mustNotSitWithGuestIds`` rule) and the
 spatial types ``near_entrance``, ``near_stage``, ``accessible_route``, ``avoid_activity_area`` and
-``family_proximity`` (scored by ``app/solver/spatial.py``). ``dietary_grouping`` and ``age_preference`` are only
-counted, never silently dropped.
+``family_proximity`` (scored by ``app/solver/spatial.py``), and ``dietary_grouping`` / ``age_preference``
+(scored by ``app/solver/prefs.py``). Any other type would be counted, never silently dropped.
 
 ASSUMPTIONS (the shared contract leaves these open; confirm with Mann):
 
@@ -24,7 +24,8 @@ from typing import Any
 
 SOCIAL_TYPES = frozenset({"keep_together", "keep_apart"})
 SPATIAL_TYPES = frozenset({"near_entrance", "near_stage", "accessible_route", "avoid_activity_area", "family_proximity"})
-SUPPORTED_TYPES = SOCIAL_TYPES | SPATIAL_TYPES
+GROUPING_TYPES = frozenset({"dietary_grouping", "age_preference"})
+SUPPORTED_TYPES = SOCIAL_TYPES | SPATIAL_TYPES | GROUPING_TYPES
 _PRIORITY_RANK = {"must": 0, "prefer": 1, "low": 2}
 
 
