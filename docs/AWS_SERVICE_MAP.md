@@ -1,19 +1,21 @@
 # ShaadiSe — AWS Service Map
 
-An AWS service is integrated only when its product responsibility is implemented and verified. Resource existence or an architecture diagram is not evidence.
+This map records the selected AWS design, not proof of implementation. A service is integrated only when its product responsibility is implemented and verified.
 
-| Service | Product role | Demo proof |
+| Service | Product role in Architecture A | Evidence required before calling it integrated |
 |---|---|---|
-| Cognito User Pools | Owner/coordinator identity | Sign-in and role boundary |
-| DynamoDB | Event-scoped application state | Imported guests/venue/plan survive refresh |
-| S3 | CSV imports, exports, assets | Real upload and generated file |
-| Lambda | CSV ingestion and workflow tasks | Trigger/task logs and result |
-| Step Functions | Optimization orchestration | Execution stages: validate → optimizer → validate → draft |
+| Amplify Hosting | Host the React frontend | Deployed application URL |
+| API Gateway HTTP API | HTTPS entry point for the Node API | API route reaches the Node Lambda |
+| Cognito User Pools | Owner/coordinator identity | Sign-in and role boundary work |
+| DynamoDB | Event-scoped application state | Imported guests, venue and plan survive refresh |
+| S3 | CSV uploads, exports, assets and large workflow snapshots | Real upload and generated/downloadable file |
+| Lambda — Node API | Application APIs, authorization and business logic | Authenticated API requests and role checks |
+| Lambda — Python optimizer | Run FastAPI optimizer through an ASGI adapter | Step Functions invokes the optimizer and receives a valid proposal |
+| Lambda — workflow/ingestion tasks | CSV ingestion, request/result validation and persistence tasks | Trigger/task logs and verified results |
+| Step Functions Standard | Optimization orchestration | Execution stages: validate → optimize → validate → persist proposal |
 | Bedrock | Natural-language constraint interpretation | Live structured preview, approval and use |
-| CloudWatch | Operational visibility | Success/failure logs |
-| Amplify Hosting | Proposed frontend deployment | Deployed URL |
-| App Runner | Proposed Node/Python hosting | Deployed API and optimizer path |
+| CloudWatch | Operational visibility | Useful success/failure logs for key paths |
 
-Browser never holds AWS credentials or writes directly to DynamoDB. Node enforces auth/data ownership; S3 remains private; short-lived presigned URLs only. Python receives snapshots and returns proposal; no DB credentials. Bedrock output is untrusted until validated and approved.
+Browser never holds AWS credentials or writes directly to DynamoDB. Node enforces authorization and owns application data. S3 remains private; use short-lived presigned URLs. Python receives bounded snapshots and returns a proposal without DB credentials. Bedrock output is untrusted until validated and approved.
 
-Verify region availability, quotas, permissions, model access, networking, payload/time limits, IAM, costs and real product proof before marking a service integrated.
+All rows are **planned**, not integrated. Verify target account/region permissions, quotas, model access, networking, payload/time limits, IAM, costs and real product behavior before promoting a service's status.
