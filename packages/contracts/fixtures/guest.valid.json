@@ -1,0 +1,18 @@
+{
+  "id": "10000000-0000-4000-8000-000000000001",
+  "eventId": "20000000-0000-4000-8000-000000000001",
+  "fullName": "Aarav Mehta",
+  "age": 34,
+  "ageGroup": "adult",
+  "familyGroupId": "mehta-family",
+  "relationshipToCouple": "Groom's cousin",
+  "relationshipToGuests": [],
+  "dietaryPreference": "vegetarian",
+  "accessibility": {
+    "mobilityAssistance": false,
+    "wheelchairAccess": false
+  },
+  "status": "active",
+  "createdAt": "2026-12-17T10:00:00Z",
+  "updatedAt": "2026-12-17T10:00:00Z"
+}
