@@ -6,7 +6,7 @@ Rules (from docs/PROJECT_BRIEF.md "Manual edits, locks and targeted re-optimizat
   OR its table is locked, OR its chair is locked. (ASSUMPTION for table/chair locks: they freeze the
   assignments already there; confirm with Mann/Laksh.)
 * An unlocked existing assignment is KEPT as long as it is still valid, to minimise movement. It is released
-  (the guest is re-placed) only when it cannot stay: guest cancelled/unknown, table gone, table over capacity,
+  (the guest is re-placed) only when it cannot stay: guest cancelled/unknown, table gone or in a blocked area, table over capacity,
   a must-not-sit-together clash with a seat that has priority, or it splits a hard keep_together constraint.
 * Capacity is physical: if locked guests alone exceed a table, the extra locked guests (highest guest id first)
   are released and reported as an error. A locked guest who is cancelled is released with a warning.
@@ -42,8 +42,10 @@ def plan_fixed(
     keep_together_sets: Iterable[tuple[str, ...]],
     *,
     keep_unlocked: bool = True,
+    unusable: set[str] | None = None,
 ) -> FixedPlan:
     plan = FixedPlan()
+    unusable = unusable or set()
     table_by_id = {t["id"]: t for t in tables}
     order = {t["id"]: i for i, t in enumerate(sorted(tables, key=lambda t: (natural_key(t["label"]), t["id"])))}
     guest_by_id = {g["id"]: g for g in guests}
@@ -138,6 +140,8 @@ def plan_fixed(
         guest_id, table_id = assignment["guestId"], assignment["tableId"]
         if not keep_unlocked:
             plan.released[guest_id] = "reshuffle"
+        elif table_id in unusable:
+            plan.released[guest_id] = "blocked_table"
         elif used[table_id] >= table_by_id[table_id]["capacity"]:
             plan.released[guest_id] = "capacity"
         elif apart.get(guest_id, _NONE) & occupants[table_id]:

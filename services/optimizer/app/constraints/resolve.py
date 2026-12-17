@@ -1,8 +1,9 @@
 """Turn canonical SeatingConstraint records into concrete guest sets.
 
-Supported in Step 4: ``keep_together`` and ``keep_apart`` (plus the per-guest
-``mustNotSitWithGuestIds`` rule). Spatial types (``near_entrance``, ``near_stage``, ...) are
-Step 6 and are only counted, never silently dropped.
+Supported: ``keep_together`` and ``keep_apart`` (plus the per-guest ``mustNotSitWithGuestIds`` rule) and the
+spatial types ``near_entrance``, ``near_stage``, ``accessible_route``, ``avoid_activity_area`` and
+``family_proximity`` (scored by ``app/solver/spatial.py``). ``dietary_grouping`` and ``age_preference`` are only
+counted, never silently dropped.
 
 ASSUMPTIONS (the shared contract leaves these open; confirm with Mann):
 
@@ -21,7 +22,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-SUPPORTED_TYPES = frozenset({"keep_together", "keep_apart"})
+SOCIAL_TYPES = frozenset({"keep_together", "keep_apart"})
+SPATIAL_TYPES = frozenset({"near_entrance", "near_stage", "accessible_route", "avoid_activity_area", "family_proximity"})
+SUPPORTED_TYPES = SOCIAL_TYPES | SPATIAL_TYPES
 _PRIORITY_RANK = {"must": 0, "prefer": 1, "low": 2}
 
 
@@ -33,10 +36,16 @@ class Resolved:
     description: str
     groups: tuple[tuple[str, ...], ...]  # one tuple of active guest ids per subject id (empty ones dropped)
     unknown_subjects: int  # subject ids that match no guest/family in the request at all
+    target_object_id: str | None = None
+    parameters: dict[str, Any] = field(default_factory=dict, compare=False)
 
     @property
     def hard(self) -> bool:
         return self.priority == "must"
+
+    @property
+    def spatial(self) -> bool:
+        return self.type in SPATIAL_TYPES
 
     @property
     def members(self) -> tuple[str, ...]:
@@ -110,6 +119,8 @@ def resolve_constraints(guests: list[dict[str, Any]], constraints: list[dict[str
             description=constraint["description"],
             groups=tuple(groups),
             unknown_subjects=unknown,
+            target_object_id=constraint.get("targetObjectId"),
+            parameters=dict(constraint.get("parameters") or {}),
         )
         out.applied.append(resolved)
 

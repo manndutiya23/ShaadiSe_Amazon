@@ -70,7 +70,9 @@ def test_fixture_hard_rules_hold(valid_request):
     assert seat[g(10)] != seat[g(9)]  # guest 10 must not sit with guest 9
     assert result["status"] == "completed"
     assert result["violations"] == []
-    assert any("near_entrance x1" in line for line in result["explanations"])
+    # The wheelchair guest's near_entrance preference is now scored: guests 8+9 sit at the table closest to the entrance.
+    assert any("Scored 1 spatial constraint(s)" in line for line in result["explanations"])
+    assert seat[g(8)] == seat[g(9)] == "50000000-0000-4000-8000-000000000003"
 
 
 # --- keep_together -----------------------------------------------------------------

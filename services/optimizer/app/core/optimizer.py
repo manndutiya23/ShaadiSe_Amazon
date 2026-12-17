@@ -4,11 +4,12 @@ The optimizer is deterministic, has no database/network access and never publish
 it takes an already validated OptimizationRequest dict and returns an OptimizationResult
 dict (a proposal only). Persisting or publishing is done by Node-owned workflow logic.
 
-Current capability (Step 5): capacity-respecting, unique, deterministic table assignment that
+Current capability (Step 6): capacity-respecting, unique, deterministic table assignment that
 keeps families, couples and guardians together where capacity allows, enforces hard keep_together /
 keep_apart / mustNotSitWith rules, detects conflicts, preserves locked assignments, keeps valid
-existing assignments (targeted re-optimization), and reports every split, unmet constraint and
-changed guest. Spatial scoring and soft-preference optimisation are not implemented yet.
+existing assignments (targeted re-optimization), scores tables from the venue geometry (near
+entrance/stage, away from the dance floor, nearby families, blocked areas), and reports every split,
+unmet constraint and changed guest. Non-spatial soft-preference optimisation is not implemented yet.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from app.constraints.resolve import resolve_constraints
 from app.solver.assign import assign_guests, natural_key
 from app.solver.existing import plan_fixed
 from app.solver.groups import build_blocks, build_units
+from app.solver.spatial import SpatialModel
 
 
 def utc_now_iso() -> str:
@@ -80,6 +82,7 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
     resolved = resolve_constraints(guests, request["constraints"])
     blocks = build_blocks(active, [(r.id, r.members) for r in resolved.keep_together_hard], resolved.apart)
     rejected = set(blocks.rejected_constraint_ids)
+    spatial = SpatialModel(request["venue"], resolved.applied)
     plan = plan_fixed(
         existing,
         guests,
@@ -87,8 +90,9 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
         resolved.apart,
         [r.members for r in resolved.keep_together_hard if r.id not in rejected],
         keep_unlocked=keep_unlocked,
+        unusable=spatial.unusable,
     )
-    placement = assign_guests(guests, tables, blocks.units, resolved.apart, fixed=plan.fixed)
+    placement = assign_guests(guests, tables, blocks.units, resolved.apart, fixed=plan.fixed, spatial=spatial)
     seat_of = dict(placement.pairs)
     table_order = {t["id"]: i for i, t in enumerate(sorted(tables, key=lambda t: (natural_key(t["label"]), t["id"])))}
 
@@ -139,6 +143,7 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
             "capacity": "Moved {n} guest(s) because their table is over capacity.",
             "apart": "Moved {n} guest(s) to respect a must-not-sit-together rule.",
             "keep_together": "Moved {n} guest(s) to satisfy a hard keep-together constraint.",
+            "blocked_table": "Moved {n} guest(s) away from a table that overlaps a blocked area.",
             "locked_over_capacity": "Released {n} locked guest(s) because more were locked to a table than it has seats.",
             "reshuffle": "Re-optimized {n} unlocked guest(s).",
         }
@@ -172,6 +177,47 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
                 "or unlock or move the guests involved."
             )
 
+    for item, why in spatial.skipped:
+        violations.append(
+            {
+                "constraintId": item.id,
+                "severity": "warning",
+                "code": "CONSTRAINT_TARGET_UNKNOWN" if why == "unknown_target" else "CONSTRAINT_TARGET_MISSING",
+                "message": f"Constraint '{item.description}' was not applied: "
+                + (
+                    "its target object is not in the venue."
+                    if why == "unknown_target"
+                    else "the venue has no object of the type it refers to."
+                ),
+            }
+        )
+    spatial_violations = spatial.evaluate(seat_of, table_order)
+    violations.extend(spatial_violations)
+    for violation in spatial_violations:
+        if violation["code"] == "CONSTRAINT_VIOLATED":
+            explanations.append(
+                f"{violation['message']} Alternatives: lower its priority to 'prefer', free seats at tables closer "
+                "to the target, or unlock the guests involved."
+            )
+    if spatial.obstructed:
+        labels = {t["id"]: t["label"] for t in tables}
+        listing = ", ".join(labels[t] for t in sorted(spatial.obstructed, key=lambda t: table_order[t]))
+        seated_there = sorted(g for g, t in seat_of.items() if t in spatial.obstructed)
+        violations.append(
+            {
+                "severity": "error" if seated_there else "warning",
+                "code": "TABLE_IN_BLOCKED_AREA",
+                "message": f"{len(spatial.obstructed)} table(s) overlap a blocked area (no-placement zone, walkway, "
+                "pillar, entrance or exit)" + (" and still hold locked guests." if seated_there else ", so no new guests were seated there."),
+                "affectedGuestIds": seated_there,
+                "affectedTableIds": sorted(spatial.obstructed, key=lambda t: table_order[t]),
+            }
+        )
+        explanations.append(
+            f"Tables not used because they overlap a blocked area: {listing}. Tables were not moved; "
+            "fix the layout to use them."
+        )
+
     for constraint, reason in resolved.not_applied:
         if reason == "subject":
             violations.append(
@@ -185,16 +231,22 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
             )
     unsupported_types = Counter(c["type"] for c, reason in resolved.not_applied if reason == "type")
 
-    hard_count = sum(1 for r in resolved.applied if r.hard)
+    social = [r for r in resolved.applied if not r.spatial]
+    hard_count = sum(1 for r in social if r.hard)
     enforced = hard_count - len(blocks.rejected_constraint_ids)
-    if resolved.applied or resolved.must_not_sit_pairs:
+    if social or resolved.must_not_sit_pairs:
         explanations.append(
             f"Enforced {enforced} hard constraint(s) and {len(resolved.must_not_sit_pairs)} must-not-sit-with pair(s). "
-            f"{len(resolved.applied) - hard_count} soft constraint(s) are checked and reported but not optimised yet."
+            f"{len(social) - hard_count} soft constraint(s) are checked and reported but not optimised yet."
+        )
+    if spatial.rules:
+        explanations.append(
+            f"Scored {len(spatial.rules)} spatial constraint(s) from the venue geometry: guests were placed at the "
+            "tables with the lowest distance cost; 'must' ones weigh most and are reported as errors if unmet."
         )
     if unsupported_types:
         listing = ", ".join(f"{name} x{count}" for name, count in sorted(unsupported_types.items()))
-        explanations.append(f"Not applied yet (venue-position rules): {listing}.")
+        explanations.append(f"Not applied yet (soft-preference rules): {listing}.")
     if resolved.inactive_count:
         explanations.append(f"Ignored {resolved.inactive_count} constraint(s) that are not active.")
 
@@ -238,7 +290,6 @@ def optimize(request: dict[str, Any], *, generated_at: str | None = None, keep_u
         )
         explanations.append(f"A couple or guardian group of {len(unit)} guests was separated because {why}.")
 
-    explanations.append("Venue-position rules are not applied yet.")
     if cancelled:
         explanations.append(f"Skipped {cancelled} cancelled guest(s).")
     result["explanations"] = explanations

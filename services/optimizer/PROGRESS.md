@@ -107,6 +107,33 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - Limits: unlocked couple/guardian groups that are already split in the existing plan are reported (`GROUP_SPLIT`)
     but not repaired; only hard keep_together splits are repaired. Still greedy, not exact.
 
+- **Step 6 — spatial scoring from venue geometry** (2026-12-17)
+  - `app/solver/geometry.py`: rotated rectangles, point-to-rectangle distance, overlap tests (metres, +Y down,
+    rotation clockwise, position = centre). `app/solver/spatial.py`: `near_entrance`, `near_stage`, `accessible_route`,
+    `avoid_activity_area` and `family_proximity` are scored by distance from a table's centre to the target object
+    (explicit `targetObjectId`, else the nearest object of the default type). Priority weights: must 10, prefer 3, low 1.
+  - Placement: families covered by spatial rules go first (must, then prefer, then low); each picks the table with the
+    lowest spatial cost before any packing rule. Split families now open their next table near their first one (before:
+    label order). Existing kept seats are never moved for geometry; they are reported if they miss a wish.
+  - Tables overlapping `no_placement_zone`, `walkway`, `pillar`, `entrance` or `exit` get no new guests
+    (`TABLE_IN_BLOCKED_AREA`); unlocked guests there are moved, locked ones stay and make the result an error. Tables are
+    never moved. Unknown/missing targets give warnings (`CONSTRAINT_TARGET_UNKNOWN` / `_MISSING`).
+  - Unmet spatial constraints are reported like the others (`must` -> `CONSTRAINT_VIOLATED` error + Alternatives text;
+    prefer/low -> `CONSTRAINT_NOT_MET` compromise). Default "near" radius is 25 % of the longer venue side; override with
+    `parameters.maxDistanceMeters` / `minDistanceMeters`.
+  - Evidence: `pytest` 110 passed. Mutation checks: spatial cost forced to 0 failed 11 tests, ignoring priority order 1,
+    ignoring split-family proximity 1, using blocked tables 3, keeping unlocked guests at blocked tables 1, not reporting
+    spatial misses 2, flipping rotation direction 2 and 1 (my first flip test was not caught, so I added a
+    direction-sensitive rectangle test). Live uvicorn on the fixture: the wheelchair guest sits at table 3 (closest to the
+    entrance); moving the entrance to the top-left moved the guest to table 1; putting a no-placement zone on table 3
+    moved them to table 2 with a `TABLE_IN_BLOCKED_AREA` warning and a `CONSTRAINT_NOT_MET` compromise.
+  - Size data point (this laptop, one run, not a benchmark): 450 guests + 50 tables with chairs = 174 KiB request,
+    81 KiB result, schema validation 0.20 s, optimize 0.03 s.
+  - Limits: distance is table centre to target rectangle (chairs not modelled); no walking-path or sight-line model; only
+    the five spatial types above; this is not a fire-code, accessibility-code or venue-safety check.
+  - New docs: `VIOLATION_CODES.md` (for Laksh and Mann) and `DECISIONS_TO_CONFIRM.md` (every open assumption with my
+    recommendation, grouped by Mann / Laksh / team).
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -119,6 +146,9 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   at one table; `keep_apart` keeps different subjects apart (members of one subject may share). Only `priority: must`
   is hard. Constraint `parameters` is not used yet. (Confirm all of this with Mann.)
 - `infeasible` also covers an unmet hard constraint, not only a capacity shortage.
+- Geometry: `position` is the centre of a table or venue object; rotation turns it around the centre. Spatial rules use
+  the table centre. Defaults and weights are in `app/solver/spatial.py`. Only explicit constraints are applied (no hidden
+  elderly/wheelchair/VIP rules). Tables in blocked areas are skipped, never moved.
 - Locks: an assignment is locked if its own flag, its table's `locked`, or its chair's `locked` is set (table/chair
   lock = freeze what is already there; new guests may still use free seats of a locked table). Capacity beats locks.
   An unlocked existing assignment is kept when valid; there is no API field to ask for a full reshuffle yet.
@@ -131,15 +161,16 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Step 6 — spatial scoring from venue geometry (entrance, stage, dance floor, no-placement zones).
-2. Step 7 — soft preferences (prefer/low), objective weights, metrics, 400-500 guest timing.
+1. Step 7 — non-spatial soft preferences (prefer/low keep_together/keep_apart, preferredCompanionIds, dietary and age
+   rules), `objectiveWeights`, `softPreferenceSatisfaction` metrics, seeded 400-500 guest dataset and timing.
 3. Steps 8-12 — Lambda handler, reproducible zip, emulator smoke test, invoke script.
 4. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
 5. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 
 ## Open questions (to Mann / Laksh)
 
-Messages drafted for Gandharva to send; no answers received yet.
+The full list with my recommendations is in `DECISIONS_TO_CONFIRM.md` (M1-M19 for Mann, L1-L3 for Laksh, T1-T3 for the team).
+No answers received yet. Short version of the earlier list:
 
 - Mann: invocation payload shape (HTTP-style event vs raw `OptimizationRequest`), S3 pointer vs inline
   request, Lambda region/architecture/memory/timeout, who uploads the zip, IAM/profile for invoke test,
