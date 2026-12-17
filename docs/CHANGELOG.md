@@ -15,5 +15,5 @@
 - Updated Project Brief and Data Model examples to match the committed JSON Schema Draft 2020-12 contracts.
 - Froze venue coordinate convention and documented it across frontend, 3D and optimizer workstreams.
 - Added root npm workspaces, local React/Vite shell, Hono API health route, FastAPI optimizer health route and VS Code workspace.
-- Added local setup instructions. First `npm install` must generate and commit the root lockfile.
+- Added local setup instructions; the root lockfile was subsequently generated and committed (see the follow-up entry above).
 - No product workflows or AWS integrations are claimed as implemented or verified.
