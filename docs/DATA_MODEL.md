@@ -1,6 +1,6 @@
 # ShaadiSe — Data Model
 
-**Status:** Domain outline. Canonical schemas freeze at Checkpoint 0.
+**Status:** Draft domain model. Draft JSON Schemas are committed under `packages/contracts/schemas/`; review, missing fixture coverage and runtime validation remain pending.
 
 ## Core entities
 
@@ -8,7 +8,9 @@ Event; EventMembership; Guest; Venue; VenueObject; SeatingTable; Chair; SeatingC
 
 ## Guest
 
-Required: `fullName`, `age` and/or `ageGroup`, `familyGroupId`, `relationshipToCouple`, `relationshipToGuests`, `dietaryPreference`. Optional: accessibility, preferred companions, must-not-sit-with, guardian relation, VIP flag, organizer notes. These relation dimensions are distinct. Accessibility stays private operational data.
+Required: `fullName`, `ageGroup`, `familyGroupId`, `relationshipToCouple`, `relationshipToGuests`, `dietaryPreference`. The only age-related input is `ageGroup`, with values `child`, `adult` or `elderly`. Do not ask for, import or store a numeric age.
+
+Optional: accessibility, preferred companions, must-not-sit-with, guardian relation, VIP flag and organizer notes. These relationship dimensions are distinct. Accessibility stays private operational data.
 
 ## Venue
 
@@ -16,7 +18,7 @@ A Venue has stable ID, event ID, indoor/outdoor type, dimensions, object collect
 
 ## Seating
 
-Tables have shape/capacity/position/dimensions/rotation/lock. Chairs have stable ID, parent table, position, optional assigned guest and lock. Decide at C0 whether table data is a single entity or a venue object plus seating extension; never keep competing copies of position/capacity.
+Tables have shape/capacity/position/dimensions/rotation/lock. Chairs have stable ID, parent table, position, optional assigned guest and lock. Decide the physical table/key strategy during implementation; never keep competing copies of position/capacity.
 
 ## Constraints and assignments
 
@@ -26,18 +28,19 @@ Constraints have type, subject IDs, target object, priority (`must|prefer|low`),
 
 - Every resource is event-scoped.
 - Stable opaque IDs; no array indexes as identity.
-- `relationshipToCouple`, `relationshipToGuests` and `familyGroupId` separate.
+- `ageGroup` is the only age-related guest field.
+- `relationshipToCouple`, `relationshipToGuests` and `familyGroupId` remain separate.
 - Venue geometry uses one canonical coordinate model across 2D, 3D and optimizer.
 - One active assignment per guest and one guest per chair.
-- Table capacity never exceeded; cancelled guests unassigned.
-- Locked assignments preserved during normal optimization.
-- Optimizer proposal validated before persistence; no direct write by Python.
-- Published revisions immutable; rollback creates a new revision.
+- Table capacity is never exceeded; cancelled guests are unassigned.
+- Locked assignments are preserved during normal optimization.
+- Optimizer proposal is validated before persistence; Python has no direct write access.
+- Published revisions are immutable; rollback creates a new revision.
 
-## Coordinates (proposed; freeze at C0)
+## Coordinates (pending)
 
-Metres; origin at venue top-left; +X right; +Y down; rotation degrees clockwise from +X. Use same values in Konva, R3F, JSON fixtures and Python. Renderer state is never persisted as venue domain data.
+The current proposal is metres; origin at venue top-left; +X right; +Y down; rotation degrees clockwise from +X. Confirm and use one convention in Konva, R3F, JSON fixtures and Python. Renderer state is never persisted as venue domain data.
 
-## DynamoDB design
+## DynamoDB design (pending)
 
-Choose physical table/key/index strategy from access patterns at C0. Candidate groups: events/memberships, guests, venues/geometry versions, constraints, seating/revisions/assignments, optimizer runs, invitations/lookup tokens and import/export jobs. Do not create one table per TypeScript interface automatically.
+Choose physical table/key/index strategy from access patterns during implementation. Candidate groups: events/memberships, guests, venues/geometry versions, constraints, seating/revisions/assignments, optimizer runs, invitations/lookup tokens and import/export jobs. Do not create one table per TypeScript interface automatically.
