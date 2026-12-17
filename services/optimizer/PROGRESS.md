@@ -28,16 +28,32 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     guest with numeric `age` gives 400 `VALIDATION_ERROR` pointing at `/guests/0`.
   - The 4 committed shared fixtures (guest, optimizer-guest, venue, constraint) all validate against their schemas.
 
+- **Step 2 — baseline deterministic assignment** (2026-12-17)
+  - `app/solver/assign.py`: pure, input-order independent. Active guests sorted by family then id; tables sorted by
+    natural label order then id; each table filled up to `capacity`. Cancelled guests are never seated.
+  - Not enough total capacity gives `status: "infeasible"`, a partial proposal, and an `INSUFFICIENT_CAPACITY`
+    error violation listing the unseated guests. Otherwise `completed`. `metrics` are filled in.
+  - `existingAssignments` (locks) are refused with `failed / NOT_IMPLEMENTED` until Step 5, so a lock is never
+    silently ignored.
+  - `app/core/semantics.py` rejects duplicate guest or table ids (400), which the schema cannot express.
+  - Evidence: `pytest` 34 passed. Mutation check: allowing one seat over capacity made 4 tests fail; restored.
+    Live uvicorn check on the fixture: `completed`, 10 assigned, 3 of 4 tables used, 0 violations.
+  - This is **not** a good seating plan yet: it ignores families, constraints and venue geometry. The 450-guest test
+    checks correctness only; no performance has been measured.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
 - Internal route name `POST /v1/optimize`.
+- Table `capacity` is the seat limit; `chairs` is ignored and no `chairId` is assigned yet (capacity vs chairs is open).
+- `infeasible` means a partial proposal plus an error violation; `changedGuestIds` is every placed guest when there
+  are no existing assignments.
 - Relationship strings in my fixture (`spouse`, `parent`, `child`) are my own guesses; no vocabulary is defined.
 
 ## Next
 
-1. Step 2 — basic deterministic assignment (capacity, unique assignment, cancelled guests skipped).
-2. Steps 3-7 — core optimizer (capacity, families, constraints, locks, spatial, metrics).
+1. Step 3 — family grouping, oversized family splitting, couple and guardian preservation.
+2. Steps 4-7 — core optimizer (capacity, families, constraints, locks, spatial, metrics).
 3. Steps 8-12 — Lambda handler, reproducible zip, emulator smoke test, invoke script.
 4. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
 5. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).

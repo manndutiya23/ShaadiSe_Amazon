@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.contracts import ContractValidationError, validate_request, validate_result
 from app.core.optimizer import optimize
+from app.core.semantics import validate_request_semantics
 
 logger = logging.getLogger("shaadise.optimizer")
 
@@ -44,6 +45,7 @@ async def optimize_endpoint(request: Request):
 
     try:
         validate_request(payload)
+        validate_request_semantics(payload)
     except ContractValidationError as exc:
         logger.info("request rejected: %d schema violation(s) requestId=%s", exc.total, request_id)
         return _error(400, "VALIDATION_ERROR", "The request contains invalid fields.", request_id, exc.details)

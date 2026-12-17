@@ -9,10 +9,8 @@ def test_valid_request_returns_schema_valid_result(client, valid_request):
     validate_result(body)
     assert body["optimizationRunId"] == valid_request["optimizationRunId"]
     assert body["eventId"] == valid_request["eventId"]
-    # Step 1 placeholder: must be clearly marked as not a real proposal.
-    assert body["status"] == "failed"
-    assert body["errorCode"] == "NOT_IMPLEMENTED"
-    assert body["assignments"] == []
+    assert body["status"] == "completed"
+    assert len(body["assignments"]) == 10
 
 
 def test_invalid_request_returns_error_envelope(client, valid_request):
