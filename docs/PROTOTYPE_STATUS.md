@@ -5,7 +5,8 @@ Update this file only when evidence exists. A mock, scaffold or architecture dia
 ## Status definitions
 
 - **Planned:** in scope, not yet scaffolded or implemented.
-- **Scaffolded (not locally verified):** starter files and commands are committed, but a clean local install/run has not yet been confirmed.
+- **Scaffolded (not locally verified):** starter files and commands are committed, but a local install/build or runtime check has not yet been confirmed.
+- **Scaffolded (build verified; runtime pending):** install, type-check and/or production-build checks pass, but the service has not yet been started and smoke-tested.
 - **Partially implemented:** some required artifacts or behavior exist, but coverage is incomplete.
 - **Implemented (documentation):** the documentation/artifact itself is committed; this does not imply an executable feature.
 - **In progress:** actively being built.
@@ -16,7 +17,7 @@ Update this file only when evidence exists. A mock, scaffold or architecture dia
 
 ## Current phase
 
-C1 — runnable workspace and independent implementation skeletons. C0 product/architecture/contract baseline is complete. The local scaffold is committed but must still be installed and run from a clean clone.
+C1 — runnable workspace and independent implementation skeletons. C0 product/architecture/contract baseline is complete. The root lockfile is generated and committed. Mann has verified `npm ci`, `npm run typecheck` and `npm run build` on a Windows development machine. A clean-clone repeat, local service startup/health smoke tests and Python optimizer setup are still pending.
 
 ## Evidence-based status
 
@@ -28,11 +29,11 @@ C1 — runnable workspace and independent implementation skeletons. C0 product/a
 | Shared JSON Schemas | Implemented (contract artifacts; runtime validation pending) | Mann steward | 14 schema files committed; canonical but no runtime validators yet |
 | Shared JSON fixtures | Partially implemented | Shared | 4 valid draft fixtures committed; optimizer request/result/execution/revision and invalid fixtures remain |
 | Guest age-group contract | Implemented (contract artifact) | Shared | Guest schema requires `ageGroup` only; no numeric `age` field |
-| npm workspace manifests | Scaffolded (not locally verified) | Mann | Workspace manifests committed; first `npm install` must generate root `package-lock.json` |
-| React/Vite web shell | Scaffolded (not locally verified) | Laksh | Minimal app shell and API health indicator; no product feature workflows |
-| Hono Node API | Scaffolded (not locally verified) | Mann | Local Node server, Lambda adapter and `/health`; no auth or persistence |
+| npm workspace and lockfile | Local verified | Mann | Root `package-lock.json` committed; Mann ran `npm ci`, `npm run typecheck` and `npm run build` successfully on Windows. Clean-clone repeat not yet recorded. |
+| React/Vite web shell | Scaffolded (build verified; runtime pending) | Laksh | TypeScript check and Vite production build pass in Mann's workspace; browser/runtime smoke test not yet recorded. No product feature workflows. |
+| Hono Node API | Scaffolded (build verified; runtime pending) | Mann | TypeScript check and production build pass; local server/`/health` smoke test not yet recorded. No auth or persistence. |
 | FastAPI optimizer service | Scaffolded (not locally verified) | Gandharva | FastAPI `/health` and Mangum handler; no optimizer algorithm |
-| Local combined dev commands | Scaffolded (not locally verified) | Mann | `npm run dev` starts web/API; `npm run dev:all` starts Python optimizer when its venv is active |
+| Local combined dev commands | Scaffolded (build verified; runtime pending) | Mann | `npm run dev` and `npm run dev:all` are configured; combined startup and health checks remain pending. |
 | React Konva editor | Planned | Laksh | Dependency included; editor behavior not implemented |
 | 3D walkthrough | Planned | Laksh | Dependencies included; scene not implemented |
 | Optimizer logic | Planned | Gandharva | No seating algorithm or constraint solver yet |
