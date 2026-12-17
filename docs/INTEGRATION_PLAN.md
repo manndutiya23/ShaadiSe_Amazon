@@ -42,7 +42,12 @@ Synthetic guests + venue persisted locally; Node starts optimization; Python ret
 
 ## C4 — AWS-backed end-to-end slice
 
-Cognito owner path; S3 upload → Lambda ingestion → DynamoDB; API Gateway invokes Hono Node Lambda; Node starts Step Functions; workflow invokes Python optimizer Lambda, validates and persists the proposal through Node-owned application logic; UI shows status/result; CloudWatch captures useful logs.
+- Cognito owner path; S3 upload → Lambda ingestion → DynamoDB.
+- API Gateway invokes Hono Node Lambda; Node starts Step Functions.
+- **Gandharva** supplies and tests the Python 3.14 Lambda-ready optimizer artifact/handler through Mangum, preserving the local FastAPI path and canonical optimizer contracts.
+- **Mann** owns provisioning/deployment configuration and least-privilege IAM for the optimizer function, Step Functions workflow and Node-side integration.
+- Mann and Gandharva jointly verify a real optimizer Lambda invocation and inspect CloudWatch evidence. The optimizer returns a proposal only; Node-owned workflow logic validates and persists it.
+- UI shows workflow status/result; CloudWatch captures useful logs.
 
 **Exit:** repeatable deployed workflow from a clean browser, with no manual database edits.
 
