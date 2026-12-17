@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 
-type AppEnv = {
+export type AppEnv = {
   Variables: {
     requestId: string;
   };
@@ -18,7 +18,11 @@ function errorEnvelope(code: string, message: string, requestId: string) {
   };
 }
 
-export function createApp() {
+/**
+ * Create the Hono application. Route registration is injectable so feature
+ * routers and tests can be composed without adding test-only routes to prod.
+ */
+export function createApp(registerRoutes?: (api: Hono<AppEnv>) => void) {
   const api = new Hono<AppEnv>();
 
   // Generate IDs server-side. Do not trust a caller-supplied X-Request-Id.
@@ -36,6 +40,8 @@ export function createApp() {
       timestamp: new Date().toISOString(),
     });
   });
+
+  registerRoutes?.(api);
 
   api.notFound((context) => {
     const requestId = context.get("requestId");
