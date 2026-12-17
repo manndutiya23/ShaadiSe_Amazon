@@ -50,7 +50,7 @@
       "type": "array",
       "minItems": 1,
       "items": {
-        "$ref": "https://shaadise.dev/schemas/guest.schema.json"
+        "$ref": "https://shaadise.dev/schemas/optimizer-guest.schema.json"
       }
     },
     "venue": {

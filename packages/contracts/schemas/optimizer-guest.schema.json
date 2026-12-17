@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/optimizer-guest.schema.json",
+  "title": "OptimizerGuest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "familyGroupId",
+    "ageGroup",
+    "dietaryPreference",
+    "relationshipToGuests",
+    "status"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "familyGroupId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "ageGroup": {
+      "enum": [
+        "child",
+        "adult",
+        "elderly"
+      ]
+    },
+    "dietaryPreference": {
+      "enum": [
+        "vegetarian",
+        "non_vegetarian",
+        "jain",
+        "vegan"
+      ]
+    },
+    "relationshipToCouple": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "relationshipToGuests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "guestId",
+          "relationship"
+        ],
+        "properties": {
+          "guestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relationship": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      }
+    },
+    "accessibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wheelchairAccess": {
+          "type": "boolean"
+        },
+        "mobilityAssistance": {
+          "type": "boolean"
+        }
+      }
+    },
+    "preferredCompanionIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "mustNotSitWithGuestIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "guardianGuestId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "isVip": {
+      "type": "boolean"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "cancelled"
+      ]
+    }
+  }
+}

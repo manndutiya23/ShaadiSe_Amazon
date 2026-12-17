@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/plan-revision.schema.json",
+  "title": "PlanRevision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "eventId",
+    "revisionNumber",
+    "status",
+    "venueGeometryVersion",
+    "createdByCognitoSub",
+    "createdAt"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revisionNumber": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "review",
+        "published",
+        "superseded"
+      ]
+    },
+    "venueGeometryVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "createdByCognitoSub": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "publishedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "basedOnRevisionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "assignmentCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "assignmentsS3Key": {
+      "type": "string"
+    }
+  }
+}
