@@ -8,6 +8,7 @@
     "id",
     "eventId",
     "fullName",
+    "ageGroup",
     "familyGroupId",
     "relationshipToCouple",
     "relationshipToGuests",
@@ -15,18 +16,6 @@
     "status",
     "createdAt",
     "updatedAt"
-  ],
-  "anyOf": [
-    {
-      "required": [
-        "age"
-      ]
-    },
-    {
-      "required": [
-        "ageGroup"
-      ]
-    }
   ],
   "properties": {
     "id": {
@@ -41,11 +30,6 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 160
-    },
-    "age": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 120
     },
     "ageGroup": {
       "enum": [
