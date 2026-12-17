@@ -1,0 +1,82 @@
+{
+  "id": "30000000-0000-4000-8000-000000000001",
+  "eventId": "20000000-0000-4000-8000-000000000001",
+  "name": "Garden Pavilion",
+  "venueType": "outdoor",
+  "dimensions": {
+    "width": 30,
+    "height": 20,
+    "unit": "meters"
+  },
+  "geometryVersion": 1,
+  "objects": [
+    {
+      "id": "40000000-0000-4000-8000-000000000001",
+      "type": "stage",
+      "position": {
+        "x": 15,
+        "y": 2
+      },
+      "dimensions": {
+        "width": 8,
+        "height": 2
+      },
+      "rotationDegrees": 0,
+      "label": "Main stage"
+    }
+  ],
+  "tables": [
+    {
+      "id": "50000000-0000-4000-8000-000000000001",
+      "label": "Table 1",
+      "shape": "round",
+      "capacity": 4,
+      "position": {
+        "x": 10,
+        "y": 9
+      },
+      "dimensions": {
+        "width": 2.4,
+        "height": 2.4
+      },
+      "rotationDegrees": 0,
+      "locked": false,
+      "chairs": [
+        {
+          "id": "60000000-0000-4000-8000-000000000001",
+          "position": {
+            "x": 0,
+            "y": -1.6
+          },
+          "locked": false
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000002",
+          "position": {
+            "x": 1.6,
+            "y": 0
+          },
+          "locked": false
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000003",
+          "position": {
+            "x": 0,
+            "y": 1.6
+          },
+          "locked": false
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000004",
+          "position": {
+            "x": -1.6,
+            "y": 0
+          },
+          "locked": false
+        }
+      ]
+    }
+  ],
+  "createdAt": "2026-12-17T10:00:00Z",
+  "updatedAt": "2026-12-17T10:00:00Z"
+}
