@@ -1,0 +1,518 @@
+{
+  "schemaVersion": "1.0",
+  "optimizationRunId": "80000000-0000-4000-8000-000000000001",
+  "eventId": "20000000-0000-4000-8000-000000000001",
+  "venueId": "30000000-0000-4000-8000-000000000001",
+  "venueGeometryVersion": 1,
+  "guestSnapshotVersion": "guests-v1",
+  "constraintSnapshotVersion": "constraints-v1",
+  "guests": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "familyGroupId": "mehta-family",
+      "ageGroup": "adult",
+      "dietaryPreference": "vegetarian",
+      "relationshipToCouple": "Groom's uncle",
+      "relationshipToGuests": [
+        {
+          "guestId": "10000000-0000-4000-8000-000000000002",
+          "relationship": "spouse"
+        },
+        {
+          "guestId": "10000000-0000-4000-8000-000000000003",
+          "relationship": "parent"
+        },
+        {
+          "guestId": "10000000-0000-4000-8000-000000000004",
+          "relationship": "child"
+        }
+      ],
+      "status": "active"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "familyGroupId": "mehta-family",
+      "ageGroup": "adult",
+      "dietaryPreference": "vegetarian",
+      "relationshipToCouple": "Groom's aunt",
+      "relationshipToGuests": [
+        {
+          "guestId": "10000000-0000-4000-8000-000000000001",
+          "relationship": "spouse"
+        },
+        {
+          "guestId": "10000000-0000-4000-8000-000000000003",
+          "relationship": "parent"
+        },
+        {
+          "guestId": "10000000-0000-4000-8000-000000000004",
+          "relationship": "child"
+        }
+      ],
+      "status": "active"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000003",
+      "familyGroupId": "mehta-family",
+      "ageGroup": "child",
+      "dietaryPreference": "vegetarian",
+      "relationshipToCouple": "Groom's cousin",
+      "relationshipToGuests": [
+        {
+          "guestId": "10000000-0000-4000-8000-000000000001",
+          "relationship": "child"
+        },
+        {
+          "guestId": "10000000-0000-4000-8000-000000000002",
+          "relationship": "child"
+        }
+      ],
+      "status": "active",
+      "guardianGuestId": "10000000-0000-4000-8000-000000000001"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "familyGroupId": "mehta-family",
+      "ageGroup": "elderly",
+      "dietaryPreference": "vegetarian",
+      "relationshipToCouple": "Groom's grandmother",
+      "relationshipToGuests": [
+        {
+          "guestId": "10000000-0000-4000-8000-000000000001",
+          "relationship": "parent"
+        },
+        {
+          "guestId": "10000000-0000-4000-8000-000000000002",
+          "relationship": "parent"
+        }
+      ],
+      "status": "active"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000005",
+      "familyGroupId": "shah-family",
+      "ageGroup": "adult",
+      "dietaryPreference": "non_vegetarian",
+      "relationshipToCouple": "Bride's friend",
+      "relationshipToGuests": [
+        {
+          "guestId": "10000000-0000-4000-8000-000000000006",
+          "relationship": "spouse"
+        },
+        {
+          "guestId": "10000000-0000-4000-8000-000000000007",
+          "relationship": "parent"
+        }
+      ],
+      "status": "active"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000006",
+      "familyGroupId": "shah-family",
+      "ageGroup": "adult",
+      "dietaryPreference": "non_vegetarian",
+      "relationshipToCouple": "Bride's friend",
+      "relationshipToGuests": [
+        {
+          "guestId": "10000000-0000-4000-8000-000000000005",
+          "relationship": "spouse"
+        },
+        {
+          "guestId": "10000000-0000-4000-8000-000000000007",
+          "relationship": "parent"
+        }
+      ],
+      "status": "active"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000007",
+      "familyGroupId": "shah-family",
+      "ageGroup": "child",
+      "dietaryPreference": "non_vegetarian",
+      "relationshipToCouple": "Bride's friend's child",
+      "relationshipToGuests": [
+        {
+          "guestId": "10000000-0000-4000-8000-000000000005",
+          "relationship": "child"
+        },
+        {
+          "guestId": "10000000-0000-4000-8000-000000000006",
+          "relationship": "child"
+        }
+      ],
+      "status": "active",
+      "guardianGuestId": "10000000-0000-4000-8000-000000000005"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000008",
+      "familyGroupId": "rao-family",
+      "ageGroup": "elderly",
+      "dietaryPreference": "vegan",
+      "relationshipToCouple": "Bride's grandfather",
+      "relationshipToGuests": [
+        {
+          "guestId": "10000000-0000-4000-8000-000000000009",
+          "relationship": "child"
+        }
+      ],
+      "status": "active",
+      "accessibility": {
+        "wheelchairAccess": true
+      }
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000009",
+      "familyGroupId": "rao-family",
+      "ageGroup": "adult",
+      "dietaryPreference": "vegan",
+      "relationshipToCouple": "Bride's mother",
+      "relationshipToGuests": [
+        {
+          "guestId": "10000000-0000-4000-8000-000000000008",
+          "relationship": "parent"
+        }
+      ],
+      "status": "active"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000010",
+      "familyGroupId": "singh-family",
+      "ageGroup": "adult",
+      "dietaryPreference": "jain",
+      "relationshipToCouple": "Groom's mentor",
+      "relationshipToGuests": [],
+      "status": "active",
+      "isVip": true,
+      "mustNotSitWithGuestIds": [
+        "10000000-0000-4000-8000-000000000009"
+      ]
+    }
+  ],
+  "venue": {
+    "id": "30000000-0000-4000-8000-000000000001",
+    "eventId": "20000000-0000-4000-8000-000000000001",
+    "name": "Synthetic Garden Pavilion",
+    "venueType": "outdoor",
+    "dimensions": {
+      "width": 30,
+      "height": 20,
+      "unit": "meters"
+    },
+    "geometryVersion": 1,
+    "objects": [
+      {
+        "id": "40000000-0000-4000-8000-000000000001",
+        "type": "stage",
+        "position": {
+          "x": 15,
+          "y": 2
+        },
+        "dimensions": {
+          "width": 8,
+          "height": 2
+        },
+        "rotationDegrees": 0,
+        "label": "Main stage"
+      },
+      {
+        "id": "40000000-0000-4000-8000-000000000002",
+        "type": "entrance",
+        "position": {
+          "x": 15,
+          "y": 19.5
+        },
+        "dimensions": {
+          "width": 4,
+          "height": 1
+        },
+        "rotationDegrees": 0,
+        "label": "Main entrance"
+      },
+      {
+        "id": "40000000-0000-4000-8000-000000000003",
+        "type": "dance_floor",
+        "position": {
+          "x": 24,
+          "y": 10
+        },
+        "dimensions": {
+          "width": 6,
+          "height": 6
+        },
+        "rotationDegrees": 0,
+        "label": "Dance floor"
+      }
+    ],
+    "tables": [
+      {
+        "id": "50000000-0000-4000-8000-000000000001",
+        "label": "Table 1",
+        "shape": "round",
+        "capacity": 4,
+        "position": {
+          "x": 6,
+          "y": 8
+        },
+        "dimensions": {
+          "width": 2.4,
+          "height": 2.4
+        },
+        "rotationDegrees": 0,
+        "locked": false,
+        "chairs": [
+          {
+            "id": "60000000-0000-4000-8000-000001000001",
+            "position": {
+              "x": 0.0,
+              "y": -1.6
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000001000002",
+            "position": {
+              "x": 1.6,
+              "y": 0.0
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000001000003",
+            "position": {
+              "x": 0.0,
+              "y": 1.6
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000001000004",
+            "position": {
+              "x": -1.6,
+              "y": 0.0
+            },
+            "locked": false
+          }
+        ]
+      },
+      {
+        "id": "50000000-0000-4000-8000-000000000002",
+        "label": "Table 2",
+        "shape": "round",
+        "capacity": 4,
+        "position": {
+          "x": 6,
+          "y": 14
+        },
+        "dimensions": {
+          "width": 2.4,
+          "height": 2.4
+        },
+        "rotationDegrees": 0,
+        "locked": false,
+        "chairs": [
+          {
+            "id": "60000000-0000-4000-8000-000002000001",
+            "position": {
+              "x": 0.0,
+              "y": -1.6
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000002000002",
+            "position": {
+              "x": 1.6,
+              "y": 0.0
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000002000003",
+            "position": {
+              "x": 0.0,
+              "y": 1.6
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000002000004",
+            "position": {
+              "x": -1.6,
+              "y": 0.0
+            },
+            "locked": false
+          }
+        ]
+      },
+      {
+        "id": "50000000-0000-4000-8000-000000000003",
+        "label": "Table 3",
+        "shape": "round",
+        "capacity": 4,
+        "position": {
+          "x": 12,
+          "y": 14
+        },
+        "dimensions": {
+          "width": 2.4,
+          "height": 2.4
+        },
+        "rotationDegrees": 0,
+        "locked": false,
+        "chairs": [
+          {
+            "id": "60000000-0000-4000-8000-000003000001",
+            "position": {
+              "x": 0.0,
+              "y": -1.6
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000003000002",
+            "position": {
+              "x": 1.6,
+              "y": 0.0
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000003000003",
+            "position": {
+              "x": 0.0,
+              "y": 1.6
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000003000004",
+            "position": {
+              "x": -1.6,
+              "y": 0.0
+            },
+            "locked": false
+          }
+        ]
+      },
+      {
+        "id": "50000000-0000-4000-8000-000000000004",
+        "label": "Table 4",
+        "shape": "round",
+        "capacity": 6,
+        "position": {
+          "x": 12,
+          "y": 8
+        },
+        "dimensions": {
+          "width": 2.4,
+          "height": 2.4
+        },
+        "rotationDegrees": 0,
+        "locked": false,
+        "chairs": [
+          {
+            "id": "60000000-0000-4000-8000-000004000001",
+            "position": {
+              "x": 0.0,
+              "y": -1.6
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000004000002",
+            "position": {
+              "x": 1.386,
+              "y": -0.8
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000004000003",
+            "position": {
+              "x": 1.386,
+              "y": 0.8
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000004000004",
+            "position": {
+              "x": 0.0,
+              "y": 1.6
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000004000005",
+            "position": {
+              "x": -1.386,
+              "y": 0.8
+            },
+            "locked": false
+          },
+          {
+            "id": "60000000-0000-4000-8000-000004000006",
+            "position": {
+              "x": -1.386,
+              "y": -0.8
+            },
+            "locked": false
+          }
+        ]
+      }
+    ],
+    "createdAt": "2026-12-17T10:00:00Z",
+    "updatedAt": "2026-12-17T10:00:00Z"
+  },
+  "constraints": [
+    {
+      "id": "70000000-0000-4000-8000-000000000001",
+      "eventId": "20000000-0000-4000-8000-000000000001",
+      "type": "keep_together",
+      "subjectType": "family_group",
+      "subjectIds": [
+        "mehta-family"
+      ],
+      "priority": "must",
+      "source": "manual",
+      "status": "active",
+      "description": "Keep the Mehta family together when capacity permits.",
+      "createdAt": "2026-12-17T10:00:00Z",
+      "updatedAt": "2026-12-17T10:00:00Z"
+    },
+    {
+      "id": "70000000-0000-4000-8000-000000000002",
+      "eventId": "20000000-0000-4000-8000-000000000001",
+      "type": "near_entrance",
+      "subjectType": "guest",
+      "subjectIds": [
+        "10000000-0000-4000-8000-000000000008"
+      ],
+      "targetObjectId": "40000000-0000-4000-8000-000000000002",
+      "priority": "prefer",
+      "source": "manual",
+      "status": "active",
+      "description": "Seat the wheelchair user close to the main entrance.",
+      "createdAt": "2026-12-17T10:00:00Z",
+      "updatedAt": "2026-12-17T10:00:00Z"
+    },
+    {
+      "id": "70000000-0000-4000-8000-000000000003",
+      "eventId": "20000000-0000-4000-8000-000000000001",
+      "type": "keep_apart",
+      "subjectType": "guest",
+      "subjectIds": [
+        "10000000-0000-4000-8000-000000000009",
+        "10000000-0000-4000-8000-000000000010"
+      ],
+      "priority": "prefer",
+      "source": "manual",
+      "status": "active",
+      "description": "Prefer not to seat these two guests together.",
+      "createdAt": "2026-12-17T10:00:00Z",
+      "updatedAt": "2026-12-17T10:00:00Z"
+    }
+  ],
+  "existingAssignments": [],
+  "mode": "mixed"
+}
