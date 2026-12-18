@@ -1,8 +1,13 @@
 resource "aws_cognito_user_pool" "owners" {
-  name                = "shaadise-owner-coordinator"
-  username_attributes = ["email"]
+  name                     = "shaadise-owner-coordinator"
+  username_attributes      = ["email"]
   auto_verified_attributes = ["email"]
   deletion_protection      = "ACTIVE"
+
+  # Accounts are provisioned by an owner/admin invitation flow, not public sign-up.
+  admin_create_user_config {
+    allow_admin_create_user_only = true
+  }
 
   password_policy {
     minimum_length                   = 10
