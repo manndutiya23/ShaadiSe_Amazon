@@ -233,7 +233,7 @@ fields @timestamp, @message
 | Where | What | Value |
 |---|---|---|
 | Real Lambda, 10 guests, one sample | init (cold start) / duration / max memory | 1487 ms / 26 ms / 90 MB |
-| Real Lambda, 450 guests, one sample (cold start) | init / duration / max memory | 1476 ms / 317 ms / 91 MB |
+| Real Lambda, 450 guests (441 active seated, 9 cancelled skipped), one sample (cold start) | init / duration / max memory | 1476 ms / 317 ms / 91 MB |
 | Local emulator, 450 guests | duration / peak memory | about 170 ms / 56 MiB (**not** Lambda numbers) |
 
 A single sample is not a performance claim; warm calls, repeats and load have not been measured on AWS.

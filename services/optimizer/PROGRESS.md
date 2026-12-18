@@ -349,7 +349,10 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - Input: `tools.synthetic.make_request(7, 450)`, 135,355 bytes compact JSON, 450 guests, 50 tables, 9 constraints.
     Synthetic data; no test event was saved.
   - Deployed code: Code SHA-256 `DlBwhzwvsdlxNuRZ0FxlA1OmEuObdM+l/7myADUTcxc=` (the zip from Step 9).
-  - Result: `completed`, 441 assigned, 0 unassigned, 2 `compromise` `CONSTRAINT_NOT_MET`. The SHA-256 of the sorted
+  - Result: `completed`, 441 assigned, 0 unassigned, 2 `compromise` `CONSTRAINT_NOT_MET`. The other 9 of the 450 guests
+    have `status: cancelled` in the synthetic data (about 2%, on purpose); the optimizer seats only `active` guests and
+    says "Skipped 9 cancelled guest(s)." in `explanations`. The hall had 500 seats, so capacity was not the reason.
+    The SHA-256 of the sorted
     `guestId|tableId|chairId` list is `39301d5b89f98ca38f1987d2fd11a90d2bb5dc83375fb2376a136f3af17da4de`, the same as a
     local run of the same request: Lambda and the laptop produce the same plan.
   - Request id `bdebfb25-163b-48e7-8384-9c19c2e75c65`: duration 317.28 ms, init 1475.58 ms (cold start), billed 1793 ms,
