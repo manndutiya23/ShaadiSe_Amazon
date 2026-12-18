@@ -42,3 +42,38 @@ output "terraform_state_bucket_arn" {
   description = "ARN of the protected Terraform state bucket."
   value       = aws_s3_bucket.terraform_state.arn
 }
+
+output "application_table_name" {
+  description = "DynamoDB table holding canonical event-scoped application data."
+  value       = aws_dynamodb_table.application.name
+}
+
+output "application_table_arn" {
+  description = "ARN of the canonical application DynamoDB table."
+  value       = aws_dynamodb_table.application.arn
+}
+
+output "cognito_user_pool_id" {
+  description = "Cognito User Pool ID for owner and coordinator sign-in."
+  value       = aws_cognito_user_pool.owners.id
+}
+
+output "cognito_user_pool_client_id" {
+  description = "Public Cognito app client ID for the browser."
+  value       = aws_cognito_user_pool_client.web.id
+}
+
+output "cognito_issuer" {
+  description = "JWT issuer URL configured on the HTTP API authorizer."
+  value       = "https://cognito-idp.${var.aws_region}.amazonaws.com/${aws_cognito_user_pool.owners.id}"
+}
+
+output "api_base_url" {
+  description = "HTTPS endpoint for the deployed Hono API."
+  value       = aws_apigatewayv2_api.http.api_endpoint
+}
+
+output "api_lambda_arn" {
+  description = "ARN of the Node.js application API Lambda."
+  value       = aws_lambda_function.api.arn
+}
