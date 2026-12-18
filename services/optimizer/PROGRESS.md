@@ -314,6 +314,22 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     `docs/PROTOTYPE_STATUS.md` is Mann's file and I did not edit it; he can cite this section as the evidence.
   - Cleanup if wanted: delete the function, the role and the log group (all named `shaadise-optimizer*`).
 
+- **Step 11 — `LAMBDA.md` handoff for Mann** (2026-12-18)
+  - Covers: what is and is not deployed, function settings, raw and HTTP-style calls, errors with a Step Functions state
+    example, caller responsibilities, build/deploy/verify/roll back, logs, measured numbers, removal.
+  - **Gap found while writing it:** the canonical `optimization-execution-input.schema.json` hands the workflow only an S3
+    reference (`bucket`, `key`, `sha256`), and `ARCHITECTURE.md` says to pass references. The function accepts only an inline
+    `OptimizationRequest`, so sending it the execution input fails with `InvalidOptimizationRequest`. Two options are in
+    `LAMBDA.md` section 2 (M2); I recommend the function loading the snapshot itself with `s3:GetObject` only. Not built:
+    it needs Mann's decision.
+  - Payload sizes (compact JSON, seeded synthetic data): 500 guests give a 145 KiB request, 87 KiB result, 210 KiB
+    re-optimization request; request plus result is 232 KiB against the 256 KiB Step Functions state limit.
+  - Evidence: `pytest` 223 passed (7 new in `tests/test_lambda_doc.py`: the doc's example request runs and seats everyone,
+    a wrapped request and an execution input are rejected as the doc says, the state example names the real error classes
+    and does not retry a bad request, the log query matches a real log line, no account id in the doc). 6 mutations of the
+    doc all caught. The documented PowerShell hash command returns the deployed Code SHA-256. The Step Functions example
+    and the AWS CLI deploy command have **not** been run.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -341,8 +357,7 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Steps 11-12 — `LAMBDA.md` handoff for Mann (how to build, deploy, invoke, read logs, roll back, what the function
-   needs), and a reproducible invoke script (dry-run by default; real mode needs AWS credentials set up by a human) with
+1. Step 12 — a reproducible invoke script (dry-run by default; real mode needs AWS credentials set up by a human) with
    CloudWatch log fetch.
 2. Step 13 (rest) — 450-guest invocation on AWS and a repeatable evidence run; Step 14 — Step Functions proof with Mann.
 3. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).

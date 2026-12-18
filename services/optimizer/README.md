@@ -54,7 +54,7 @@ From `services/optimizer` with the virtual environment active:
 python -m pytest -q
 ```
 
-216 tests pass locally. They use synthetic data only. Extra local tools:
+223 tests pass locally. They use synthetic data only. Extra local tools:
 
 ```powershell
 python tools/smoke_local.py      # calls the Lambda handler in-process with 6 sample events
@@ -145,7 +145,7 @@ soft preferences with `objectiveWeights`. It is not an exact solver, and its wei
 
 ## Not done yet
 
-The `LAMBDA.md` handoff for Mann, a scripted AWS invocation with CloudWatch log fetch, a 450-guest run on AWS, the
+Reading the S3 execution input (`LAMBDA.md` section 2), a scripted AWS invocation with CloudWatch log fetch, a 450-guest run on AWS, the
 Step Functions proof, and the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
 
 ## Docs in this folder
@@ -153,3 +153,4 @@ Step Functions proof, and the offline constraint validator for Bedrock candidate
 - `PROGRESS.md`: what is done with evidence, what is next, open questions.
 - `DECISIONS_TO_CONFIRM.md`: assumptions the shared docs leave open, with a recommendation each.
 - `VIOLATION_CODES.md`: result statuses, violation codes, raw Lambda error names.
+- `LAMBDA.md`: handoff for Mann (how to call, deploy, watch and remove the function; what is still open).
