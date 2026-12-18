@@ -14,21 +14,33 @@ ShaadiSe uses one event-scoped DynamoDB table. This is the storage-key contract 
 - Deletion protection: enabled
 - TTL: `expiresAt` (Unix epoch seconds), only for short-lived records
 
+## Item envelope
+
+Each DynamoDB item is an envelope:
+
+- `PK`, `SK`: table keys
+- `GSI1PK`, `GSI1SK`: optional membership index keys
+- `entityType`: storage discriminator (for example `Guest`, `Event`, `Membership`)
+- `data`: the canonical domain object validated against its JSON Schema
+- `expiresAt`: optional TTL timestamp for short-lived records only
+
+Keep the canonical object nested in `data`. Do not inject DynamoDB key/index attributes into the canonical object because the schemas reject undeclared properties.
+
 ## Event-scoped records
 
 All ordinary event data uses `PK = EVENT#<eventId>`.
 
 | Record | PK | SK | Notes |
 |---|---|---|---|
-| Event metadata | `EVENT#<eventId>` | `METADATA` | Canonical Event fields |
-| Membership | `EVENT#<eventId>` | `MEMBERSHIP#<cognitoSub>` | Role and status |
-| Guest | `EVENT#<eventId>` | `GUEST#<guestId>` | Canonical Guest fields; `ageGroup` only |
-| Venue | `EVENT#<eventId>` | `VENUE#<venueId>` | Canonical Venue document |
-| Constraint | `EVENT#<eventId>` | `CONSTRAINT#<constraintId>` | Pending AI suggestions are not active |
-| Draft assignment | `EVENT#<eventId>` | `ASSIGNMENT#DRAFT#<guestId>` | Editable proposal |
-| Revision metadata | `EVENT#<eventId>` | `REVISION#<zero-padded-number>#<revisionId>` | Published revisions are immutable |
+| Event metadata | `EVENT#<eventId>` | `METADATA` | `data` is canonical Event |
+| Membership | `EVENT#<eventId>` | `MEMBERSHIP#<cognitoSub>` | `data` is canonical EventMembership |
+| Guest | `EVENT#<eventId>` | `GUEST#<guestId>` | `data` is canonical Guest; `ageGroup` only |
+| Venue | `EVENT#<eventId>` | `VENUE#<venueId>` | `data` is canonical Venue |
+| Constraint | `EVENT#<eventId>` | `CONSTRAINT#<constraintId>` | `data` is canonical SeatingConstraint |
+| Draft assignment | `EVENT#<eventId>` | `ASSIGNMENT#DRAFT#<guestId>` | `data` is canonical SeatingAssignment |
+| Revision metadata | `EVENT#<eventId>` | `REVISION#<zero-padded-number>#<revisionId>` | `data` is canonical PlanRevision; published revisions immutable |
 | Revision assignment | `EVENT#<eventId>` | `ASSIGNMENT#<revisionId>#<guestId>` | Use for smaller snapshots; large snapshots live in S3 |
-| Optimization run | `EVENT#<eventId>` | `OPTIMIZATION#<runId>` | Status, snapshot/result keys and timestamps |
+| Optimization run | `EVENT#<eventId>` | `OPTIMIZATION#<runId>` | Workflow metadata and snapshot/result keys |
 | Import | `EVENT#<eventId>` | `IMPORT#<importId>` | Status, row counts, error-report S3 key |
 | Export | `EVENT#<eventId>` | `EXPORT#<exportId>` | Status and file S3 key |
 | Idempotency | `EVENT#<eventId>` | `IDEMPOTENCY#<scope>#<key>` | TTL-backed request deduplication |
@@ -37,18 +49,18 @@ Guest invitation lookup is a separate partition:
 
 | Record | PK | SK | Notes |
 |---|---|---|---|
-| Guest lookup secret | `LOOKUP#<sha256-of-random-secret>` | `RECORD` | Store only the hash, event/revision/guest reference and expiry |
+| Guest lookup secret | `LOOKUP#<sha256-of-random-secret>` | `RECORD` | Store only hash, event/revision/guest reference and expiry |
 
 Never store the raw guest lookup secret. Generate a high-entropy random secret, store its SHA-256 hash, and compare expiry in application code. DynamoDB TTL deletion is asynchronous; TTL is cleanup, not an authorization check.
 
 ## GSI1 — memberships by user
 
-Membership items also carry:
+Membership envelope items also carry:
 
 - `GSI1PK = USER#<cognitoSub>`
 - `GSI1SK = EVENT#<eventId>`
 
-This supports "which events can this signed-in user access?" Query GSI1, then batch-get base membership records because the index uses `KEYS_ONLY` projection. Verify active membership on every protected operation.
+This supports "which events can this signed-in user access?" Query GSI1, then batch-get base membership records because the index uses `KEYS_ONLY` projection. Verify active membership on every protected operation. Store an owner membership row as well as coordinator memberships.
 
 ## Required queries
 
@@ -60,11 +72,11 @@ This supports "which events can this signed-in user access?" Query GSI1, then ba
 6. List constraints: `Query(PK=EVENT#id, begins_with(SK, CONSTRAINT#))`.
 7. Load draft assignments: `Query(PK=EVENT#id, begins_with(SK, ASSIGNMENT#DRAFT#))`.
 8. Load run/import/export/revision metadata with direct `GetItem` calls.
-9. Guest lookup: `GetItem(LOOKUP#hash, RECORD)`; return only the minimum published seat fields, never dietary, accessibility or private notes.
+9. Guest lookup: `GetItem(LOOKUP#hash, RECORD)`; return only minimum published seat fields, never dietary, accessibility or private notes.
 
 ## Implementation rules
 
-- This document defines storage keys, not new domain fields. Validate record bodies against canonical schemas.
+- This document defines storage keys, not new domain fields. Validate every `data` object against its canonical schema.
 - Derive event ID and Cognito subject from verified server context, never caller-supplied ownership or role values.
 - Query and paginate; do not use table scans for normal application paths.
 - Use conditional writes or transactions for membership, publish, lock and revision transitions.
