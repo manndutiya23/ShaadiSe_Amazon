@@ -1,0 +1,120 @@
+import { lazy, Suspense, useEffect, useState } from "react";
+import { seatCount } from "../../domain/geometry";
+import { VENUE_TEMPLATES } from "../../mocks/demoVenue";
+import { ObjectPalette } from "./ObjectPalette";
+import { PropertiesPanel } from "./PropertiesPanel";
+import { VenueEditor2D } from "./VenueEditor2D";
+import { useVenueStore } from "./venueStore";
+
+// Three.js is large; load it only when the 3D view is first shown.
+const VenueScene3D = lazy(() => import("./VenueScene3D").then((m) => ({ default: m.VenueScene3D })));
+
+type ViewMode = "2d" | "split" | "3d";
+
+function isTyping(target: EventTarget | null) {
+  return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+}
+
+export function VenueWorkspace() {
+  const { venue, saveState, save, dispatch, error, serviceMode } = useVenueStore();
+  const [view, setView] = useState<ViewMode>("split");
+  const [templateId, setTemplateId] = useState("");
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTyping(e.target)) return;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        dispatch({ type: "deleteSelected" });
+      } else if (e.key === "Escape") {
+        dispatch({ type: "select", selection: null });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dispatch]);
+
+  if (!venue) {
+    return <div className="panel">{saveState === "error" ? `Could not load the venue: ${error}` : "Loading venue…"}</div>;
+  }
+
+  const template = VENUE_TEMPLATES.find((t) => t.id === templateId);
+  const saveLabel =
+    saveState === "saving" ? "Saving…" : saveState === "unsaved" ? "Save layout" : saveState === "error" ? "Retry save" : "Saved";
+  const saveNote =
+    saveState === "error"
+      ? `Save failed: ${error}`
+      : saveState === "unsaved"
+        ? "Unsaved changes"
+        : `v${venue.geometryVersion} · ${serviceMode === "mock" ? "stored in this browser (mock, no API yet)" : "saved to API"}`;
+
+  return (
+    <div className="venue-workspace">
+      <div className="venue-toolbar">
+        <div className="venue-title">
+          <h2>{venue.name}</h2>
+          <span className="muted tabular">
+            {venue.dimensions.width} × {venue.dimensions.height} m · {venue.venueType} · {venue.tables.length} tables ·{" "}
+            {seatCount(venue)} seats
+          </span>
+        </div>
+
+        <div className="toolbar-group">
+          <select aria-label="Venue template" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+            <option value="">Start from a template…</option>
+            {VENUE_TEMPLATES.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+          {template && (
+            <button
+              type="button"
+              className={saveState === "unsaved" ? "btn btn-warning btn-small" : "btn btn-ghost btn-small"}
+              onClick={() => {
+                dispatch({ type: "replace", venue: template.build() });
+                setTemplateId("");
+              }}
+            >
+              {saveState === "unsaved" ? "Replace (discard changes)" : "Load template"}
+            </button>
+          )}
+        </div>
+
+        <div className="segmented" role="group" aria-label="View mode">
+          {(["2d", "split", "3d"] as const).map((mode) => (
+            <button key={mode} type="button" className={view === mode ? "active" : ""} aria-pressed={view === mode} onClick={() => setView(mode)}>
+              {mode === "2d" ? "2D plan" : mode === "3d" ? "3D walkthrough" : "Side by side"}
+            </button>
+          ))}
+        </div>
+
+        <div className="save-area">
+          <span className={`save-note ${saveState}`}>{saveNote}</span>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={saveState === "saved" || saveState === "saving"}
+            onClick={() => void save()}
+          >
+            {saveLabel}
+          </button>
+        </div>
+      </div>
+
+      <div className="venue-body">
+        <ObjectPalette />
+        <div className={`venue-views view-${view}`}>
+          {view !== "3d" && <VenueEditor2D />}
+          {view !== "2d" && (
+            <Suspense fallback={<div className="scene3d loading-panel">Loading 3D walkthrough…</div>}>
+              <VenueScene3D />
+            </Suspense>
+          )}
+        </div>
+        <PropertiesPanel />
+      </div>
+    </div>
+  );
+}

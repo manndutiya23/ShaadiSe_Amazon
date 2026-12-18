@@ -1,0 +1,67 @@
+import type { ReactNode } from "react";
+import { demoEvent } from "../mocks/demoVenue";
+
+export const SECTIONS = [
+  { id: "overview", label: "Overview", icon: "◈" },
+  { id: "guests", label: "Guests", icon: "◉" },
+  { id: "venue", label: "Venue", icon: "▦" },
+  { id: "seating", label: "Seating planner", icon: "✦" },
+  { id: "guest-experience", label: "Guest experience", icon: "◎" },
+  { id: "exports", label: "Exports", icon: "⇩" },
+] as const;
+
+export type SectionId = (typeof SECTIONS)[number]["id"];
+
+interface AppShellProps {
+  active: SectionId;
+  onNavigate: (section: SectionId) => void;
+  children: ReactNode;
+}
+
+export function AppShell({ active, onNavigate, children }: AppShellProps) {
+  return (
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="Main navigation">
+        <a className="brand" href="/" aria-label="ShaadiSe home">
+          <span className="brand-mark">S</span>
+          <span>ShaadiSe</span>
+        </a>
+        <nav className="nav">
+          {SECTIONS.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              className={section.id === active ? "nav-item active" : "nav-item"}
+              aria-current={section.id === active ? "page" : undefined}
+              onClick={() => onNavigate(section.id)}
+            >
+              <span className="nav-icon" aria-hidden>
+                {section.icon}
+              </span>
+              {section.label}
+            </button>
+          ))}
+        </nav>
+        <p className="sidebar-note">Intelligent wedding seating</p>
+      </aside>
+
+      <div className="workspace">
+        <header className="workspace-header">
+          <div>
+            <p className="eyebrow">Wedding workspace</p>
+            <h1 className="event-name">{demoEvent.name}</h1>
+          </div>
+          <div className="header-meta">
+            <span className="pill pill-muted" title="All data on screen is synthetic demo data held in this browser">
+              Demo data · no live API
+            </span>
+            <span className="avatar" aria-label="Signed-in owner (demo)">
+              LA
+            </span>
+          </div>
+        </header>
+        <main className="workspace-main">{children}</main>
+      </div>
+    </div>
+  );
+}

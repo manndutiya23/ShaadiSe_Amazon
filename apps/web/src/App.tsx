@@ -1,65 +1,69 @@
-import { useEffect, useState } from "react";
-
-type ApiHealth = { status: string; service: string; timestamp?: string };
+import { useState } from "react";
+import { AppShell, type SectionId } from "./components/AppShell";
+import { PlannedSection } from "./components/PlannedSection";
+import { Dashboard } from "./features/dashboard/Dashboard";
+import { VenueWorkspace } from "./features/venue/VenueWorkspace";
+import { VenueProvider } from "./features/venue/venueStore";
 
 export default function App() {
-  const [apiHealth, setApiHealth] = useState<ApiHealth | null>(null);
-  const [apiError, setApiError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(`${import.meta.env.VITE_API_BASE_URL ?? "/api"}/health`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`API returned HTTP ${response.status}`);
-        return response.json() as Promise<ApiHealth>;
-      })
-      .then(setApiHealth)
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        setApiError(error instanceof Error ? error.message : "Unknown API error");
-      });
-    return () => controller.abort();
-  }, []);
+  const [section, setSection] = useState<SectionId>("overview");
 
   return (
-    <main className="page-shell">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="ShaadiSe home">
-          <span className="brand-mark">S</span><span>ShaadiSe</span>
-        </a>
-        <span className="phase-label">IMPLEMENTATION · C1</span>
-      </header>
-
-      <section className="hero">
-        <p className="eyebrow">THE WEDDING SEATING WORKSPACE</p>
-        <h1>Thoughtful seating.<br /><span>One shared space.</span></h1>
-        <p className="intro">
-          The local development workspace is running. Product workflows will be
-          built against shared contracts and clear workstream ownership.
-        </p>
-      </section>
-
-      <section className="status-grid" aria-label="Local service status">
-        <article className="status-card">
-          <div className="card-heading"><span>WEB APPLICATION</span><span className="status-dot status-live" /></div>
-          <strong>Vite is running</strong><p>React + TypeScript workspace</p>
-        </article>
-        <article className="status-card">
-          <div className="card-heading"><span>NODE API</span><span className={apiHealth ? "status-dot status-live" : "status-dot status-pending"} /></div>
-          <strong>{apiHealth ? "API connected" : apiError ? "API unavailable" : "Checking API…"}</strong>
-          <p>{apiHealth ? apiHealth.service : apiError ?? "Waiting for the local Hono server"}</p>
-        </article>
-        <article className="status-card">
-          <div className="card-heading"><span>PYTHON OPTIMIZER</span><span className="status-dot status-pending" /></div>
-          <strong>Independent service</strong>
-          <p><a href="http://127.0.0.1:8000/health" target="_blank" rel="noreferrer">Open local health endpoint ↗</a></p>
-        </article>
-      </section>
-
-      <footer className="workspace-footer">
-        <span>Architecture A · Serverless</span>
-        <span>Local scaffold only · AWS integrations not yet verified</span>
-      </footer>
-    </main>
+    <VenueProvider>
+      <AppShell active={section} onNavigate={setSection}>
+        {section === "overview" && <Dashboard onNavigate={setSection} />}
+        {section === "venue" && <VenueWorkspace />}
+        {section === "guests" && (
+          <PlannedSection
+            title="Guests"
+            checkpoint="C2"
+            summary="Bring in 400–500 guests and keep the list clean."
+            items={[
+              "CSV upload with downloadable template and column mapping",
+              "Row-level validation errors and duplicate warnings",
+              "Search, filters, family groups, dietary and age-group badges",
+              "Add, edit and cancel individual guests",
+            ]}
+          />
+        )}
+        {section === "seating" && (
+          <PlannedSection
+            title="Seating planner"
+            checkpoint="C2"
+            summary="Turn preferences into an explainable seating plan you stay in control of."
+            items={[
+              "Family, age, relationship, dietary and mixed presets",
+              "Plain-language instructions with AI interpretation preview and approval",
+              "Optimisation progress, results, explanations and compromises",
+              "Move and lock guests, then re-optimise with changes highlighted",
+            ]}
+          />
+        )}
+        {section === "guest-experience" && (
+          <PlannedSection
+            title="Guest experience"
+            checkpoint="C4"
+            summary="Publish the plan and let guests find their own seats."
+            items={[
+              "Draft, review and published states with revision history",
+              "QR / shareable link lookup with an invitation code",
+              "Table and seat result with simplified directions on the venue map",
+            ]}
+          />
+        )}
+        {section === "exports" && (
+          <PlannedSection
+            title="Exports"
+            checkpoint="C4"
+            summary="Operational outputs for the wedding day."
+            items={[
+              "Venue seating chart (PDF)",
+              "Alphabetical guest assignment list (PDF and CSV)",
+              "Table-wise guest list (PDF and CSV)",
+            ]}
+          />
+        )}
+      </AppShell>
+    </VenueProvider>
   );
 }
