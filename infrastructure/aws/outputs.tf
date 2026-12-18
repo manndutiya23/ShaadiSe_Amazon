@@ -32,3 +32,13 @@ output "application_bucket_arn" {
   description = "ARN of the private application S3 bucket."
   value       = aws_s3_bucket.application.arn
 }
+
+output "terraform_state_bucket_name" {
+  description = "Protected S3 bucket intended for Terraform remote state."
+  value       = aws_s3_bucket.terraform_state.bucket
+}
+
+output "terraform_state_bucket_arn" {
+  description = "ARN of the protected Terraform state bucket."
+  value       = aws_s3_bucket.terraform_state.arn
+}
