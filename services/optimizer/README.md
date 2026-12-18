@@ -7,8 +7,10 @@ Deterministic seating proposal service for ShaadiSe. It receives an `Optimizatio
 `OptimizationResult` and does nothing else: **no DynamoDB access, no application writes, no publishing, no AWS calls.**
 Node owns canonical data; AI (Bedrock) may only propose constraints that a user approves before the optimizer sees them.
 
-> Status: runs locally (FastAPI and a Lambda-style handler called in-process). **Nothing is deployed to AWS and no AWS
-> invocation has been verified yet.** Evidence and open items: `PROGRESS.md`.
+> Status: runs locally (FastAPI) and on AWS Lambda. On 2026-12-18 the built zip was uploaded by hand to a Lambda function
+> `shaadise-optimizer` in ap-south-1 and invoked three times from the Lambda console, with CloudWatch logs checked
+> (evidence: `PROGRESS.md`, Step 13). **Not yet verified on AWS:** API Gateway, Step Functions, a 450-guest request, and
+> any scripted or repeated invocation.
 
 ## Frozen stack
 
@@ -52,7 +54,7 @@ From `services/optimizer` with the virtual environment active:
 python -m pytest -q
 ```
 
-182 tests pass locally. They use synthetic data only. Extra local tools:
+223 tests pass locally. They use synthetic data only. Extra local tools:
 
 ```powershell
 python tools/smoke_local.py      # calls the Lambda handler in-process with 6 sample events
@@ -93,6 +95,33 @@ Rules:
   a state machine can `Catch` them by name. See `VIOLATION_CODES.md`.
 - An `infeasible` plan is a normal successful result, not an error.
 
+## Build the Lambda zip (local, needs Docker; deploys nothing)
+
+```powershell
+python scripts/build_lambda_zip.py build      # writes dist/optimizer-lambda-x86_64.zip (+ .sha256)
+```
+
+It pulls the official `public.ecr.aws/lambda/python:3.14` image, installs the pinned and hashed runtime dependencies
+from `requirements-lambda.x86_64.lock` inside it (so compiled wheels match Lambda), adds `app/`, and copies the canonical
+schemas from `packages/contracts/schemas` into `app/contract_schemas/` at build time. Handler path:
+`app.handler.handler`, runtime `python3.14`, architecture `x86_64`. The script prints size, sha256, a content digest and
+an import check run inside the image with the network off. Building twice gives the same sha256 on this machine.
+`python scripts/build_lambda_zip.py relock` regenerates the lock (this can change dependency versions, so review the
+diff). `uvicorn` is local-only and is not packaged. No AWS account, credentials or resource is used by the build.
+
+## Smoke-test the zip in the Lambda emulator (local, needs Docker)
+
+```powershell
+python scripts/smoke_lambda_rie.py            # uses dist/optimizer-lambda-x86_64.zip, exit code 0 only if all checks pass
+```
+
+It builds a throw-away image on the Lambda base image (which bundles the Runtime Interface Emulator), runs it with a
+read-only root filesystem and 1024 MiB, and invokes `app.handler.handler` through the Lambda invoke API with a raw request,
+a 450-guest request, HTTP API v2 and REST API v1 events, and bad inputs. It checks schema-valid results, the same plan as
+the local code, the error names, that nothing was written, and that log lines carry the invocation's request id. It
+removes the container and image it created and saves the log to `dist/rie-smoke.log`. This is an emulator on your laptop,
+not AWS: cold start, memory use and CloudWatch are not measured by it.
+
 ## Layout
 
 ```text
@@ -103,6 +132,7 @@ app/core/              schema loading, semantic checks, pipeline (service.py), o
 app/constraints/       constraint resolution and evaluation
 app/solver/            groups, geometry, spatial scoring, soft preferences, assignment
 tools/                 synthetic data generator, benchmark, local smoke test
+scripts/               Lambda zip build, dependency relock and emulator smoke test (Docker)
 tests/                 pytest suite (synthetic fixtures only)
 ```
 
@@ -115,11 +145,12 @@ soft preferences with `objectiveWeights`. It is not an exact solver, and its wei
 
 ## Not done yet
 
-Reproducible Lambda zip, Lambda emulator smoke test, AWS invocation test with CloudWatch logs, Step Functions proof, and
-the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
+Reading the S3 execution input (`LAMBDA.md` section 2), a scripted AWS invocation with CloudWatch log fetch, a 450-guest run on AWS, the
+Step Functions proof, and the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
 
 ## Docs in this folder
 
 - `PROGRESS.md`: what is done with evidence, what is next, open questions.
 - `DECISIONS_TO_CONFIRM.md`: assumptions the shared docs leave open, with a recommendation each.
 - `VIOLATION_CODES.md`: result statuses, violation codes, raw Lambda error names.
+- `LAMBDA.md`: handoff for Mann (how to call, deploy, watch and remove the function; what is still open).

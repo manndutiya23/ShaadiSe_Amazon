@@ -227,6 +227,109 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - Limits: the log line holds the exception class and stack, which can contain ids from the request; logs stay inside
     CloudWatch and are never returned. Not tested on a real Lambda runtime.
 
+- **Step 9 — reproducible Lambda zip with Docker (build only; nothing uploaded)** (2026-12-18)
+  - `python scripts/build_lambda_zip.py build` pulls `public.ecr.aws/lambda/python:3.14` (linux/amd64, Python 3.14.11,
+    digest `sha256:ac9733382b5be786342d4b61733b9ffac44c1d8868158137052ac542b20437f7`), installs the runtime dependencies
+    inside it, adds `app/` and copies the 14 canonical schemas into `app/contract_schemas/` at build time (not committed).
+  - Dependencies: `requirements-lambda.in` (fastapi, mangum, jsonschema, same pins as `requirements.txt`; **`uvicorn` is not
+    packaged**) and `requirements-lambda.x86_64.lock` (17 packages, exact versions, sha256 hashes, made by
+    `scripts/build_lambda_zip.py relock` inside the image; pip installs with `--require-hashes`).
+  - Reproducible by construction: pinned hashed packages, sorted entries, fixed timestamps (1980-01-01), fixed Unix
+    permissions, no `.pyc`, CRLF turned into LF for `.py`/`.json` (a Windows checkout has CRLF).
+  - **Result on this machine:** `dist/optimizer-lambda-x86_64.zip` 3,904,786 bytes (3.72 MiB; limit 50 MiB direct upload),
+    12.2 MB unzipped (limit 250 MiB), 610 files, sha256 `0e5070873c2fb1d97136e459d05c650353a612e39b74cfa5ffb9b20035137317`,
+    content digest `9ed032dca275b15d4b2c75b6c340010d8f452b6a4df70f317d11980da5350e91`. Three builds (one into another
+    folder) gave the identical sha256. The compiled modules are `linux-gnu` x86_64 (`pydantic_core`, `rpds`).
+  - Import check inside the Lambda image with the network disabled: `app.handler.handler` imports and the schemas resolve
+    to `/var/task/app/contract_schemas` (so the build-time copy works). This is an import check only; invoking the handler
+    in the emulator is Step 10.
+  - Evidence: `pytest` 207 passed (25 new in `tests/test_build_script.py`, no Docker needed: LF normalising, determinism,
+    fixed zip metadata, what is and is not packed, stale schema copy ignored, package checks, lock has a hash for every
+    package and includes the direct dependencies, no uvicorn). Mutation checks: 17 tried; the first run MISSED "caches inside
+    app/ packed" (the test relied on the real folder having none), I added a test with a fake folder and it is caught.
+  - Limits: the zip sha256 is stable on this machine; another machine with a different zlib could produce different
+    compressed bytes, so compare the content digest too. Only `x86_64` is built (arm64 needs its own lock and build; the
+    architecture is Mann's decision). The base image is pulled by tag (its digest is printed and recorded above), and the
+    image itself is not part of the zip. Not uploaded anywhere; no AWS call was made.
+
+- **Step 10 — smoke test of the zip in the Lambda emulator (local Docker; no AWS)** (2026-12-18)
+  - `python scripts/smoke_lambda_rie.py` builds a throw-away image (`FROM public.ecr.aws/lambda/python:3.14`, `COPY` the
+    unzipped package to `/var/task`), runs it with `--read-only`, a 512 MiB `/tmp` tmpfs and a 1024 MiB memory limit, and
+    calls `app.handler.handler` through the emulator's invoke API. It removes the container and image it created.
+  - **Result: 12 of 12 checks passed** on the real zip (sha256 `0e50708...7317`): HTTP API v2 health (first call), raw
+    request (valid result and **the same plan as the local code**, ignoring `generatedAt`), raw 450-guest request
+    (`completed`, 441 assigned, 83 KiB response, same plan as local), HTTP API v2 and REST v1 POST, HTTP 400 and 404
+    envelopes, raw invalid request and a non-object event (both raise `InvalidOptimizationRequest`, which the emulator reports as
+    a function error with that `errorType`), no file written (`docker diff` empty on a read-only root fs), every optimizer
+    log line carries the request id of its own invocation (6 lines in 9 invocations, 0 mismatches; that id is the
+    `aws_request_id` of the Lambda context, as assumed in M24), and no guest id in the log.
+  - **Negative control:** the same script on a zip with the schemas removed FAILED 6 checks (handler imports, but every
+    request becomes the generic `OptimizerFailure` / HTTP 500), so the smoke test does catch a broken package.
+  - Sample log line as the emulator printed it: `[INFO] <time> <requestId> event=optimize outcome=completed entry=invoke
+    requestId=<same id> durationMs=... runId=... resultStatus=completed guests=10 ...` between `START` and `END`/`REPORT` lines.
+  - Timings (this laptop, emulator, **not Lambda**): first call 1.7 s, later calls 15-20 ms for the 10-guest fixture and about
+    170 ms for 450 guests; container peak memory 56 MiB (cgroup). Note: a first attempt that bind-mounted the folder from
+    Windows took 18.7 s for the first call; that was Docker file sharing, not the optimizer, and is not used. The package has
+    no `.pyc` files (so it is reproducible); precompiling hash-based `.pyc` could shorten a real cold start. That is
+    unmeasured and left for Step 13.
+  - Differences from real Lambda that I know of: the emulator sends no `X-Amz-Function-Error` header on a raise (real Lambda
+    does; the script also accepts the body `errorType`), its `REPORT` memory fields are not meaningful, and there is no IAM,
+    VPC, API Gateway or CloudWatch.
+  - Evidence: `pytest` 216 passed (9 new in `tests/test_rie_script.py`: function-error detection against a fake invoke
+    server, request-id log check, `strip_time`). 8 mutations tried, all caught.
+
+- **Step 13 (first part) — deployed to real AWS and invoked; done by hand in the console** (2026-12-18)
+  - Mann gave me an IAM user in the team AWS account and asked me to put the optimizer on Lambda. I created exactly these
+    resources in **ap-south-1 (Mumbai)**, all named `shaadise-optimizer*`, and touched nothing else in the account (it also
+    holds other people's functions and roles):
+    1. IAM role `shaadise-optimizer-lambda-role`: trusted entity `lambda.amazonaws.com`, only the AWS managed policy
+       `AWSLambdaBasicExecutionRole` (CloudWatch Logs write). No DynamoDB, S3, Bedrock or other permission.
+    2. Lambda function `shaadise-optimizer`: runtime Python 3.14, x86_64, handler `app.handler.handler`, 1024 MB, 30 s timeout,
+       512 MB ephemeral storage, zip upload of `dist/optimizer-lambda-x86_64.zip` (3.7 MB), no environment variables, no VPC,
+       no Function URL, no API Gateway, no trigger.
+    3. CloudWatch log group `/aws/lambda/shaadise-optimizer` (created by Lambda), retention set to 14 days.
+  - **The deployed code is the local zip:** the Code SHA-256 shown by Lambda is `DlBwhzwvsdlxNuRZ0FxlA1OmEuObdM+l/7myADUTcxc=`,
+    which is the base64 form of my zip's sha256 `0e5070873c2f...7317`.
+  - **Three real invocations from the Lambda console test tab** (synthetic data only):
+    1. Raw `OptimizationRequest` (the 10-guest fixture): "succeeded", Duration 26.20 ms, Init Duration 1486.77 ms (cold
+       start; AWS labels it "Slow cold start"), Max Memory Used 90 MB. Request ID `f2794cf2-9383-4fa6-ba1d-17f2cd5864b7`.
+    2. HTTP API v2 style event `GET /health` (through Mangum): response `statusCode 200`, body
+       `{"status":"ok","service":"shaadise-optimizer"}`, Duration 141.27 ms (first use of the Mangum path), 95 MB.
+       Request ID `5bfe3d16-c2e4-4921-a82e-d212bebc6d0c`.
+    3. Raw event `{"eventId":"not-a-valid-request"}`: function error `errorType: InvalidOptimizationRequest`, message
+       `12 schema violation(s): / (required); ...` (pointers and rule names only), 2.90 ms. Request ID
+       `900a12dd-7596-4475-a599-4902f4b5dac2`.
+  - **CloudWatch evidence** (Logs Insights query on `/aws/lambda/shaadise-optimizer`, last hour): the first invocation shows
+    `INIT_START Runtime Version: python:3.14.mainline.v120`, `START RequestId: f2794cf2-...`, then my line
+    `event=optimize outcome=completed entry=invoke requestId=f2794cf2-... durationMs=12.7 runId=80000000-... resultStatus=completed
+    guests=10 tables=4 assigned=10 unassigned=0 violations=0`, then `END` and `REPORT`. **The `requestId` in my log line equals
+    the Lambda request id**, so the M24 assumption holds on real Lambda, not only in the emulator. The rejected request
+    logged `outcome=rejected ... violations=12`. No guest ids appear in the log lines.
+  - What the console showed that the emulator did not: real Lambda sets the function error for a raise, and the error output
+    contains a `stackTrace` with file paths and source lines of `app/handler.py` (this is standard Lambda behaviour; a Step
+    Functions `Catch` will receive it in `Cause`). It holds no guest data. Mann may want to know when designing error handling.
+  - **Not done / not proven yet:** no 450-guest invocation on AWS (the console test box is awkward for 150 KiB; a scripted
+    invoke needs AWS CLI credentials, which this laptop does not have), no API Gateway, no Step Functions, no measured
+    cold start beyond this one sample (1.49 s init; `.pyc` precompilation might shorten it, untested), no load or concurrency test.
+    `docs/PROTOTYPE_STATUS.md` is Mann's file and I did not edit it; he can cite this section as the evidence.
+  - Cleanup if wanted: delete the function, the role and the log group (all named `shaadise-optimizer*`).
+
+- **Step 11 — `LAMBDA.md` handoff for Mann** (2026-12-18)
+  - Covers: what is and is not deployed, function settings, raw and HTTP-style calls, errors with a Step Functions state
+    example, caller responsibilities, build/deploy/verify/roll back, logs, measured numbers, removal.
+  - **Gap found while writing it:** the canonical `optimization-execution-input.schema.json` hands the workflow only an S3
+    reference (`bucket`, `key`, `sha256`), and `ARCHITECTURE.md` says to pass references. The function accepts only an inline
+    `OptimizationRequest`, so sending it the execution input fails with `InvalidOptimizationRequest`. Two options are in
+    `LAMBDA.md` section 2 (M2); I recommend the function loading the snapshot itself with `s3:GetObject` only. Not built:
+    it needs Mann's decision.
+  - Payload sizes (compact JSON, seeded synthetic data): 500 guests give a 145 KiB request, 87 KiB result, 210 KiB
+    re-optimization request; request plus result is 232 KiB against the 256 KiB Step Functions state limit.
+  - Evidence: `pytest` 223 passed (7 new in `tests/test_lambda_doc.py`: the doc's example request runs and seats everyone,
+    a wrapped request and an execution input are rejected as the doc says, the state example names the real error classes
+    and does not retry a bad request, the log query matches a real log line, no account id in the doc). 6 mutations of the
+    doc all caught. The documented PowerShell hash command returns the deployed Code SHA-256. The Step Functions example
+    and the AWS CLI deploy command have **not** been run.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -254,16 +357,14 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Step 9 — reproducible Lambda zip with Docker (`public.ecr.aws/lambda/python:3.14`, runtime deps only, schemas copied
-   at build time, print size and sha256).
-2. Steps 10-12 — emulator smoke test, `LAMBDA.md` handoff for Mann, reproducible invoke script (dry-run) with CloudWatch
-   log fetch.
-3. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
-4. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
+1. Step 12 — a reproducible invoke script (dry-run by default; real mode needs AWS credentials set up by a human) with
+   CloudWatch log fetch.
+2. Step 13 (rest) — 450-guest invocation on AWS and a repeatable evidence run; Step 14 — Step Functions proof with Mann.
+3. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 
 ## Open questions (to Mann / Laksh)
 
-The full list with my recommendations is in `DECISIONS_TO_CONFIRM.md` (M1-M25 for Mann, L1-L3 for Laksh, T1-T3 for the team).
+The full list with my recommendations is in `DECISIONS_TO_CONFIRM.md` (M1-M27 for Mann, L1-L3 for Laksh, T1-T3 for the team).
 No answers received yet. Short version of the earlier list:
 
 - Mann: invocation payload shape (HTTP-style event vs raw `OptimizationRequest`), S3 pointer vs inline
