@@ -330,6 +330,15 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     doc all caught. The documented PowerShell hash command returns the deployed Code SHA-256. The Step Functions example
     and the AWS CLI deploy command have **not** been run.
 
+- **Step 12 — reproducible invocation test** (`scripts/invoke_lambda.py`, 2026-12-18)
+  - Dry run by default. `--run` invokes once with a synthetic request and checks status, function error, that the result
+    belongs to the request, and that the log line carries the same request id. Options: `--also-invalid`, `--cloudwatch`
+    (reads the lines back from the log group), `--check-code <zip>`. Only needs boto3, so it runs in AWS CloudShell
+    without creating access keys.
+  - Evidence: `pytest` 237 passed (14 new, fake Lambda around the real handler, including six wrong answers that must
+    fail). In the Lambda base image with the network off, boto3 1.43.127 accepted every call parameter (responses
+    stubbed). **Not run against AWS yet.**
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -357,8 +366,7 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Step 12 — a reproducible invoke script (dry-run by default; real mode needs AWS credentials set up by a human) with
-   CloudWatch log fetch.
+1. Run `scripts/invoke_lambda.py` in CloudShell and record the output (needs approval for the AWS session).
 2. Step 13 (rest) — 450-guest invocation on AWS and a repeatable evidence run; Step 14 — Step Functions proof with Mann.
 3. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 
