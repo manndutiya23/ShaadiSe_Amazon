@@ -61,6 +61,10 @@ function reducer(state: State, action: Action): State {
 
   const venue = state.venue;
   if (!venue) return state;
+  // The save resolves with the layout as it was when Save was clicked, so an
+  // edit applied meanwhile would be overwritten. The workspace is blocked
+  // while saving; this guard also drops edits that slip through (e.g. keys).
+  if (state.saveState === "saving" && action.type !== "saved") return state;
 
   switch (action.type) {
     case "replace":
@@ -194,15 +198,28 @@ export function VenueProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Closing or reloading the tab would lose unsaved or in-flight changes:
+  // ask the browser to show its standard "Leave site?" prompt.
+  const hasPendingChanges = state.saveState === "unsaved" || state.saveState === "saving" || state.saveState === "error";
+  useEffect(() => {
+    if (!hasPendingChanges) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasPendingChanges]);
+
   const save = useCallback(async () => {
-    if (!state.venue) return;
+    if (!state.venue || state.saveState === "saving") return;
     dispatch({ type: "saving" });
     try {
       dispatch({ type: "saved", venue: await venueService.saveVenue(state.venue) });
     } catch (error) {
       dispatch({ type: "failed", error: error instanceof Error ? error.message : String(error) });
     }
-  }, [state.venue]);
+  }, [state.venue, state.saveState]);
 
   const value = useMemo(() => ({ ...state, dispatch, save, serviceMode: venueService.mode }), [state, save]);
   return <VenueContext.Provider value={value}>{children}</VenueContext.Provider>;

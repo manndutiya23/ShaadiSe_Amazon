@@ -48,9 +48,20 @@ export function VenueWorkspace() {
         ? "Unsaved changes"
         : `v${venue.geometryVersion} · ${serviceMode === "mock" ? "stored in this browser (mock, no API yet)" : "saved to API"}`;
 
+  const isSaving = saveState === "saving";
+
   return (
-    <div className="venue-workspace">
-      <div className="venue-toolbar">
+    <div className="venue-workspace" aria-busy={isSaving}>
+      {isSaving && (
+        <div className="saving-overlay" role="status" aria-live="polite">
+          <div className="saving-card">
+            <span className="spinner" aria-hidden="true" />
+            <strong>Saving layout…</strong>
+            <span className="muted">Editing is paused so no changes are lost.</span>
+          </div>
+        </div>
+      )}
+      <div className="venue-toolbar" inert={isSaving}>
         <div className="venue-title">
           <h2>{venue.name}</h2>
           <span className="muted tabular">
@@ -103,7 +114,7 @@ export function VenueWorkspace() {
         </div>
       </div>
 
-      <div className="venue-body">
+      <div className="venue-body" inert={isSaving}>
         <ObjectPalette />
         <div className={`venue-views view-${view}`}>
           {view !== "3d" && <VenueEditor2D />}
