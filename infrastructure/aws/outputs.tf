@@ -22,3 +22,13 @@ output "optimizer_memory_mb" {
   description = "Memory configured on the existing optimizer Lambda function."
   value       = data.aws_lambda_function.optimizer.memory_size
 }
+
+output "application_bucket_name" {
+  description = "Private S3 bucket for event uploads, snapshots and exports."
+  value       = aws_s3_bucket.application.bucket
+}
+
+output "application_bucket_arn" {
+  description = "ARN of the private application S3 bucket."
+  value       = aws_s3_bucket.application.arn
+}
