@@ -8,7 +8,7 @@ Contracts stay in `packages/contracts/schemas/`; if this file and a schema disag
 | | |
 |---|---|
 | Deployed | Yes, by hand in the console (ap-south-1). Three console invocations checked, with CloudWatch logs (`PROGRESS.md`, Step 13). |
-| Not done | Step Functions, API Gateway, any caller, a 450-guest run on AWS, scripted deploy, alarms, load test. |
+| Not done | Step Functions, API Gateway, any caller, a 450-guest run on AWS, scripted deploy, a run of the invoke script, alarms, load test. |
 | **Blocking for the workflow** | The function does **not** read `OptimizationExecutionInput` (S3 reference) yet. See section 2. |
 
 ## 2. Decide first: how the workflow hands over the snapshot
@@ -192,6 +192,22 @@ Check that the deployed code is the zip you built: this must equal the **Code SH
 
 Roll back: no versions or aliases exist. Check out the earlier commit, build again, upload. If you want instant roll back,
 publish versions and point an alias at them (your call).
+
+### Scripted invocation test
+
+`scripts/invoke_lambda.py` sends a synthetic request, checks the answer and prints the invocation's log lines. It is a
+**dry run unless you add `--run`**. It needs only boto3, so in AWS CloudShell (no access keys to create) upload two files,
+`scripts/invoke_lambda.py` and `tests/fixtures/optimization-request.valid.json`, then:
+
+```text
+python invoke_lambda.py --event optimization-request.valid.json
+python invoke_lambda.py --event optimization-request.valid.json --run --also-invalid --cloudwatch
+```
+
+`--also-invalid` adds a rejected request; `--cloudwatch` reads the same lines back from the log group
+(`logs:FilterLogEvents`); `--check-code <zip>` first compares the deployed code with a zip
+(`lambda:GetFunctionConfiguration`). Exit code 0 means every check passed. **Not yet run against AWS**: tested with a fake
+Lambda around the real handler, and its parameters against boto3 1.43 with stubbed responses.
 
 ## 8. Logs
 

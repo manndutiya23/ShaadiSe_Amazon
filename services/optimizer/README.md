@@ -54,7 +54,7 @@ From `services/optimizer` with the virtual environment active:
 python -m pytest -q
 ```
 
-223 tests pass locally. They use synthetic data only. Extra local tools:
+237 tests pass locally. They use synthetic data only. Extra local tools:
 
 ```powershell
 python tools/smoke_local.py      # calls the Lambda handler in-process with 6 sample events
@@ -145,7 +145,7 @@ soft preferences with `objectiveWeights`. It is not an exact solver, and its wei
 
 ## Not done yet
 
-Reading the S3 execution input (`LAMBDA.md` section 2), a scripted AWS invocation with CloudWatch log fetch, a 450-guest run on AWS, the
+Reading the S3 execution input (`LAMBDA.md` section 2), a run of `scripts/invoke_lambda.py` against AWS with CloudWatch log fetch, a 450-guest run on AWS, the
 Step Functions proof, and the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
 
 ## Docs in this folder
