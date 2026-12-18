@@ -17,60 +17,11 @@ resource "aws_iam_role" "api" {
   max_session_duration = 3600
 }
 
+# The current API only serves GET /health. Add scoped DynamoDB/S3 actions
+# alongside the actual handlers rather than granting unused access up front.
 resource "aws_iam_role_policy_attachment" "api_logging" {
   role       = aws_iam_role.api.name
   policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
-}
-
-data "aws_iam_policy_document" "api_access" {
-  statement {
-    sid    = "EventScopedApplicationData"
-    effect = "Allow"
-
-    actions = [
-      "dynamodb:GetItem",
-      "dynamodb:PutItem",
-      "dynamodb:UpdateItem",
-      "dynamodb:DeleteItem",
-      "dynamodb:Query",
-      "dynamodb:BatchGetItem",
-      "dynamodb:BatchWriteItem",
-      "dynamodb:TransactGetItems",
-      "dynamodb:TransactWriteItems"
-    ]
-
-    resources = [
-      aws_dynamodb_table.application.arn,
-      "${aws_dynamodb_table.application.arn}/index/*"
-    ]
-  }
-
-  statement {
-    sid       = "ListApplicationBucket"
-    effect    = "Allow"
-    actions   = ["s3:ListBucket"]
-    resources = [aws_s3_bucket.application.arn]
-  }
-
-  statement {
-    sid    = "ApplicationFileOperations"
-    effect = "Allow"
-
-    actions = [
-      "s3:GetObject",
-      "s3:PutObject",
-      "s3:AbortMultipartUpload",
-      "s3:ListMultipartUploadParts"
-    ]
-
-    resources = ["${aws_s3_bucket.application.arn}/*"]
-  }
-}
-
-resource "aws_iam_role_policy" "api_access" {
-  name   = "shaadise-api-data-access"
-  role   = aws_iam_role.api.id
-  policy = data.aws_iam_policy_document.api_access.json
 }
 
 resource "aws_cloudwatch_log_group" "api" {
@@ -103,8 +54,7 @@ resource "aws_lambda_function" "api" {
 
   depends_on = [
     aws_cloudwatch_log_group.api,
-    aws_iam_role_policy_attachment.api_logging,
-    aws_iam_role_policy.api_access
+    aws_iam_role_policy_attachment.api_logging
   ]
 
   tags = {
@@ -159,6 +109,7 @@ resource "aws_apigatewayv2_authorizer" "cognito" {
   }
 }
 
+# Public liveness only. Application routes require a valid Cognito JWT.
 resource "aws_apigatewayv2_route" "health" {
   api_id    = aws_apigatewayv2_api.http.id
   route_key = "GET /health"
