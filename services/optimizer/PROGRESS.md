@@ -278,6 +278,42 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - Evidence: `pytest` 216 passed (9 new in `tests/test_rie_script.py`: function-error detection against a fake invoke
     server, request-id log check, `strip_time`). 8 mutations tried, all caught.
 
+- **Step 13 (first part) — deployed to real AWS and invoked; done by hand in the console** (2026-12-18)
+  - Mann gave me an IAM user in the team AWS account and asked me to put the optimizer on Lambda. I created exactly these
+    resources in **ap-south-1 (Mumbai)**, all named `shaadise-optimizer*`, and touched nothing else in the account (it also
+    holds other people's functions and roles):
+    1. IAM role `shaadise-optimizer-lambda-role`: trusted entity `lambda.amazonaws.com`, only the AWS managed policy
+       `AWSLambdaBasicExecutionRole` (CloudWatch Logs write). No DynamoDB, S3, Bedrock or other permission.
+    2. Lambda function `shaadise-optimizer`: runtime Python 3.14, x86_64, handler `app.handler.handler`, 1024 MB, 30 s timeout,
+       512 MB ephemeral storage, zip upload of `dist/optimizer-lambda-x86_64.zip` (3.7 MB), no environment variables, no VPC,
+       no Function URL, no API Gateway, no trigger.
+    3. CloudWatch log group `/aws/lambda/shaadise-optimizer` (created by Lambda), retention set to 14 days.
+  - **The deployed code is the local zip:** the Code SHA-256 shown by Lambda is `DlBwhzwvsdlxNuRZ0FxlA1OmEuObdM+l/7myADUTcxc=`,
+    which is the base64 form of my zip's sha256 `0e5070873c2f...7317`.
+  - **Three real invocations from the Lambda console test tab** (synthetic data only):
+    1. Raw `OptimizationRequest` (the 10-guest fixture): "succeeded", Duration 26.20 ms, Init Duration 1486.77 ms (cold
+       start; AWS labels it "Slow cold start"), Max Memory Used 90 MB. Request ID `f2794cf2-9383-4fa6-ba1d-17f2cd5864b7`.
+    2. HTTP API v2 style event `GET /health` (through Mangum): response `statusCode 200`, body
+       `{"status":"ok","service":"shaadise-optimizer"}`, Duration 141.27 ms (first use of the Mangum path), 95 MB.
+       Request ID `5bfe3d16-c2e4-4921-a82e-d212bebc6d0c`.
+    3. Raw event `{"eventId":"not-a-valid-request"}`: function error `errorType: InvalidOptimizationRequest`, message
+       `12 schema violation(s): / (required); ...` (pointers and rule names only), 2.90 ms. Request ID
+       `900a12dd-7596-4475-a599-4902f4b5dac2`.
+  - **CloudWatch evidence** (Logs Insights query on `/aws/lambda/shaadise-optimizer`, last hour): the first invocation shows
+    `INIT_START Runtime Version: python:3.14.mainline.v120`, `START RequestId: f2794cf2-...`, then my line
+    `event=optimize outcome=completed entry=invoke requestId=f2794cf2-... durationMs=12.7 runId=80000000-... resultStatus=completed
+    guests=10 tables=4 assigned=10 unassigned=0 violations=0`, then `END` and `REPORT`. **The `requestId` in my log line equals
+    the Lambda request id**, so the M24 assumption holds on real Lambda, not only in the emulator. The rejected request
+    logged `outcome=rejected ... violations=12`. No guest ids appear in the log lines.
+  - What the console showed that the emulator did not: real Lambda sets the function error for a raise, and the error output
+    contains a `stackTrace` with file paths and source lines of `app/handler.py` (this is standard Lambda behaviour; a Step
+    Functions `Catch` will receive it in `Cause`). It holds no guest data. Mann may want to know when designing error handling.
+  - **Not done / not proven yet:** no 450-guest invocation on AWS (the console test box is awkward for 150 KiB; a scripted
+    invoke needs AWS CLI credentials, which this laptop does not have), no API Gateway, no Step Functions, no measured
+    cold start beyond this one sample (1.49 s init; `.pyc` precompilation might shorten it, untested), no load or concurrency test.
+    `docs/PROTOTYPE_STATUS.md` is Mann's file and I did not edit it; he can cite this section as the evidence.
+  - Cleanup if wanted: delete the function, the role and the log group (all named `shaadise-optimizer*`).
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -305,14 +341,15 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Steps 11-12 — `LAMBDA.md` handoff for Mann, reproducible invoke script (dry-run) with CloudWatch
-   log fetch.
-2. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
+1. Steps 11-12 — `LAMBDA.md` handoff for Mann (how to build, deploy, invoke, read logs, roll back, what the function
+   needs), and a reproducible invoke script (dry-run by default; real mode needs AWS credentials set up by a human) with
+   CloudWatch log fetch.
+2. Step 13 (rest) — 450-guest invocation on AWS and a repeatable evidence run; Step 14 — Step Functions proof with Mann.
 3. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 
 ## Open questions (to Mann / Laksh)
 
-The full list with my recommendations is in `DECISIONS_TO_CONFIRM.md` (M1-M26 for Mann, L1-L3 for Laksh, T1-T3 for the team).
+The full list with my recommendations is in `DECISIONS_TO_CONFIRM.md` (M1-M27 for Mann, L1-L3 for Laksh, T1-T3 for the team).
 No answers received yet. Short version of the earlier list:
 
 - Mann: invocation payload shape (HTTP-style event vs raw `OptimizationRequest`), S3 pointer vs inline

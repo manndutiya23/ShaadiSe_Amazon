@@ -7,8 +7,10 @@ Deterministic seating proposal service for ShaadiSe. It receives an `Optimizatio
 `OptimizationResult` and does nothing else: **no DynamoDB access, no application writes, no publishing, no AWS calls.**
 Node owns canonical data; AI (Bedrock) may only propose constraints that a user approves before the optimizer sees them.
 
-> Status: runs locally (FastAPI and a Lambda-style handler called in-process). **Nothing is deployed to AWS and no AWS
-> invocation has been verified yet.** Evidence and open items: `PROGRESS.md`.
+> Status: runs locally (FastAPI) and on AWS Lambda. On 2026-12-18 the built zip was uploaded by hand to a Lambda function
+> `shaadise-optimizer` in ap-south-1 and invoked three times from the Lambda console, with CloudWatch logs checked
+> (evidence: `PROGRESS.md`, Step 13). **Not yet verified on AWS:** API Gateway, Step Functions, a 450-guest request, and
+> any scripted or repeated invocation.
 
 ## Frozen stack
 
@@ -143,8 +145,8 @@ soft preferences with `objectiveWeights`. It is not an exact solver, and its wei
 
 ## Not done yet
 
-The `LAMBDA.md` handoff for Mann, AWS invocation test with CloudWatch logs, Step Functions proof, and
-the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
+The `LAMBDA.md` handoff for Mann, a scripted AWS invocation with CloudWatch log fetch, a 450-guest run on AWS, the
+Step Functions proof, and the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
 
 ## Docs in this folder
 
