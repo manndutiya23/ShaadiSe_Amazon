@@ -8,9 +8,9 @@ Deterministic seating proposal service for ShaadiSe. It receives an `Optimizatio
 Node owns canonical data; AI (Bedrock) may only propose constraints that a user approves before the optimizer sees them.
 
 > Status: runs locally (FastAPI) and on AWS Lambda. On 2026-12-18 the built zip was uploaded by hand to a Lambda function
-> `shaadise-optimizer` in ap-south-1 and invoked three times from the Lambda console, with CloudWatch logs checked
-> (evidence: `PROGRESS.md`, Step 13). **Not yet verified on AWS:** API Gateway, Step Functions, a 450-guest request, and
-> any scripted or repeated invocation.
+> `shaadise-optimizer` in ap-south-1 and invoked from the Lambda console (four times, one with 450 synthetic guests), with logs checked
+> (evidence: `PROGRESS.md`, Step 13). **Not yet verified on AWS:** API Gateway, Step Functions, and any scripted or
+> repeated invocation.
 
 ## Frozen stack
 
@@ -145,7 +145,7 @@ soft preferences with `objectiveWeights`. It is not an exact solver, and its wei
 
 ## Not done yet
 
-Reading the S3 execution input (`LAMBDA.md` section 2), a run of `scripts/invoke_lambda.py` against AWS with CloudWatch log fetch, a 450-guest run on AWS, the
+Reading the S3 execution input (`LAMBDA.md` section 2), a run of `scripts/invoke_lambda.py` against AWS with CloudWatch log fetch, the
 Step Functions proof, and the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
 
 ## Docs in this folder

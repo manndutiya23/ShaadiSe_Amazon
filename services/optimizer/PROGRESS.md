@@ -345,6 +345,18 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   the account, not the region. The script was not uploaded or run and nothing was invoked. Retry later: CloudShell, Actions, Delete the
   environment, then open it again. The console Test tab still works for manual invocations.
 
+- **Step 13 (rest) — 450-guest invocation on real Lambda** (ap-south-1, 2026-12-18, console Test tab, one invocation)
+  - Input: `tools.synthetic.make_request(7, 450)`, 135,355 bytes compact JSON, 450 guests, 50 tables, 9 constraints.
+    Synthetic data; no test event was saved.
+  - Deployed code: Code SHA-256 `DlBwhzwvsdlxNuRZ0FxlA1OmEuObdM+l/7myADUTcxc=` (the zip from Step 9).
+  - Result: `completed`, 441 assigned, 0 unassigned, 2 `compromise` `CONSTRAINT_NOT_MET`. The SHA-256 of the sorted
+    `guestId|tableId|chairId` list is `39301d5b89f98ca38f1987d2fd11a90d2bb5dc83375fb2376a136f3af17da4de`, the same as a
+    local run of the same request: Lambda and the laptop produce the same plan.
+  - Request id `bdebfb25-163b-48e7-8384-9c19c2e75c65`: duration 317.28 ms, init 1475.58 ms (cold start), billed 1793 ms,
+    max memory 91 MB of 1024 MB. Our log line carried the same request id (`outcome=completed guests=450`).
+  - Read from the console's execution result and log output; the CloudWatch log group was not opened separately this time.
+  - One sample: not a performance claim, and no load or repeat test.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -373,7 +385,7 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 ## Next
 
 1. Run `scripts/invoke_lambda.py` in CloudShell and record the output (blocked until AWS finishes account verification).
-2. Step 13 (rest) — 450-guest invocation on AWS and a repeatable evidence run; Step 14 — Step Functions proof with Mann.
+2. Step 13 (rest) — a repeatable evidence run with the script (item 1); Step 14 — Step Functions proof with Mann.
 3. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 
 ## Open questions (to Mann / Laksh)
