@@ -21,7 +21,7 @@ React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, React Konva 19.3.2/Konva 10.14.0, Th
 - Use canonical schemas and fixtures from `packages/contracts/`; do not invent fields.
 - Frontend runs without Node API, AWS or optimizer availability.
 - Keep API calls behind a typed client boundary.
-- Canonical geometry is metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X. Three.js maps `(x,y)` to `(x,0,-y)`.
+- Canonical geometry is metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X. The required Three.js adapter is `(x,y)` → `(x,0,-y)` per `docs/DECISIONS.md`; an implementation using a different mapping is a deviation that needs an approved decision record before merge.
 - Do not persist renderer camera/selection/zoom as venue domain data.
 
 ## First proofs
@@ -36,6 +36,6 @@ React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, React Konva 19.3.2/Konva 10.14.0, Th
 - Screens/flows: app shell and dashboard; venue workspace with React Konva 2D editor, R3F 3D overview and walk modes, side-by-side live sync, properties panel, templates (demo hall, shared contract fixture, blank). Guests, seating, guest experience and exports show honest "coming in" panels.
 - Schema/fixture versions: venue/venue-object/seating-table/chair schemas as committed 17 Dec; `fixtures/venue.valid.json` loads unchanged.
 - Tests/build/lint: `npm run build --workspace @shaadise/web` (tsc + Vite) passes. Manually checked in a browser: 2D drag shows in 3D, panel rotation shows in 3D, 3D click selects, lock blocks editing, mock save survives reload. No automated tests or linter in `apps/web` yet.
-- Known gaps: no guest/seating UI yet; no undo/redo; venue persistence is a localStorage mock; types mirror the schemas by hand until `packages/contracts` exports them; 3D mapping uses `(x,0,y)` instead of the frozen `(x,0,-y)`, which needs a decision record (see `apps/web/README.md`).
+- Known gaps: no guest/seating UI yet; no undo/redo; venue persistence is a localStorage mock; types mirror the schemas by hand until `packages/contracts` exports them; this PR currently implements `(x,0,y)` instead of the frozen `(x,0,-y)` mapping. That alternative is not approved; it is a merge blocker until the code follows the frozen mapping or an explicit team decision is recorded in `docs/DECISIONS.md` (see `apps/web/README.md`).
 - Required integrations: `GET/PUT /events/{eventId}/venue` from Mann to replace `mockVenueService`; TypeScript types from `packages/contracts`.
 - Demo proof: open Venue → Side by side, drag a table in 2D and watch it move in 3D.
