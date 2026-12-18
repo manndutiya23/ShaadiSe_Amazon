@@ -5,7 +5,7 @@ resource "aws_s3_bucket" "application" {
   tags = {
     Project   = "ShaadiSe"
     ManagedBy = "Terraform"
-    Purpose   = "Application uploads, snapshots and exports"
+    Purpose   = "Application-uploads-snapshots-exports"
   }
 }
 
