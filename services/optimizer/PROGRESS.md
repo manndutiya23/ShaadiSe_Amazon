@@ -339,6 +339,11 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     fail). In the Lambda base image with the network off, boto3 1.43.127 accepted every call parameter (responses
     stubbed). **Not run against AWS yet.**
 
+- **CloudShell run of `scripts/invoke_lambda.py`: blocked** (2026-12-18). Opening AWS CloudShell in ap-south-1 failed with
+  "Unable to create the environment. Your account verification is in progress" (AWS says up to two days for new
+  accounts). The script was not uploaded or run and nothing was invoked. Retry later: CloudShell, Actions, Delete the
+  environment, then open it again. The console Test tab still works for manual invocations.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -366,7 +371,7 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Run `scripts/invoke_lambda.py` in CloudShell and record the output (needs approval for the AWS session).
+1. Run `scripts/invoke_lambda.py` in CloudShell and record the output (blocked until AWS finishes account verification).
 2. Step 13 (rest) — 450-guest invocation on AWS and a repeatable evidence run; Step 14 — Step Functions proof with Mann.
 3. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 
