@@ -7,8 +7,8 @@ Contracts stay in `packages/contracts/schemas/`; if this file and a schema disag
 
 | | |
 |---|---|
-| Deployed | Yes, by hand in the console (ap-south-1). Three console invocations checked, with CloudWatch logs (`PROGRESS.md`, Step 13). |
-| Not done | Step Functions, API Gateway, any caller, a 450-guest run on AWS, scripted deploy, a run of the invoke script, alarms, load test. |
+| Deployed | Yes, by hand in the console (ap-south-1). Four console invocations checked with logs, one of them with 450 synthetic guests (`PROGRESS.md`, Step 13). |
+| Not done | Step Functions, API Gateway, any caller, scripted deploy, a run of the invoke script, alarms, load test. |
 | **Blocking for the workflow** | The function does **not** read `OptimizationExecutionInput` (S3 reference) yet. See section 2. |
 
 ## 2. Decide first: how the workflow hands over the snapshot
@@ -233,9 +233,10 @@ fields @timestamp, @message
 | Where | What | Value |
 |---|---|---|
 | Real Lambda, 10 guests, one sample | init (cold start) / duration / max memory | 1487 ms / 26 ms / 90 MB |
+| Real Lambda, 450 guests (441 active seated, 9 cancelled skipped), one sample (cold start) | init / duration / max memory | 1476 ms / 317 ms / 91 MB |
 | Local emulator, 450 guests | duration / peak memory | about 170 ms / 56 MiB (**not** Lambda numbers) |
 
-A single sample is not a performance claim. A 450-guest run on AWS is still to do.
+A single sample is not a performance claim; warm calls, repeats and load have not been measured on AWS.
 
 ## 10. Remove
 
