@@ -252,6 +252,32 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     architecture is Mann's decision). The base image is pulled by tag (its digest is printed and recorded above), and the
     image itself is not part of the zip. Not uploaded anywhere; no AWS call was made.
 
+- **Step 10 — smoke test of the zip in the Lambda emulator (local Docker; no AWS)** (2026-12-18)
+  - `python scripts/smoke_lambda_rie.py` builds a throw-away image (`FROM public.ecr.aws/lambda/python:3.14`, `COPY` the
+    unzipped package to `/var/task`), runs it with `--read-only`, a 512 MiB `/tmp` tmpfs and a 1024 MiB memory limit, and
+    calls `app.handler.handler` through the emulator's invoke API. It removes the container and image it created.
+  - **Result: 12 of 12 checks passed** on the real zip (sha256 `0e50708...7317`): HTTP API v2 health (first call), raw
+    request (valid result and **the same plan as the local code**, ignoring `generatedAt`), raw 450-guest request
+    (`completed`, 441 assigned, 83 KiB response, same plan as local), HTTP API v2 and REST v1 POST, HTTP 400 and 404
+    envelopes, raw invalid request and a non-object event (both raise `InvalidOptimizationRequest`, which the emulator reports as
+    a function error with that `errorType`), no file written (`docker diff` empty on a read-only root fs), every optimizer
+    log line carries the request id of its own invocation (6 lines in 9 invocations, 0 mismatches; that id is the
+    `aws_request_id` of the Lambda context, as assumed in M24), and no guest id in the log.
+  - **Negative control:** the same script on a zip with the schemas removed FAILED 6 checks (handler imports, but every
+    request becomes the generic `OptimizerFailure` / HTTP 500), so the smoke test does catch a broken package.
+  - Sample log line as the emulator printed it: `[INFO] <time> <requestId> event=optimize outcome=completed entry=invoke
+    requestId=<same id> durationMs=... runId=... resultStatus=completed guests=10 ...` between `START` and `END`/`REPORT` lines.
+  - Timings (this laptop, emulator, **not Lambda**): first call 1.7 s, later calls 15-20 ms for the 10-guest fixture and about
+    170 ms for 450 guests; container peak memory 56 MiB (cgroup). Note: a first attempt that bind-mounted the folder from
+    Windows took 18.7 s for the first call; that was Docker file sharing, not the optimizer, and is not used. The package has
+    no `.pyc` files (so it is reproducible); precompiling hash-based `.pyc` could shorten a real cold start. That is
+    unmeasured and left for Step 13.
+  - Differences from real Lambda that I know of: the emulator sends no `X-Amz-Function-Error` header on a raise (real Lambda
+    does; the script also accepts the body `errorType`), its `REPORT` memory fields are not meaningful, and there is no IAM,
+    VPC, API Gateway or CloudWatch.
+  - Evidence: `pytest` 216 passed (9 new in `tests/test_rie_script.py`: function-error detection against a fake invoke
+    server, request-id log check, `strip_time`). 8 mutations tried, all caught.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -279,11 +305,10 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Step 10 — smoke-invoke the built zip in the Lambda Runtime Interface Emulator (Docker, local).
-2. Steps 11-12 — emulator smoke test, `LAMBDA.md` handoff for Mann, reproducible invoke script (dry-run) with CloudWatch
+1. Steps 11-12 — `LAMBDA.md` handoff for Mann, reproducible invoke script (dry-run) with CloudWatch
    log fetch.
-3. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
-4. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
+2. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
+3. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 
 ## Open questions (to Mann / Laksh)
 

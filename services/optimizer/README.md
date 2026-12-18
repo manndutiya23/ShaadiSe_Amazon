@@ -52,7 +52,7 @@ From `services/optimizer` with the virtual environment active:
 python -m pytest -q
 ```
 
-207 tests pass locally. They use synthetic data only. Extra local tools:
+216 tests pass locally. They use synthetic data only. Extra local tools:
 
 ```powershell
 python tools/smoke_local.py      # calls the Lambda handler in-process with 6 sample events
@@ -107,6 +107,19 @@ an import check run inside the image with the network off. Building twice gives 
 `python scripts/build_lambda_zip.py relock` regenerates the lock (this can change dependency versions, so review the
 diff). `uvicorn` is local-only and is not packaged. No AWS account, credentials or resource is used by the build.
 
+## Smoke-test the zip in the Lambda emulator (local, needs Docker)
+
+```powershell
+python scripts/smoke_lambda_rie.py            # uses dist/optimizer-lambda-x86_64.zip, exit code 0 only if all checks pass
+```
+
+It builds a throw-away image on the Lambda base image (which bundles the Runtime Interface Emulator), runs it with a
+read-only root filesystem and 1024 MiB, and invokes `app.handler.handler` through the Lambda invoke API with a raw request,
+a 450-guest request, HTTP API v2 and REST API v1 events, and bad inputs. It checks schema-valid results, the same plan as
+the local code, the error names, that nothing was written, and that log lines carry the invocation's request id. It
+removes the container and image it created and saves the log to `dist/rie-smoke.log`. This is an emulator on your laptop,
+not AWS: cold start, memory use and CloudWatch are not measured by it.
+
 ## Layout
 
 ```text
@@ -117,7 +130,7 @@ app/core/              schema loading, semantic checks, pipeline (service.py), o
 app/constraints/       constraint resolution and evaluation
 app/solver/            groups, geometry, spatial scoring, soft preferences, assignment
 tools/                 synthetic data generator, benchmark, local smoke test
-scripts/               Lambda zip build (Docker) and dependency relock
+scripts/               Lambda zip build, dependency relock and emulator smoke test (Docker)
 tests/                 pytest suite (synthetic fixtures only)
 ```
 
@@ -130,7 +143,7 @@ soft preferences with `objectiveWeights`. It is not an exact solver, and its wei
 
 ## Not done yet
 
-Lambda emulator smoke test, AWS invocation test with CloudWatch logs, Step Functions proof, and
+The `LAMBDA.md` handoff for Mann, AWS invocation test with CloudWatch logs, Step Functions proof, and
 the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
 
 ## Docs in this folder
