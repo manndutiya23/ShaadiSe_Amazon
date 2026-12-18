@@ -33,7 +33,7 @@ A Venue requires `id`, `eventId`, `name`, `venueType`, `dimensions`, `geometryVe
 - +X: right.
 - +Y: down.
 - `rotationDegrees`: clockwise from +X.
-- Three.js floor-plane mapping: canonical `(x, y)` becomes world `(x, 0, -y)`.
+- Three.js floor-plane mapping: canonical `(x, y)` becomes world `(x, 0, y)`; canonical clockwise `rotationDegrees` becomes a rotation of `-rotationDegrees` about world +Y. See the 2026-12-18 change record in `DECISIONS.md`.
 - Renderer pixels, zoom, camera and selection state are never persisted as domain geometry.
 
 ## Constraints and assignments

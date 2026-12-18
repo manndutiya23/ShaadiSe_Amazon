@@ -94,12 +94,10 @@ export function generateChairs(
  * 3D adapter: canonical floor point (x, y) -> Three.js world [x, elevation, y],
  * and canonical clockwise degrees -> rotation about world +Y of -radians.
  *
- * docs/DECISIONS.md freezes the mapping as (x, 0, -y). With Three.js's
- * right-handed axes that mapping mirrors the plan: walking in from the
- * entrance, tables that are on your left in 2D would be on your right in 3D.
- * (x, 0, y) keeps 2D and 3D the same way round. Every 3D conversion goes
- * through these two functions, so a team decision either way is a one-line
- * change. See apps/web/README.md.
+ * This is the mapping recorded in docs/DECISIONS.md (change record of
+ * 2026-12-18). The earlier (x, 0, -y) mapping mirrored the plan because
+ * Three.js axes are right-handed; (x, 0, y) keeps 2D and 3D the same way
+ * round. Every 3D conversion goes through these two functions.
  */
 export function toWorld(point: Point, elevation = 0): [number, number, number] {
   return [point.x, elevation, point.y];

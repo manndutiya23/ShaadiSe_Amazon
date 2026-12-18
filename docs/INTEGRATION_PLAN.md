@@ -9,7 +9,7 @@
 - File ownership and shared-contract stewardship committed.
 - JSON Schema Draft 2020-12 in `packages/contracts/schemas/` set as canonical.
 - Guest age input restricted to `ageGroup` only.
-- Venue coordinates frozen: metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X; Three.js mapping is `(x,y) → (x,0,-y)`.
+- Venue coordinates frozen: metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X; Three.js mapping is `(x,y) → (x,0,y)` with rotation `-rotationDegrees` about +Y (changed 18 Dec, see `DECISIONS.md`).
 - npm workspaces, Node 26, React/Vite, Hono and Python 3.14/FastAPI/Mangum baseline selected.
 
 **Exit:** complete. C0 is the approved product, architecture and contract baseline.

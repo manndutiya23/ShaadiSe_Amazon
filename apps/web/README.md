@@ -38,8 +38,6 @@ Use committed schemas and fixtures from `packages/contracts/`. Canonical domain 
 
 Geometry assumptions used here (same as the optimizer's `geometry.py`): `position` is the centre of a table or object; chair positions are offsets from the table centre in the table's rotated frame. Chairs are generated deterministically from shape, size and capacity (`src/domain/geometry.ts`), keeping chair IDs by index.
 
-### 3D mapping — unresolved merge blocker
+### 3D mapping
 
-The frozen baseline in `docs/DECISIONS.md` remains canonical: venue `(x,y)` maps to Three.js world `(x,0,-y)`. The current implementation in this PR instead uses `(x,0,y)` and rotates around +Y by `-rotationDegrees` via `toWorld` / `toWorldRotationY` in `src/domain/geometry.ts`. This is a real implementation divergence, not just a documentation wording issue. It changes the renderer's handedness/orientation; stored venue data and optimizer geometry are not changed.
-
-**This alternative has not been approved. Do not treat this README as a decision record. Before merge, either change the adapter to comply with the frozen `(x,0,-y)` mapping (and verify position and rotation in both renderers), or obtain an explicit team decision and record the approved replacement in `docs/DECISIONS.md`. Until one of those happens, the 3D mapping remains unresolved.
+Canonical `(x,y)` maps to Three.js world `(x,0,y)`, with rotation about +Y of `-rotationDegrees`, so 2D and 3D show the venue the same way round. The earlier `(x,0,-y)` mapping produced a mirror image (Three.js axes are right-handed), so it was changed on 18 Dec; see the change record in `docs/DECISIONS.md`. All conversions go through `toWorld` / `toWorldRotationY` in `src/domain/geometry.ts`. This is renderer-only: stored data and the optimizer are unaffected.
