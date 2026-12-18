@@ -341,7 +341,8 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 - **CloudShell run of `scripts/invoke_lambda.py`: blocked** (2026-12-18). Opening AWS CloudShell in ap-south-1 failed with
   "Unable to create the environment. Your account verification is in progress" (AWS says up to two days for new
-  accounts). The script was not uploaded or run and nothing was invoked. Retry later: CloudShell, Actions, Delete the
+  accounts). A retry in ap-south-1 and one try in us-east-1 failed the same way (`AccountNotVerified`), so the block is on
+  the account, not the region. The script was not uploaded or run and nothing was invoked. Retry later: CloudShell, Actions, Delete the
   environment, then open it again. The console Test tab still works for manual invocations.
 
 ## Assumptions made (not decided by the contract; confirm with Mann)
