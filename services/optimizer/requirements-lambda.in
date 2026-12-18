@@ -1,0 +1,5 @@
+# Runtime dependencies of the Lambda package (direct only). uvicorn is local-development only and is NOT packaged.
+# The full pinned set with hashes is in requirements-lambda.x86_64.lock (regenerate: python scripts/build_lambda_zip.py relock).
+fastapi==0.168.1
+mangum==0.22.0
+jsonschema==4.26.0

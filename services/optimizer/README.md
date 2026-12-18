@@ -52,7 +52,7 @@ From `services/optimizer` with the virtual environment active:
 python -m pytest -q
 ```
 
-182 tests pass locally. They use synthetic data only. Extra local tools:
+207 tests pass locally. They use synthetic data only. Extra local tools:
 
 ```powershell
 python tools/smoke_local.py      # calls the Lambda handler in-process with 6 sample events
@@ -93,6 +93,20 @@ Rules:
   a state machine can `Catch` them by name. See `VIOLATION_CODES.md`.
 - An `infeasible` plan is a normal successful result, not an error.
 
+## Build the Lambda zip (local, needs Docker; deploys nothing)
+
+```powershell
+python scripts/build_lambda_zip.py build      # writes dist/optimizer-lambda-x86_64.zip (+ .sha256)
+```
+
+It pulls the official `public.ecr.aws/lambda/python:3.14` image, installs the pinned and hashed runtime dependencies
+from `requirements-lambda.x86_64.lock` inside it (so compiled wheels match Lambda), adds `app/`, and copies the canonical
+schemas from `packages/contracts/schemas` into `app/contract_schemas/` at build time. Handler path:
+`app.handler.handler`, runtime `python3.14`, architecture `x86_64`. The script prints size, sha256, a content digest and
+an import check run inside the image with the network off. Building twice gives the same sha256 on this machine.
+`python scripts/build_lambda_zip.py relock` regenerates the lock (this can change dependency versions, so review the
+diff). `uvicorn` is local-only and is not packaged. No AWS account, credentials or resource is used by the build.
+
 ## Layout
 
 ```text
@@ -103,6 +117,7 @@ app/core/              schema loading, semantic checks, pipeline (service.py), o
 app/constraints/       constraint resolution and evaluation
 app/solver/            groups, geometry, spatial scoring, soft preferences, assignment
 tools/                 synthetic data generator, benchmark, local smoke test
+scripts/               Lambda zip build (Docker) and dependency relock
 tests/                 pytest suite (synthetic fixtures only)
 ```
 
@@ -115,7 +130,7 @@ soft preferences with `objectiveWeights`. It is not an exact solver, and its wei
 
 ## Not done yet
 
-Reproducible Lambda zip, Lambda emulator smoke test, AWS invocation test with CloudWatch logs, Step Functions proof, and
+Lambda emulator smoke test, AWS invocation test with CloudWatch logs, Step Functions proof, and
 the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
 
 ## Docs in this folder

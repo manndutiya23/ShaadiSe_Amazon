@@ -227,6 +227,31 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - Limits: the log line holds the exception class and stack, which can contain ids from the request; logs stay inside
     CloudWatch and are never returned. Not tested on a real Lambda runtime.
 
+- **Step 9 — reproducible Lambda zip with Docker (build only; nothing uploaded)** (2026-12-18)
+  - `python scripts/build_lambda_zip.py build` pulls `public.ecr.aws/lambda/python:3.14` (linux/amd64, Python 3.14.11,
+    digest `sha256:ac9733382b5be786342d4b61733b9ffac44c1d8868158137052ac542b20437f7`), installs the runtime dependencies
+    inside it, adds `app/` and copies the 14 canonical schemas into `app/contract_schemas/` at build time (not committed).
+  - Dependencies: `requirements-lambda.in` (fastapi, mangum, jsonschema, same pins as `requirements.txt`; **`uvicorn` is not
+    packaged**) and `requirements-lambda.x86_64.lock` (17 packages, exact versions, sha256 hashes, made by
+    `scripts/build_lambda_zip.py relock` inside the image; pip installs with `--require-hashes`).
+  - Reproducible by construction: pinned hashed packages, sorted entries, fixed timestamps (1980-01-01), fixed Unix
+    permissions, no `.pyc`, CRLF turned into LF for `.py`/`.json` (a Windows checkout has CRLF).
+  - **Result on this machine:** `dist/optimizer-lambda-x86_64.zip` 3,904,786 bytes (3.72 MiB; limit 50 MiB direct upload),
+    12.2 MB unzipped (limit 250 MiB), 610 files, sha256 `0e5070873c2fb1d97136e459d05c650353a612e39b74cfa5ffb9b20035137317`,
+    content digest `9ed032dca275b15d4b2c75b6c340010d8f452b6a4df70f317d11980da5350e91`. Three builds (one into another
+    folder) gave the identical sha256. The compiled modules are `linux-gnu` x86_64 (`pydantic_core`, `rpds`).
+  - Import check inside the Lambda image with the network disabled: `app.handler.handler` imports and the schemas resolve
+    to `/var/task/app/contract_schemas` (so the build-time copy works). This is an import check only; invoking the handler
+    in the emulator is Step 10.
+  - Evidence: `pytest` 207 passed (25 new in `tests/test_build_script.py`, no Docker needed: LF normalising, determinism,
+    fixed zip metadata, what is and is not packed, stale schema copy ignored, package checks, lock has a hash for every
+    package and includes the direct dependencies, no uvicorn). Mutation checks: 17 tried; the first run MISSED "caches inside
+    app/ packed" (the test relied on the real folder having none), I added a test with a fake folder and it is caught.
+  - Limits: the zip sha256 is stable on this machine; another machine with a different zlib could produce different
+    compressed bytes, so compare the content digest too. Only `x86_64` is built (arm64 needs its own lock and build; the
+    architecture is Mann's decision). The base image is pulled by tag (its digest is printed and recorded above), and the
+    image itself is not part of the zip. Not uploaded anywhere; no AWS call was made.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -254,16 +279,15 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Step 9 — reproducible Lambda zip with Docker (`public.ecr.aws/lambda/python:3.14`, runtime deps only, schemas copied
-   at build time, print size and sha256).
-2. Steps 10-12 — emulator smoke test, `LAMBDA.md` handoff for Mann, reproducible invoke script (dry-run) with CloudWatch
+1. Step 10 — smoke-invoke the built zip in the Lambda Runtime Interface Emulator (Docker, local).
+2. Steps 11-12 — emulator smoke test, `LAMBDA.md` handoff for Mann, reproducible invoke script (dry-run) with CloudWatch
    log fetch.
 3. Steps 13-14 — real AWS invocation + CloudWatch evidence (needs Mann).
 4. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
 
 ## Open questions (to Mann / Laksh)
 
-The full list with my recommendations is in `DECISIONS_TO_CONFIRM.md` (M1-M25 for Mann, L1-L3 for Laksh, T1-T3 for the team).
+The full list with my recommendations is in `DECISIONS_TO_CONFIRM.md` (M1-M26 for Mann, L1-L3 for Laksh, T1-T3 for the team).
 No answers received yet. Short version of the earlier list:
 
 - Mann: invocation payload shape (HTTP-style event vs raw `OptimizationRequest`), S3 pointer vs inline
