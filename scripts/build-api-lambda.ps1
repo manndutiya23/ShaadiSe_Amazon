@@ -30,17 +30,26 @@ try {
     Copy-Item (Join-Path $apiDist "*.js") $stageRoot
     $manifest = Get-Content (Join-Path $apiRoot "package.json") -Raw | ConvertFrom-Json
 
+    # The Lambda entry imports Hono and @hono/aws-lambda only. Do not ship
+    # local-server tooling, TypeScript, tsx, or other development packages.
+    $runtimeDependencies = [ordered]@{
+        "@hono/aws-lambda" = $manifest.dependencies."@hono/aws-lambda"
+        "hono"             = $manifest.dependencies.hono
+    }
     $runtimeManifest = [ordered]@{
         name         = "shaadise-api-lambda"
         version      = $manifest.version
         private      = $true
         type         = "module"
-        dependencies = $manifest.dependencies
+        dependencies = $runtimeDependencies
     }
 
-    $runtimeManifest |
-        ConvertTo-Json -Depth 20 |
-        Set-Content -Path (Join-Path $stageRoot "package.json") -Encoding UTF8
+    $manifestJson = $runtimeManifest | ConvertTo-Json -Depth 20
+    [System.IO.File]::WriteAllText(
+        (Join-Path $stageRoot "package.json"),
+        $manifestJson,
+        [System.Text.UTF8Encoding]::new($false)
+    )
 
     Write-Host "Installing production-only Lambda dependencies..."
     npm install --prefix $stageRoot --omit=dev --no-audit --no-fund --ignore-scripts
@@ -54,9 +63,13 @@ try {
     }
 
     Compress-Archive -Path (Join-Path $stageRoot "*") -DestinationPath $zipPath -CompressionLevel Optimal
-    $zipInfo = Get-Item $zipPath
-    $sha = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 
+    $zipInfo = Get-Item $zipPath
+    if ($zipInfo.Length -gt 50MB) {
+        throw "Lambda ZIP exceeds the 50 MB direct-upload limit."
+    }
+
+    $sha = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host "Lambda package created:"
     Write-Host "  $zipPath"
     Write-Host ("  Size: {0:N0} bytes" -f $zipInfo.Length)
