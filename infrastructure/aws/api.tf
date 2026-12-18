@@ -1,0 +1,163 @@
+data "aws_iam_policy_document" "api_assume_role" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "api" {
+  name                 = "shaadise-api-lambda-role"
+  description          = "Execution role for the ShaadiSe Node application API."
+  assume_role_policy   = data.aws_iam_policy_document.api_assume_role.json
+  max_session_duration = 3600
+}
+
+# The current API only serves GET /health. Add scoped DynamoDB/S3 actions
+# alongside the actual handlers rather than granting unused access up front.
+resource "aws_iam_role_policy_attachment" "api_logging" {
+  role       = aws_iam_role.api.name
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_cloudwatch_log_group" "api" {
+  name              = "/aws/lambda/shaadise-api"
+  retention_in_days = 14
+}
+
+resource "aws_lambda_function" "api" {
+  function_name = "shaadise-api"
+  description   = "ShaadiSe Node.js Hono application API."
+  role          = aws_iam_role.api.arn
+  runtime       = "nodejs26.x"
+  handler       = "lambda.handler"
+
+  filename         = "${path.module}/dist/shaadise-api.zip"
+  source_code_hash = filebase64sha256("${path.module}/dist/shaadise-api.zip")
+
+  memory_size   = 512
+  timeout       = 15
+  architectures = ["x86_64"]
+
+  environment {
+    variables = {
+      NODE_ENV             = "production"
+      SHAADISE_TABLE_NAME  = aws_dynamodb_table.application.name
+      SHAADISE_BUCKET_NAME = aws_s3_bucket.application.bucket
+      COGNITO_USER_POOL_ID = aws_cognito_user_pool.owners.id
+    }
+  }
+
+  depends_on = [
+    aws_cloudwatch_log_group.api,
+    aws_iam_role_policy_attachment.api_logging
+  ]
+
+  tags = {
+    Project   = "ShaadiSe"
+    ManagedBy = "Terraform"
+    Purpose   = "Application-API"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "api_access" {
+  name              = "/aws/apigateway/shaadise-http-api"
+  retention_in_days = 14
+}
+
+resource "aws_apigatewayv2_api" "http" {
+  name          = "shaadise-http-api"
+  protocol_type = "HTTP"
+
+  cors_configuration {
+    allow_credentials = false
+    allow_headers     = ["authorization", "content-type", "x-request-id"]
+    allow_methods     = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    allow_origins     = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    max_age           = 300
+  }
+
+  tags = {
+    Project   = "ShaadiSe"
+    ManagedBy = "Terraform"
+    Purpose   = "Application-HTTPS-API"
+  }
+}
+
+resource "aws_apigatewayv2_integration" "api" {
+  api_id                 = aws_apigatewayv2_api.http.id
+  integration_type       = "AWS_PROXY"
+  integration_method     = "POST"
+  integration_uri        = aws_lambda_function.api.invoke_arn
+  payload_format_version = "2.0"
+  timeout_milliseconds   = 29000
+}
+
+resource "aws_apigatewayv2_authorizer" "cognito" {
+  api_id           = aws_apigatewayv2_api.http.id
+  name             = "shaadise-cognito-jwt"
+  authorizer_type  = "JWT"
+  identity_sources = ["$request.header.Authorization"]
+
+  jwt_configuration {
+    audience = [aws_cognito_user_pool_client.web.id]
+    issuer   = "https://cognito-idp.${var.aws_region}.amazonaws.com/${aws_cognito_user_pool.owners.id}"
+  }
+}
+
+# Public liveness only. Application routes require a valid Cognito JWT.
+resource "aws_apigatewayv2_route" "health" {
+  api_id    = aws_apigatewayv2_api.http.id
+  route_key = "GET /health"
+  target    = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+
+resource "aws_apigatewayv2_route" "root" {
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "ANY /"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+
+resource "aws_apigatewayv2_route" "application" {
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "ANY /{proxy+}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+
+resource "aws_apigatewayv2_stage" "default" {
+  api_id      = aws_apigatewayv2_api.http.id
+  name        = "$default"
+  auto_deploy = true
+
+  default_route_settings {
+    throttling_burst_limit = 100
+    throttling_rate_limit  = 50
+  }
+
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.api_access.arn
+    format = jsonencode({
+      requestId     = "$context.requestId"
+      requestTime   = "$context.requestTime"
+      routeKey      = "$context.routeKey"
+      status        = "$context.status"
+      responseBytes = "$context.responseLength"
+    })
+  }
+}
+
+resource "aws_lambda_permission" "api_gateway" {
+  statement_id  = "AllowHttpApiInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.api.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.http.execution_arn}/*/*"
+}

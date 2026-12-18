@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars and set the expected 12-digit AWS account ID.
+# Never add credentials, access keys, or secrets to this file.
+expected_aws_account_id = "REPLACE_WITH_12_DIGIT_ACCOUNT_ID"
+aws_region              = "ap-south-1"
