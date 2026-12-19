@@ -24,6 +24,20 @@ data "aws_iam_policy_document" "optimization_workflow_assume_role" {
       type        = "Service"
       identifiers = ["states.amazonaws.com"]
     }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values = [
+        "arn:${data.aws_partition.current.partition}:states:${var.aws_region}:${data.aws_caller_identity.current.account_id}:stateMachine:shaadise-optimization-workflow"
+      ]
+    }
   }
 }
 
@@ -106,6 +120,8 @@ locals {
               "Lambda.SdkClientException",
               "Lambda.TooManyRequestsException",
               "Lambda.ClientExecutionTimeoutException",
+              "Lambda.Unknown",
+              "Sandbox.Timedout",
               "SnapshotLoadFailure"
             ]
             IntervalSeconds = 2
