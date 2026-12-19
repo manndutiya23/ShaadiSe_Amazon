@@ -1,54 +1,55 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell, type SectionId } from "./components/AppShell";
-import { PlannedSection } from "./components/PlannedSection";
 import { Dashboard } from "./features/dashboard/Dashboard";
+import { ExportsPage } from "./features/exports/ExportsPage";
 import { GuestProvider } from "./features/guests/guestStore";
 import { GuestsPage } from "./features/guests/GuestsPage";
+import { GuestLookup } from "./features/publish/GuestLookup";
+import { PublishPage } from "./features/publish/PublishPage";
+import { RevisionProvider } from "./features/publish/revisionStore";
 import { SeatingPlanner } from "./features/seating/SeatingPlanner";
 import { SeatingOptimizationProvider } from "./features/seating/seatingStore";
 import { VenueWorkspace } from "./features/venue/VenueWorkspace";
 import { VenueProvider } from "./features/venue/venueStore";
+import { ApiTargetProvider } from "./lib/apiTarget";
+
+/** `#/find` is the guest-facing seat lookup (the shared link and QR code); everything else is the owner app. */
+const isLookupRoute = () => window.location.hash.startsWith("#/find");
 
 export default function App() {
   const [section, setSection] = useState<SectionId>("overview");
+  const [lookup, setLookup] = useState(isLookupRoute);
+
+  useEffect(() => {
+    const onHash = () => setLookup(isLookupRoute());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  if (lookup) {
+    // Guests never load the owner stores: the lookup page reads only the published revision.
+    return <GuestLookup onExit={() => { window.location.hash = ""; }} />;
+  }
 
   return (
+    <ApiTargetProvider>
     <VenueProvider>
       {/* Guests nest inside the venue so the 3D view can read both stores. */}
       <GuestProvider>
-      <SeatingOptimizationProvider>
-      <AppShell active={section} onNavigate={setSection}>
-        {section === "overview" && <Dashboard onNavigate={setSection} />}
-        {section === "venue" && <VenueWorkspace />}
-        {section === "guests" && <GuestsPage />}
-        {section === "seating" && <SeatingPlanner onNavigate={setSection} />}
-        {section === "guest-experience" && (
-          <PlannedSection
-            title="Guest experience"
-            checkpoint="C4"
-            summary="Publish the plan and let guests find their own seats."
-            items={[
-              "Draft, review and published states with revision history",
-              "QR / shareable link lookup with an invitation code",
-              "Table and seat result with simplified directions on the venue map",
-            ]}
-          />
-        )}
-        {section === "exports" && (
-          <PlannedSection
-            title="Exports"
-            checkpoint="C4"
-            summary="Operational outputs for the wedding day."
-            items={[
-              "Venue seating chart (PDF)",
-              "Alphabetical guest assignment list (PDF and CSV)",
-              "Table-wise guest list (PDF and CSV)",
-            ]}
-          />
-        )}
-      </AppShell>
-      </SeatingOptimizationProvider>
+        <SeatingOptimizationProvider>
+          <RevisionProvider>
+            <AppShell active={section} onNavigate={setSection}>
+              {section === "overview" && <Dashboard onNavigate={setSection} />}
+              {section === "venue" && <VenueWorkspace />}
+              {section === "guests" && <GuestsPage />}
+              {section === "seating" && <SeatingPlanner onNavigate={setSection} />}
+              {section === "guest-experience" && <PublishPage onNavigate={setSection} onOpenLookup={() => { window.location.hash = "#/find"; }} />}
+              {section === "exports" && <ExportsPage onNavigate={setSection} />}
+            </AppShell>
+          </RevisionProvider>
+        </SeatingOptimizationProvider>
       </GuestProvider>
     </VenueProvider>
+    </ApiTargetProvider>
   );
 }

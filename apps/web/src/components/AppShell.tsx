@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { demoEvent } from "../mocks/demoVenue";
+import { useApiTarget } from "../lib/apiTarget";
 
 export const SECTIONS = [
   { id: "overview", label: "Overview", icon: "◈" },
@@ -19,6 +20,7 @@ interface AppShellProps {
 }
 
 export function AppShell({ active, onNavigate, children }: AppShellProps) {
+  const api = useApiTarget();
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="Main navigation">
@@ -53,7 +55,7 @@ export function AppShell({ active, onNavigate, children }: AppShellProps) {
           </div>
           <div className="header-meta">
             <span className="pill pill-muted" title="Guest and venue data are synthetic and stored in this browser; seating is calculated by the local Node and Python services">
-              Synthetic data · local services
+              Synthetic data · {api.mode === "aws" ? (api.signedInAs ? "AWS API, signed in" : "AWS API, not signed in") : "local services"}
             </span>
             <span className="avatar" aria-label="Signed-in owner (demo)">
               LA
