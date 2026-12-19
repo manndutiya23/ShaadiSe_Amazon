@@ -105,14 +105,14 @@ locals {
               "Lambda.AWSLambdaException",
               "Lambda.SdkClientException",
               "Lambda.TooManyRequestsException",
-              "SnapshotLoadFailure"
+              "Lambda.SnapshotLoadFailure"
             ]
             IntervalSeconds = 2
             MaxAttempts     = 3
             BackoffRate     = 2
           },
           {
-            ErrorEquals     = ["OptimizerFailure"]
+            ErrorEquals     = ["Lambda.OptimizerFailure"]
             IntervalSeconds = 2
             MaxAttempts     = 1
             BackoffRate     = 2
@@ -120,7 +120,7 @@ locals {
         ]
         Catch = [
           {
-            ErrorEquals = ["InvalidOptimizationRequest"]
+            ErrorEquals = ["Lambda.InvalidOptimizationRequest"]
             ResultPath  = "$.error"
             Next        = "InvalidInput"
           },
@@ -140,7 +140,7 @@ locals {
       }
       InvalidInput = {
         Type  = "Fail"
-        Error = "InvalidOptimizationRequest"
+        Error = "Lambda.InvalidOptimizationRequest"
         Cause = "The execution input or referenced snapshot is invalid."
       }
       Failed = {
