@@ -33,7 +33,7 @@
 - The Phase 1 branch's API test run passed 22 tests on 19 Dec 2026. Web/API typecheck and production build also passed.
 - The local in-memory run store is a development adapter; production Lambda uses the AWS implementation.
 
-## C4 — AWS-backed optimization slice (implemented and deployed; end-to-end acceptance pending)
+## C4 — AWS-backed optimization slice (deployed; 10-guest end-to-end smoke passed, target-scale acceptance pending)
 
 ### Deployed components and verified evidence
 
@@ -43,31 +43,40 @@
 - Node `POST /events/{eventId}/optimizations` persists a snapshot/run and starts the Step Functions state machine; `GET /events/{eventId}/optimizations/{runId}` inspects execution status, validates successful output and persists a proposal.
 - The deployed Python optimizer accepts the canonical S3-reference envelope, reads only the event snapshot prefix, verifies SHA-256 and event/run identity, and returns a proposal.
 - The Standard Step Functions state machine is deployed. A manual synthetic S3 snapshot execution `manual-synthetic-smoke-test-3` succeeded independently of Node.
+- **New end-to-end evidence (19 Dec 2026):** real Cognito SRP login succeeded; protected event create/read returned HTTP 201/200. Authenticated `POST /events/17f6bdbd-a2c1-4371-a49d-548ccbc7df02/optimizations` returned HTTP 202 and the first status poll returned `completed`.
+- Node returned a valid proposal for the 10-guest canonical fixture: **10 assigned, 0 unassigned, 0 violations**. Event ID: `17f6bdbd-a2c1-4371-a49d-548ccbc7df02`; venue ID: `91fe3103-fa17-4389-b950-23bb1b3610b0`; optimization run ID: `c7fb1af2-1323-498a-9fca-27eab49e67b5`.
+- This run was initiated by the Node API and exercised the production S3 snapshot, Step Functions, Python optimizer and Node proposal-validation/persistence path. It is an integrated smoke test, not yet a target-scale benchmark.
 - A separate real Lambda test with 450 synthetic guests produced 441 assignments and an approximately 83 KiB result.
 - Node API package was uploaded to the existing Lambda. Root npm install/typecheck/build and all 22 API tests passed. The ZIP was 4,801,182 bytes; SHA-256 is recorded in `docs/AWS_PHASE1_HANDOFF.md`.
 
 ### Remaining C4 work and ownership
 
 **Mann — Node API, Cognito and application persistence**
-1. Use a real Cognito test user to obtain a JWT.
-2. Call protected `PUT /events/{eventId}` and `GET /events/{eventId}`; verify event ownership and DynamoDB persistence.
-3. Call protected `POST /events/{eventId}/optimizations`; verify S3 snapshot upload, run record and Step Functions execution start.
-4. Poll `GET /events/{eventId}/optimizations/{runId}`; verify result validation and proposal persistence/readback in DynamoDB.
-5. Capture the request IDs, execution ARN/status and persisted proposal evidence.
+
+Completed:
+- Real Cognito SRP authentication using the provisioned test owner.
+- Protected event create/read through API Gateway and Node; create returned 201 and read returned 200.
+- Node-started 10-guest optimization; accepted with 202 and completed on the first status poll.
+- Proposal returned by the API: 10 assigned, 0 unassigned, 0 violations.
+
+Remaining:
+1. Completed: direct DynamoDB consistent reads confirm event/run/proposal; `describe-execution` confirms `SUCCEEDED`; S3 `head-object` and version-specific download confirm metadata and matching SHA-256.
+2. Completed: unauthenticated `GET /events/{eventId}` returned HTTP 401 from API Gateway. A second-user ownership-denial test is optional additional coverage.
+3. Capture relevant CloudWatch logs/request IDs and keep the live console configuration aligned with IaC.
 
 **Gandharva — Python optimizer and Step Functions**
-1. Verify the deployed S3-reference loader and workflow still match the canonical `OptimizationExecutionInput` and `OptimizationResult` schemas.
-2. Run representative 400–500 guest cases through Step Functions, not only direct Lambda invocation.
+1. Verify the deployed S3-reference loader and workflow match the canonical `OptimizationExecutionInput` and `OptimizationResult` schemas.
+2. Run representative 400–500 guest cases through Step Functions, preferably using the Node-started path for the final joint run.
 3. Check assigned/unassigned counts, capacity, duplicate guests/chairs, locked table/chair/guest assignments and all hard-constraint violations.
-4. Inspect Step Functions and optimizer CloudWatch logs; resolve workflow/optimizer failures and document one known-good input/output.
+4. Inspect Step Functions and optimizer CloudWatch logs; resolve optimizer/workflow failures and document a known-good large input/output.
 5. Gandharva has a working scoped IAM role; use that role for optimizer/workflow operations. Do not exchange root credentials or access keys.
 
 **Joint acceptance**
-- Run the complete authenticated browser/API → S3 → Step Functions → Python optimizer → Node validation/persistence flow.
+- Extend the successful 10-guest smoke test to a representative 400–500 guest request through Cognito → Node → S3 → Step Functions → Python optimizer → Node validation/proposal persistence.
 - Confirm the final proposal can be read back through the Node API and the result is tied to the correct event/run IDs.
 - Save reproducible evidence and update `docs/PROTOTYPE_STATUS.md`.
 
-**C4 exit:** one repeatable real Cognito-authenticated request completes the workflow with a representative 400–500 guest request, validated output, persisted proposal and traceable logs. Console-started Step Functions executions and unauthenticated health checks do not satisfy this exit.
+**C4 exit:** a repeatable real Cognito-authenticated Node-started run completes for 400–500 guests with valid output, persisted proposal, authorization checks and traceable logs. The 10-guest integrated smoke test is an important first pass but does not by itself satisfy target-scale acceptance.
 
 ## C5 — Differentiators
 
