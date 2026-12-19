@@ -116,6 +116,17 @@ function errorResponse(
   );
 }
 
+function toPublicEvent(event: EventRecord) {
+  return {
+    id: event.id,
+    name: event.name,
+    status: event.status,
+    venueId: event.venueId,
+    createdAt: event.createdAt,
+    updatedAt: event.updatedAt,
+  };
+}
+
 function runStatusUrl(eventId: string, runId: string): string {
   return `/events/${encodeURIComponent(eventId)}/optimizations/${encodeURIComponent(runId)}`;
 }
@@ -219,7 +230,7 @@ export function registerAwsOptimizationRoutes(
       if (existing.venueId !== body.venueId) {
         return errorResponse(context, 409, "EVENT_VENUE_CONFLICT", "The event is already linked to a different venue.");
       }
-      return context.json(existing);
+      return context.json(toPublicEvent(existing));
     }
 
     const timestamp = now().toISOString();
@@ -240,12 +251,12 @@ export function registerAwsOptimizationRoutes(
     if (!created) {
       const winner = await dependencies.store.getEvent(eventId);
       if (winner?.ownerCognitoSub === principal.sub && winner.venueId === body.venueId) {
-        return context.json(winner);
+        return context.json(toPublicEvent(winner));
       }
       return errorResponse(context, 409, "EVENT_ID_CONFLICT", "This event ID is already in use.");
     }
 
-    return context.json(event, 201);
+    return context.json(toPublicEvent(event), 201);
   });
 
   api.get("/events/:eventId", async (context) => {
@@ -257,7 +268,7 @@ export function registerAwsOptimizationRoutes(
     const authorization = await authorizeEvent(context, eventId, dependencies);
     if (isResponse(authorization)) return authorization;
 
-    return context.json(authorization.event);
+    return context.json(toPublicEvent(authorization.event));
   });
 
   api.post("/events/:eventId/optimizations", async (context) => {
@@ -280,6 +291,9 @@ export function registerAwsOptimizationRoutes(
     }
 
     const request = body as OptimizationRequest;
+    if (authorization.event.status === "archived") {
+      return errorResponse(context, 409, "EVENT_ARCHIVED", "Archived events cannot start new optimization runs.");
+    }
     if (request.venueId !== authorization.event.venueId) {
       return errorResponse(context, 409, "VENUE_MISMATCH", "The optimization request does not match this event's venue.");
     }
