@@ -63,7 +63,8 @@ export function buildOptimizationRequest(args: {
   // to its default target (for example the nearest entrance) instead of skipping the rule.
   const objectIds = new Set(args.venue.objects.map((o) => o.id));
   const constraints = args.constraints
-    .filter((c) => c.eventId === args.eventId && c.status !== "rejected")
+    // Rules still waiting for approval (AI proposals) are never sent.
+    .filter((c) => c.eventId === args.eventId && c.status !== "rejected" && c.status !== "pending_approval")
     .map((c) => (c.targetObjectId && !objectIds.has(c.targetObjectId) ? (({ targetObjectId: _dropped, ...rest }) => rest)(c) : c))
     .map((c) => ({ ...c, eventId: targetEventId }));
 

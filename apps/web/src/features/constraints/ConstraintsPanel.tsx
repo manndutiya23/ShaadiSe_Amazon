@@ -12,6 +12,7 @@ import type { Venue } from "../../domain/venue";
 import { useGuestStore } from "../guests/guestStore";
 import { useSeatingOptimization } from "../seating/seatingStore";
 import { useVenueStore } from "../venue/venueStore";
+import { AiRuleAssistant } from "./AiRuleAssistant";
 
 type SubjectKind = "guest" | "family_group";
 
@@ -26,6 +27,8 @@ interface Draft {
   priority: ConstraintPriority;
   description: string;
   descriptionEdited: boolean;
+  /** Kept when editing an AI proposal, so the saved rule still shows where it came from. */
+  source?: SeatingConstraint["source"];
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -71,6 +74,8 @@ export function ConstraintsPanel() {
   const { constraints, saveConstraint, removeConstraint, result } = useSeatingOptimization();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Called after the editor saves an AI proposal, to take it off the preview list.
+  const [afterSave, setAfterSave] = useState<(() => void) | null>(null);
   // "Generate again to apply it" is out of date once a new run finishes.
   const runId = result?.optimizationRunId;
   useEffect(() => setNotice(null), [runId]);
@@ -121,7 +126,8 @@ export function ConstraintsPanel() {
     setNotice(`Added: ${preset.label}. The guest list is captured now; add the rule again after importing more guests.`);
   };
 
-  const edit = (c: SeatingConstraint) => {
+  const edit = (c: SeatingConstraint, done?: () => void) => {
+    setAfterSave(() => done ?? null);
     const info = CONSTRAINT_INFO[c.type];
     setDraft({
       id: c.id,
@@ -134,6 +140,7 @@ export function ConstraintsPanel() {
       priority: c.priority,
       description: c.description,
       descriptionEdited: true,
+      source: c.source,
     });
     setNotice(null);
   };
@@ -170,6 +177,20 @@ export function ConstraintsPanel() {
         </div>
       )}
 
+      {/* Stays mounted while the editor is open, so other pending proposals are not lost. */}
+      {active.length > 0 && (
+        <div hidden={Boolean(draft)}>
+        <AiRuleAssistant
+          eventId={eventId}
+          guests={guests}
+          venue={venue}
+          describeSubjects={(c) => subjectSummary(c.subjectType, c.subjectIds, guestsById)}
+          onApprove={(c) => { saveConstraint(c); setNotice("AI-suggested rule approved. Generate again to apply it."); }}
+          onEdit={(c, done) => edit(c, done)}
+        />
+        </div>
+      )}
+
       {notice && <p className="notice small" role="status">{notice}</p>}
 
       {draft && (
@@ -179,7 +200,7 @@ export function ConstraintsPanel() {
           guests={active}
           guestsById={guestsById}
           venue={venue}
-          onCancel={() => setDraft(null)}
+          onCancel={() => { setDraft(null); setAfterSave(null); }}
           onSave={(d) => {
             const info = CONSTRAINT_INFO[d.type];
             const parameters: Record<string, unknown> = {};
@@ -193,12 +214,15 @@ export function ConstraintsPanel() {
               subjectIds: d.subjectIds,
               ...(info.defaultTargets && d.targetObjectId ? { targetObjectId: d.targetObjectId } : {}),
               priority: d.priority,
-              source: existing?.source ?? "manual",
+              source: d.source ?? existing?.source ?? "manual",
               description: (d.description.trim() || autoDescription(d, guestsById, venue)).slice(0, 500),
               ...(Object.keys(parameters).length ? { parameters } : {}),
             }, d.id));
             setDraft(null);
-            setNotice(d.id ? "Rule updated. Generate again to apply it." : "Rule added. Generate again to apply it.");
+            const fromAi = afterSave !== null;
+            afterSave?.();
+            setAfterSave(null);
+            setNotice(fromAi ? "AI-suggested rule approved with your edits. Generate again to apply it." : d.id ? "Rule updated. Generate again to apply it." : "Rule added. Generate again to apply it.");
           }}
         />
       )}
@@ -216,7 +240,7 @@ export function ConstraintsPanel() {
                   <span className="muted small">
                     {CONSTRAINT_INFO[c.type].label} · {subjectSummary(c.subjectType, c.subjectIds, guestsById)}
                     {target ? ` · ${target.label ?? target.type}` : ""}
-                    {c.source === "preset" ? " · quick rule" : ""}
+                    {c.source === "preset" ? " · quick rule" : c.source === "ai" ? " · suggested by AI, approved by you" : ""}
                   </span>
                   {missingTarget && <span className="small text-warning">The object this rule pointed at was removed; the nearest matching object is used instead.</span>}
                   {missingGuests > 0 && <span className="small text-warning">{plural(missingGuests, "guest")} in this rule no longer exist and will be ignored.</span>}
