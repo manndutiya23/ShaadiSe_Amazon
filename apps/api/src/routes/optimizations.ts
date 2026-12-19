@@ -13,7 +13,7 @@ type OptimizationRun = {
   error?: { code: string; message: string };
 };
 
-type OptimizationRequest = Record<string, unknown> & {
+export type OptimizationRequest = Record<string, unknown> & {
   schemaVersion: "1.0";
   optimizationRunId: string;
   eventId: string;
@@ -34,7 +34,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isOptimizationRequest(value: unknown, eventId: string): value is OptimizationRequest {
+export function isOptimizationRequest(value: unknown, eventId: string): value is OptimizationRequest {
   if (
     !isRecord(value) ||
     value.schemaVersion !== "1.0" ||
@@ -62,7 +62,7 @@ function isOptimizationRequest(value: unknown, eventId: string): value is Optimi
   );
 }
 
-function isOptimizationResult(
+export function isOptimizationResult(
   value: unknown,
   expected: { optimizationRunId: string; eventId: string },
 ): value is Record<string, unknown> {
@@ -85,7 +85,7 @@ function isOptimizationResult(
  * invariants that protect the product from displaying an internally
  * contradictory seating proposal.
  */
-function hasValidAssignments(
+export function hasValidAssignments(
   request: OptimizationRequest,
   result: Record<string, unknown>,
 ): boolean {
@@ -150,7 +150,7 @@ function hasValidAssignments(
   return true;
 }
 
-function hasPreservedLockedAssignments(
+export function hasPreservedLockedAssignments(
   request: OptimizationRequest,
   result: Record<string, unknown>,
 ): boolean {
