@@ -30,7 +30,7 @@ done
 
 rm -rf "$STAGE_ROOT"
 mkdir -p "$STAGE_ROOT" "$ZIP_ROOT"
-cp "${API_DIST}"/*.js "$STAGE_ROOT/"
+cp -R "${API_DIST}/." "$STAGE_ROOT/"
 
 # The Lambda entry imports Hono and @hono/aws-lambda only.
 # Exclude the local server and development dependencies.
