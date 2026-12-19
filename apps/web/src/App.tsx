@@ -2,6 +2,8 @@ import { useState } from "react";
 import { AppShell, type SectionId } from "./components/AppShell";
 import { PlannedSection } from "./components/PlannedSection";
 import { Dashboard } from "./features/dashboard/Dashboard";
+import { GuestProvider } from "./features/guests/guestStore";
+import { GuestsPage } from "./features/guests/GuestsPage";
 import { VenueWorkspace } from "./features/venue/VenueWorkspace";
 import { VenueProvider } from "./features/venue/venueStore";
 
@@ -10,22 +12,12 @@ export default function App() {
 
   return (
     <VenueProvider>
+      {/* Guests nest inside the venue so the 3D view can read both stores. */}
+      <GuestProvider>
       <AppShell active={section} onNavigate={setSection}>
         {section === "overview" && <Dashboard onNavigate={setSection} />}
         {section === "venue" && <VenueWorkspace />}
-        {section === "guests" && (
-          <PlannedSection
-            title="Guests"
-            checkpoint="C2"
-            summary="Bring in 400–500 guests and keep the list clean."
-            items={[
-              "CSV upload with downloadable template and column mapping",
-              "Row-level validation errors and duplicate warnings",
-              "Search, filters, family groups, dietary and age-group badges",
-              "Add, edit and cancel individual guests",
-            ]}
-          />
-        )}
+        {section === "guests" && <GuestsPage />}
         {section === "seating" && (
           <PlannedSection
             title="Seating planner"
@@ -64,6 +56,7 @@ export default function App() {
           />
         )}
       </AppShell>
+      </GuestProvider>
     </VenueProvider>
   );
 }

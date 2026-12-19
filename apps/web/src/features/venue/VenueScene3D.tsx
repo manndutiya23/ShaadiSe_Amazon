@@ -4,7 +4,10 @@ import { memo, useEffect, useMemo, useRef, useState, type ComponentRef, type Rea
 import * as THREE from "three";
 import { toWorld, toWorldRotationY } from "../../domain/geometry";
 import type { Chair, SeatingTable, Venue, VenueObject } from "../../domain/venue";
+import { usePreviewSeating, type PreviewSeating } from "../seating/previewSeating";
+import { GuestFigurines } from "./GuestFigurines";
 import { OBJECT_DEFAULTS } from "./objectStyles";
+import { Label } from "./SceneLabel";
 import { useVenueStore, type Selection } from "./venueStore";
 
 type Kind = "table" | "object";
@@ -46,40 +49,6 @@ function objectMaterial(object: VenueObject, selected: boolean) {
       emissive={selected ? "#8a6420" : "#000000"}
       emissiveIntensity={selected ? 0.5 : 0}
     />
-  );
-}
-
-function makeLabelTexture(text: string) {
-  const canvas = document.createElement("canvas");
-  const context = canvas.getContext("2d")!;
-  const font = "500 44px Inter, system-ui, sans-serif";
-  context.font = font;
-  const padX = 22;
-  canvas.width = Math.ceil(context.measureText(text).width + padX * 2);
-  canvas.height = 76;
-  context.font = font; // resizing the canvas resets its state
-  context.fillStyle = "rgba(18, 16, 13, 0.85)";
-  context.beginPath();
-  context.roundRect(0, 0, canvas.width, canvas.height, 16);
-  context.fill();
-  context.fillStyle = "#f3e6cc";
-  context.textBaseline = "middle";
-  context.fillText(text, padX, canvas.height / 2 + 2);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
-
-/** Camera-facing text label drawn into a texture (no DOM overlay). */
-function Label({ text, height, size = 0.9 }: { text: string; height: number; size?: number }) {
-  const texture = useMemo(() => makeLabelTexture(text), [text]);
-  useEffect(() => () => texture.dispose(), [texture]);
-  const aspect = (texture.image as HTMLCanvasElement).width / (texture.image as HTMLCanvasElement).height;
-  return (
-    <sprite position={[0, height, 0]} scale={[size * aspect, size, 1]} renderOrder={10}>
-      <spriteMaterial map={texture} transparent depthTest={false} />
-    </sprite>
   );
 }
 
@@ -421,7 +390,21 @@ function WalkRig({ venue, resetToken }: { venue: Venue; resetToken: number }) {
   return <PointerLockControls selector="#walk-look-button" />;
 }
 
-function SceneContents({ venue, selection, onSelect, mode, resetToken }: { venue: Venue; selection: Selection; onSelect: OnSelect; mode: "orbit" | "walk"; resetToken: number }) {
+function SceneContents({
+  venue,
+  selection,
+  onSelect,
+  mode,
+  resetToken,
+  seating,
+}: {
+  venue: Venue;
+  selection: Selection;
+  onSelect: OnSelect;
+  mode: "orbit" | "walk";
+  resetToken: number;
+  seating: PreviewSeating | null;
+}) {
   return (
     <>
       <color attach="background" args={["#17130f"]} />
@@ -434,6 +417,14 @@ function SceneContents({ venue, selection, onSelect, mode, resetToken }: { venue
       {venue.tables.map((table) => (
         <TableMesh key={table.id} table={table} selected={selection?.id === table.id} onSelect={onSelect} />
       ))}
+      {seating && (
+        <GuestFigurines
+          seating={seating}
+          selectedTableId={selection?.kind === "table" ? selection.id : null}
+          mode={mode}
+          onSelectTable={(id) => onSelect("table", id)}
+        />
+      )}
       {mode === "orbit" ? <OrbitRig venue={venue} resetToken={resetToken} /> : <WalkRig venue={venue} resetToken={resetToken} />}
     </>
   );
@@ -443,8 +434,11 @@ export function VenueScene3D() {
   const { venue, selection, dispatch } = useVenueStore();
   const [mode, setMode] = useState<"orbit" | "walk">("orbit");
   const [resetToken, setResetToken] = useState(0);
+  const [showGuests, setShowGuests] = useState(true);
+  const seating = usePreviewSeating();
   const onSelect = useMemo<OnSelect>(() => (kind, id) => dispatch({ type: "select", selection: { kind, id } }), [dispatch]);
   if (!venue) return null;
+  const activeGuests = seating ? seating.seated.length + seating.unseated.length : 0;
 
   return (
     <div className="scene3d">
@@ -454,8 +448,22 @@ export function VenueScene3D() {
         camera={{ fov: 50, near: 0.1, far: 600, position: overview(venue).position.toArray() }}
         onPointerMissed={() => mode === "orbit" && dispatch({ type: "select", selection: null })}
       >
-        <SceneContents venue={venue} selection={selection} onSelect={onSelect} mode={mode} resetToken={resetToken} />
+        <SceneContents venue={venue} selection={selection} onSelect={onSelect} mode={mode} resetToken={resetToken} seating={showGuests ? seating : null} />
       </Canvas>
+
+      {seating && (
+        <div className="seating-badge" role="status">
+          <span>
+            <strong>Preview seating · not optimised</strong>
+            <span className="tabular">
+              {seating.seated.length} of {activeGuests} guests placed{seating.unseated.length > 0 ? ` · ${seating.unseated.length} without a seat` : ""}
+            </span>
+          </span>
+          <button type="button" className="btn btn-ghost btn-small" aria-pressed={showGuests} onClick={() => setShowGuests((v) => !v)}>
+            {showGuests ? "Hide guests" : "Show guests"}
+          </button>
+        </div>
+      )}
 
       <div className="scene-controls" role="toolbar" aria-label="3D view controls">
         <div className="segmented segmented-small" role="group" aria-label="Camera mode">
@@ -477,8 +485,8 @@ export function VenueScene3D() {
       </div>
       <p className="scene-hint">
         {mode === "orbit"
-          ? "Same layout as the 2D plan · drag to orbit · scroll to zoom · right-drag to pan · click a table to select it"
-          : "W A S D or ↑ ↓ to walk · ← → to turn · Shift to hurry · Mouse look locks the pointer (Esc releases)"}
+          ? `Same layout as the 2D plan · drag to orbit · scroll to zoom · right-drag to pan · click a table${seating ? " or guest" : ""} to select it${seating ? " and see names" : ""}`
+          : `W A S D or ↑ ↓ to walk · ← → to turn · Shift to hurry · Mouse look locks the pointer (Esc releases)${seating ? " · names appear as you walk past" : ""}`}
       </p>
       <span className="view-badge">3D walkthrough</span>
     </div>
