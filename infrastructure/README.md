@@ -15,14 +15,15 @@ Owner: Mann. Terraform is the source of truth for provisioned AWS resources.
 
 ## Phase 1: safely plan the Terraform baseline (WSL2 / Ubuntu)
 
-The current `shaadise-admin` profile resolves to the AWS account root principal. This is a temporary, time-boxed hackathon exception, not a recommended operating model. The plan script rejects root by default; the team explicitly opted in with `ALLOW_ROOT_TERRAFORM=1`. Use that override only for this hackathon, verify the pinned account ID and inspect every saved plan before applying. Replace this with a least-privilege IAM role after the hackathon.
+The current `shaadise-admin` profile resolves to the AWS account root principal. This is a temporary, time-boxed hackathon exception, not a recommended operating model. The plan script rejects root by default; set `ALLOW_ROOT_TERRAFORM=1` explicitly to use it for this hackathon. Verify the pinned account ID and inspect every saved plan before applying. Replace this with a least-privilege IAM role after the hackathon.
 
 The remote backend is pinned to account `962424860176` in `backend.tf`. Keep the local, untracked `terraform.tfvars` aligned with this account and do not change the backend bucket or key.
 
 From the repository root:
 
 ```bash
-export AWS_PROFILE="shaadise-terraform"
+export AWS_PROFILE="shaadise-admin"
+export ALLOW_ROOT_TERRAFORM=1
 aws sts get-caller-identity
 ```
 
@@ -40,7 +41,7 @@ Run the guarded plan script:
 bash scripts/plan-aws-baseline.sh
 ```
 
-It verifies the AWS account and non-root principal, initializes the remote backend, checks that the existing state/application buckets and optimizer role/log group are tracked in Terraform state, builds the Node API Lambda ZIP, runs Terraform formatting/validation, creates a saved plan, and blocks deletion/replacement of protected resources. **It never applies changes.**
+It verifies the AWS account and caller identity (root is accepted only when the explicit hackathon override is set), initializes the remote backend, checks that the existing state/application buckets and optimizer role/log group are tracked in Terraform state, builds the Node API Lambda ZIP, runs Terraform formatting/validation, creates a saved plan, and blocks deletion/replacement of protected resources. **It never applies changes.**
 
 The baseline resources above were already present during the 2026-12-19 Terraform refresh. The saved plan showed only an in-place update to `aws_lambda_function.api`, with no resources to add or destroy. Do not expect Terraform to recreate the S3 buckets, DynamoDB table, Cognito pool, or API Gateway.
 
