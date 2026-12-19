@@ -36,7 +36,7 @@ These routes and their in-memory run store are local C3 scaffolding only. They a
 
 ## Production AWS routes
 
-The following production routes are implemented on the Phase 1 branch. They become live only after the API Lambda ZIP, environment variables and IAM policy are deployed.
+The following production routes are implemented in the Phase 1 branch and the updated Lambda ZIP is deployed to `shaadise-api` (19 Dec 2026). API Gateway `GET /health` returned HTTP 200. The protected event/optimization routes and live AWS persistence are implemented but still need the first real Cognito-authenticated end-to-end acceptance run.
 
 The Lambda handler in `src/lambda.ts` uses `src/aws-app.ts`, not the local in-memory app. API Gateway's Cognito JWT authorizer validates the bearer token. The original API Gateway event is available to Hono routes, which read the verified `sub` claim and enforce event ownership or coordinator membership.
 
@@ -62,9 +62,11 @@ Required Lambda environment variables:
 - `SHAADISE_BUCKET_NAME`
 - `SHAADISE_OPTIMIZATION_STATE_MACHINE_ARN`
 
-The Terraform change scopes the API Lambda role to GetItem/PutItem on the application table, GetObject/PutObject on the event snapshot namespace, and StartExecution/DescribeExecution for the optimization state machine. The corresponding IAM policy still needs to be deployed.
+The Terraform change scopes the API Lambda role to GetItem/PutItem on the application table, GetObject/PutObject/GetObjectVersion on the event snapshot namespace, and StartExecution/DescribeExecution for the optimization state machine. The team reports that the matching IAM permissions and required environment variables have been applied through the AWS Console; confirm them during the first authenticated request and reconcile console changes with Terraform before any subsequent apply.
 
-**Current boundary:** this production slice connects authenticated event ownership, S3 snapshots, DynamoDB run/proposal records and Step Functions. Guest/venue CRUD, CSV ingestion, coordinator invitation/revocation, manual seating edits, publishing, exports and Bedrock routes remain separate work.
+**Current boundary:** the production orchestration slice is implemented and deployed, but its protected live path has not yet been exercised end-to-end. Guest/venue CRUD beyond the event metadata route, CSV ingestion, coordinator invitation/revocation, manual seating edits, publishing, exports and Bedrock routes remain separate work.
+
+The deployed API's public health route was checked on 19 Dec 2026 and returned HTTP 200. The root workspace passed `npm ci`, typecheck and production build; 22 API tests passed. See `docs/AWS_PHASE1_HANDOFF.md` for the package SHA-256, current evidence and remaining acceptance test.
 
 ## Request tracing and errors
 
