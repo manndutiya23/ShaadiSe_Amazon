@@ -44,15 +44,21 @@ Hono 5 — Node.js 26 application API (AWS Lambda)
                             natural-language → candidate constraints
 
 AWS Step Functions Standard — optimization workflow
-  ├── Validate request (Lambda task)
-  ├── Invoke Python optimizer Lambda
-  ├── Validate optimizer output (Lambda task)
-  ├── Persist proposal through Node-owned application logic
-  └── Complete/fail with structured status
+  ├── Invoke Python optimizer Lambda with S3 reference
+  ├── Retry transient invocation / snapshot-load errors
+  └── Return proposal or fail with a structured error
           │
           ▼
 Python 3.14 + FastAPI optimizer (AWS Lambda + Mangum)
-  └── deterministic constraint + spatial optimization
+  ├── Load + verify the event-scoped S3 snapshot
+  ├── Validate request and result against canonical schemas
+  └── Deterministic constraint + spatial optimization
+
+Node API (caller / proposal owner)
+  ├── Authenticate and authorize event membership
+  ├── Persist immutable request snapshot in S3
+  ├── Start and inspect Step Functions execution
+  └── Validate + persist returned proposal in DynamoDB / S3
 
 S3 ObjectCreated → CSV ingestion Lambda → DynamoDB
 CloudWatch → logs, metrics and execution visibility
@@ -60,11 +66,11 @@ CloudWatch → logs, metrics and execution visibility
 
 ## Request and execution boundaries
 
-1. Node authenticates and authorizes the caller, validates event/snapshot context, creates an optimization run and starts Step Functions.
-2. The workflow validates the request and invokes the Python optimizer Lambda.
-3. The optimizer returns a proposal, violations, explanations and changed guest IDs. It does not persist or publish anything.
-4. Workflow tasks validate the output and persist the proposal through Node-owned application logic.
-5. Node exposes status and results. The frontend polls while the workflow runs; publication remains a separate human-approved action.
+1. Node must authenticate and authorize the caller, build the request from approved event data, create an immutable S3 snapshot, and start Step Functions with an `OptimizationExecutionInput` reference.
+2. Step Functions invokes the Python optimizer Lambda with that reference. The Lambda loads the event-scoped S3 object, verifies its digest and event/run identity, validates the request, runs the solver, and validates the result.
+3. Step Functions returns the proposal result or a terminal error; it does not persist application state.
+4. Node validates and persists the result as a proposal in DynamoDB/S3 and exposes run status/results to the frontend.
+5. Publication remains a separate human-approved action.
 
 Optimization is asynchronous: the API returns `202 Accepted` with an optimization run ID/status reference rather than holding an HTTP request open. Store large request/result snapshots in S3 and pass object references through the workflow rather than moving full guest datasets through every state transition.
 
@@ -79,8 +85,8 @@ Optimization is asynchronous: the API returns `202 Accepted` with an optimizatio
 | DynamoDB | Event-scoped application state |
 | S3 | CSV uploads, exports, assets and larger workflow snapshots |
 | Python 3.14 Lambda (FastAPI/Mangum) | Run the deterministic optimizer |
-| Other Lambda tasks | CSV ingestion, request/result validation and workflow task handling |
-| Step Functions Standard | Orchestrate validation → optimizer → validation → proposal persistence |
+| Other Lambda tasks | CSV ingestion and any future independently deployed application tasks |
+| Step Functions Standard | Invoke optimizer from an S3 reference, retry transient failures, return proposal result |
 | Bedrock | Natural-language instruction → pending structured constraint preview |
 | CloudWatch | Logs, metrics and operational visibility |
 
