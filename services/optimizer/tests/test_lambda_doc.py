@@ -43,12 +43,9 @@ def test_the_state_example_names_the_errors_the_handler_really_raises():
     state = example("state")
     named = {e for rule in state["Retry"] + state["Catch"] for e in rule["ErrorEquals"]}
 
-    assert {
-        f"Lambda.{InvalidOptimizationRequest.__name__}",
-        f"Lambda.{OptimizerFailure.__name__}",
-    } <= named
+    assert {InvalidOptimizationRequest.__name__, OptimizerFailure.__name__} <= named
     retried = {e for rule in state["Retry"] for e in rule["ErrorEquals"]}
-    assert f"Lambda.{InvalidOptimizationRequest.__name__}" not in retried  # bad input can never succeed on retry
+    assert InvalidOptimizationRequest.__name__ not in retried  # bad input can never succeed on retry
 
 
 def test_documented_handler_and_settings_match_the_build():
