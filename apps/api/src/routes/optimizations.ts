@@ -150,6 +150,73 @@ function hasValidAssignments(
   return true;
 }
 
+function hasPreservedLockedAssignments(
+  request: OptimizationRequest,
+  result: Record<string, unknown>,
+): boolean {
+  const guestsById = new Map(
+    request.guests
+      .filter((guest): guest is Record<string, unknown> => isRecord(guest) && typeof guest.id === "string")
+      .map((guest) => [String(guest.id), guest]),
+  );
+  const tables = request.venue.tables;
+  if (!Array.isArray(tables)) return false;
+
+  const tablesById = new Map(
+    tables
+      .filter((table): table is Record<string, unknown> => isRecord(table) && typeof table.id === "string")
+      .map((table) => [String(table.id), table]),
+  );
+  const assignmentsByGuest = new Map(
+    (result.assignments as unknown[])
+      .filter((assignment): assignment is Record<string, unknown> => isRecord(assignment))
+      .map((assignment) => [String(assignment.guestId), assignment]),
+  );
+  const overflowGuests = new Set<string>();
+
+  for (const violation of result.violations as unknown[]) {
+    if (isRecord(violation) && violation.code === "LOCKED_OVER_CAPACITY" && Array.isArray(violation.affectedGuestIds)) {
+      for (const guestId of violation.affectedGuestIds) {
+        if (typeof guestId === "string") overflowGuests.add(guestId);
+      }
+    }
+  }
+
+  for (const existing of request.existingAssignments) {
+    if (
+      !isRecord(existing) ||
+      typeof existing.guestId !== "string" ||
+      typeof existing.tableId !== "string"
+    ) {
+      continue;
+    }
+
+    const table = tablesById.get(existing.tableId);
+    const guest = guestsById.get(existing.guestId);
+    if (!table || !guest || guest.status !== "active") continue;
+
+    const chairLocked =
+      typeof existing.chairId === "string" &&
+      Array.isArray(table.chairs) &&
+      table.chairs.some((chair) => isRecord(chair) && chair.id === existing.chairId && chair.locked === true);
+    const isLocked = existing.locked === true || table.locked === true || chairLocked;
+    if (!isLocked || overflowGuests.has(existing.guestId)) continue;
+
+    const returned = assignmentsByGuest.get(existing.guestId);
+    if (
+      !returned ||
+      returned.tableId !== existing.tableId ||
+      returned.chairId !== existing.chairId ||
+      returned.locked !== existing.locked ||
+      returned.source !== existing.source
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 function errorResponse(
   context: Context<AppEnv>,
   status: 400 | 404 | 503,
@@ -280,6 +347,12 @@ export function registerOptimizationRoutes(
         throw new OptimizerInvocationError(
           "OPTIMIZER_INVALID_ASSIGNMENTS",
           "The optimizer returned assignments that violate guest, chair or table-capacity rules.",
+        );
+      }
+      if (!hasPreservedLockedAssignments(request, result)) {
+        throw new OptimizerInvocationError(
+          "OPTIMIZER_LOCK_NOT_PRESERVED",
+          "The optimizer changed an existing locked guest, table or chair assignment.",
         );
       }
       return result;

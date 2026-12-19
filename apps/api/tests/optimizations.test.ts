@@ -242,6 +242,28 @@ test("Node rejects assignments for cancelled guests", async () => {
   ], request);
 });
 
+test("Node rejects an optimizer response that moves a locked table assignment", async () => {
+  const request = optimizationRequest();
+  request.venue.tables[0].locked = true;
+  request.existingAssignments = [
+    { guestId: GUEST_ID, tableId: TABLE_ID, chairId: CHAIR_ID, locked: false, source: "manual" },
+  ];
+  await assertProposalRejected([
+    { guestId: GUEST_ID, tableId: SECOND_TABLE_ID, chairId: SECOND_CHAIR_ID, locked: false, source: "manual" },
+  ], request);
+});
+
+test("Node requires a chair-locked assignment to retain its original chair", async () => {
+  const request = optimizationRequest();
+  request.venue.tables[0].chairs[0].locked = true;
+  request.existingAssignments = [
+    { guestId: GUEST_ID, tableId: TABLE_ID, chairId: CHAIR_ID, locked: false, source: "manual" },
+  ];
+  await assertProposalRejected([
+    { guestId: GUEST_ID, tableId: TABLE_ID, chairId: SECOND_CHAIR_ID, locked: false, source: "manual" },
+  ], request);
+});
+
 test("Node rejects assignments to unknown tables", async () => {
   await assertProposalRejected([
     { guestId: GUEST_ID, tableId: "50000000-0000-4000-8000-000000000199", locked: false, source: "optimizer" },
