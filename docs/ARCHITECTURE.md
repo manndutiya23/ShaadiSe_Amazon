@@ -10,7 +10,7 @@ The browser calls the Node application API through API Gateway HTTP API in AWS. 
 
 Node.js 26 + TypeScript remains the application backend and authorization boundary. Hono 5 defines the HTTP API; `@hono/node-server` serves it locally and `@hono/aws-lambda` adapts the same Hono app for AWS Lambda.
 
-The deterministic Python 3.14 + FastAPI optimizer runs as a Python Lambda function through Mangum. It receives a versioned optimization request, computes a proposal and returns structured results. It never writes application state directly and has no DynamoDB write credentials.
+The deterministic Python 3.14 + FastAPI optimizer runs as a Python Lambda function through Mangum. In the AWS workflow it receives a versioned S3 snapshot reference, loads and validates the canonical optimization request, computes a proposal and returns structured results. Its backwards-compatible inline request path remains available for direct invocation and local testing. It never writes application state directly and has no DynamoDB write credentials.
 
 ## Architecture A — serverless deployment
 
