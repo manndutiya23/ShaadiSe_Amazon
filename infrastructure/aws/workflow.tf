@@ -119,9 +119,9 @@ locals {
               "Lambda.AWSLambdaException",
               "Lambda.SdkClientException",
               "Lambda.TooManyRequestsException",
-              "Lambda.ClientExecutionTimeoutException",
               "Lambda.Unknown",
               "Sandbox.Timedout",
+              "States.Timeout",
               "SnapshotLoadFailure"
             ]
             IntervalSeconds = 2
