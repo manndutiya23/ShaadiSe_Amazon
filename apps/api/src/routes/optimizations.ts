@@ -1,0 +1,305 @@
+import type { Context, Hono } from "hono";
+import type { AppEnv } from "../app.js";
+
+type OptimizationRunStatus = "accepted" | "running" | "completed" | "failed";
+
+type OptimizationRun = {
+  optimizationRunId: string;
+  eventId: string;
+  status: OptimizationRunStatus;
+  createdAt: string;
+  updatedAt: string;
+  result?: Record<string, unknown>;
+  error?: { code: string; message: string };
+};
+
+type OptimizationRequest = Record<string, unknown> & {
+  schemaVersion: "1.0";
+  optimizationRunId: string;
+  eventId: string;
+};
+
+type OptimizationRouteOptions = {
+  optimizerBaseUrl?: string;
+  timeoutMs?: number;
+  maxRuns?: number;
+  fetcher?: typeof fetch;
+  now?: () => Date;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isOptimizationRequest(value: unknown, eventId: string): value is OptimizationRequest {
+  return (
+    isRecord(value) &&
+    value.schemaVersion === "1.0" &&
+    typeof value.optimizationRunId === "string" &&
+    value.optimizationRunId.length > 0 &&
+    value.eventId === eventId &&
+    typeof value.venueId === "string" &&
+    Array.isArray(value.guests) &&
+    isRecord(value.venue) &&
+    Array.isArray(value.constraints) &&
+    Array.isArray(value.existingAssignments) &&
+    typeof value.mode === "string"
+  );
+}
+
+function isOptimizationResult(
+  value: unknown,
+  expected: { optimizationRunId: string; eventId: string },
+): value is Record<string, unknown> {
+  return (
+    isRecord(value) &&
+    value.schemaVersion === "1.0" &&
+    value.optimizationRunId === expected.optimizationRunId &&
+    value.eventId === expected.eventId &&
+    ["completed", "infeasible", "failed"].includes(String(value.status)) &&
+    Array.isArray(value.assignments) &&
+    Array.isArray(value.violations) &&
+    Array.isArray(value.explanations) &&
+    Array.isArray(value.changedGuestIds) &&
+    typeof value.generatedAt === "string"
+  );
+}
+
+function errorResponse(
+  context: Context<AppEnv>,
+  status: 400 | 404 | 503,
+  code: string,
+  message: string,
+) {
+  const requestId = context.get("requestId");
+  return context.json(
+    { error: { code, message, details: [] }, requestId },
+    status,
+    { "X-Request-Id": requestId },
+  );
+}
+
+class InMemoryOptimizationRunStore {
+  private readonly runs = new Map<string, OptimizationRun>();
+
+  constructor(private readonly maxRuns: number) {}
+
+  get(eventId: string, runId: string): OptimizationRun | undefined {
+    return this.runs.get(this.key(eventId, runId));
+  }
+
+  create(run: OptimizationRun): boolean {
+    const key = this.key(run.eventId, run.optimizationRunId);
+    if (this.runs.has(key)) return true;
+
+    if (this.runs.size >= this.maxRuns) {
+      const terminal = [...this.runs.entries()].find(
+        ([, item]) => item.status === "completed" || item.status === "failed",
+      );
+      if (terminal) this.runs.delete(terminal[0]);
+    }
+
+    if (this.runs.size >= this.maxRuns) return false;
+    this.runs.set(key, run);
+    return true;
+  }
+
+  update(eventId: string, runId: string, patch: Partial<OptimizationRun>): void {
+    const key = this.key(eventId, runId);
+    const current = this.runs.get(key);
+    if (current) this.runs.set(key, { ...current, ...patch });
+  }
+
+  private key(eventId: string, runId: string): string {
+    return `${eventId}:${runId}`;
+  }
+}
+
+class OptimizerInvocationError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "OptimizerInvocationError";
+  }
+}
+
+/**
+ * Local C3 adapter: Node calls FastAPI and keeps run state in process memory.
+ * This route is deliberately not mounted in the AWS Lambda runtime; C4 replaces
+ * this adapter with Step Functions and durable run storage.
+ */
+export function registerOptimizationRoutes(
+  api: Hono<AppEnv>,
+  options: OptimizationRouteOptions = {},
+): void {
+  const optimizerBaseUrl =
+    options.optimizerBaseUrl ?? process.env.OPTIMIZER_BASE_URL ?? "http://127.0.0.1:8000";
+  const timeoutMs = options.timeoutMs ?? 30_000;
+  const fetcher = options.fetcher ?? fetch;
+  const now = options.now ?? (() => new Date());
+  const store = new InMemoryOptimizationRunStore(options.maxRuns ?? 500);
+
+  async function callOptimizer(request: OptimizationRequest): Promise<Record<string, unknown>> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      let response: Response;
+      try {
+        response = await fetcher(`${optimizerBaseUrl.replace(/\/$/, "")}/v1/optimize`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request),
+          signal: controller.signal,
+        });
+      } catch (error) {
+        if (controller.signal.aborted) {
+          throw new OptimizerInvocationError(
+            "OPTIMIZER_TIMEOUT",
+            "The seating optimizer did not respond before the request timed out.",
+          );
+        }
+        throw new OptimizerInvocationError(
+          "OPTIMIZER_UNAVAILABLE",
+          "The seating optimizer could not be reached.",
+        );
+      }
+
+      if (response.status === 400) {
+        throw new OptimizerInvocationError(
+          "OPTIMIZER_VALIDATION_ERROR",
+          "The optimizer rejected the request. Check the guest, venue and constraint data.",
+        );
+      }
+      if (!response.ok) {
+        throw new OptimizerInvocationError(
+          "OPTIMIZER_FAILED",
+          "The seating optimizer could not complete this run.",
+        );
+      }
+
+      const result: unknown = await response.json().catch(() => null);
+      if (
+        !isOptimizationResult(result, {
+          optimizationRunId: request.optimizationRunId,
+          eventId: request.eventId,
+        })
+      ) {
+        throw new OptimizerInvocationError(
+          "OPTIMIZER_INVALID_RESPONSE",
+          "The optimizer returned a result that did not match the expected contract.",
+        );
+      }
+      return result;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async function execute(request: OptimizationRequest): Promise<void> {
+    const { eventId, optimizationRunId } = request;
+    store.update(eventId, optimizationRunId, {
+      status: "running",
+      updatedAt: now().toISOString(),
+    });
+
+    try {
+      const result = await callOptimizer(request);
+      store.update(eventId, optimizationRunId, {
+        status: "completed",
+        result,
+        updatedAt: now().toISOString(),
+      });
+    } catch (error) {
+      const safeError =
+        error instanceof OptimizerInvocationError
+          ? { code: error.code, message: error.message }
+          : {
+              code: "OPTIMIZER_FAILED",
+              message: "The seating optimizer could not complete this run.",
+            };
+      console.error(
+        JSON.stringify({
+          level: "error",
+          event: "optimization_run_failed",
+          eventId,
+          optimizationRunId,
+          errorName: error instanceof Error ? error.name : "UnknownError",
+        }),
+      );
+      store.update(eventId, optimizationRunId, {
+        status: "failed",
+        error: safeError,
+        updatedAt: now().toISOString(),
+      });
+    }
+  }
+
+  api.post("/events/:eventId/optimizations", async (context) => {
+    const eventId = context.req.param("eventId");
+    const body: unknown = await context.req.json().catch(() => null);
+
+    if (!isOptimizationRequest(body, eventId)) {
+      return errorResponse(
+        context,
+        400,
+        "VALIDATION_ERROR",
+        "The request must contain a valid OptimizationRequest for this event.",
+      );
+    }
+
+    const request = body;
+    const { optimizationRunId } = request;
+    const statusUrl = `/events/${encodeURIComponent(eventId)}/optimizations/${encodeURIComponent(optimizationRunId)}`;
+    const existing = store.get(eventId, optimizationRunId);
+
+    if (!existing) {
+      const timestamp = now().toISOString();
+      const created = store.create({
+        optimizationRunId,
+        eventId,
+        status: "accepted",
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      });
+      if (!created) {
+        return errorResponse(
+          context,
+          503,
+          "OPTIMIZATION_CAPACITY_REACHED",
+          "Too many optimization runs are active in this local service. Try again after one finishes.",
+        );
+      }
+      void execute(request);
+    }
+
+    return context.json(
+      {
+        optimizationRunId,
+        eventId,
+        status: existing?.status ?? "accepted",
+        statusUrl,
+      },
+      202,
+      { Location: statusUrl },
+    );
+  });
+
+  api.get("/events/:eventId/optimizations/:runId", (context) => {
+    const eventId = context.req.param("eventId");
+    const runId = context.req.param("runId");
+    const run = store.get(eventId, runId);
+
+    if (!run) {
+      return errorResponse(
+        context,
+        404,
+        "NOT_FOUND",
+        "The requested optimization run was not found.",
+      );
+    }
+
+    return context.json(run);
+  });
+}
