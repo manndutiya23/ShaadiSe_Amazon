@@ -7,10 +7,16 @@ Contracts stay in `packages/contracts/schemas/`; if this file and a schema disag
 
 | | |
 |---|---|
-| Optimizer deployed | Yes, manually in `ap-south-1`. Existing baseline invocations include a synthetic 450-guest case (see `PROGRESS.md`). |
-| S3-reference loader | Implemented in source on the AWS workflow feature branch; requires a rebuilt and deployed optimizer ZIP before use. |
-| Step Functions | Terraform definition is added on the same feature branch; it is not deployed until that Terraform plan is applied. |
-| Node caller / proposal persistence | Not connected yet. Node must authenticate/authorize, store the snapshot and start the state machine; proposal persistence remains Node-owned. |
+| Optimizer deployed | Yes, manually in `ap-south-1`. Real Lambda evidence includes a synthetic 450-guest request (441 assigned; result about 83 KiB; see `PROGRESS.md`). |
+| S3-reference loader | Implemented, deployed and independently exercised through a Step Functions execution using a synthetic S3 snapshot. |
+| Step Functions | Standard state machine `shaadise-optimization-workflow` is deployed. Manual execution `manual-synthetic-smoke-test-3` reached `SUCCEEDED`; it was started directly, not by Node. |
+| Node caller / proposal persistence | Implemented in the deployed `shaadise-api` Lambda. Node writes the S3 snapshot/run record, starts the state machine, then validates and persists the proposal when the status endpoint observes success. The authenticated Node-started path has not yet been verified end-to-end. |
+
+### Current ownership for Phase 1 closeout
+
+- **Gandharva (optimizer/workflow):** verify S3-reference compatibility, run 400–500 guest cases through Step Functions, validate the canonical result schema and assignment/lock/capacity invariants, inspect CloudWatch logs, fix optimizer/workflow issues and record a known-good execution. Gandharva has a working scoped IAM role.
+- **Mann (application API):** verify real Cognito sign-in, protected event creation/read, Node-owned DynamoDB persistence, Node-triggered S3 snapshot/Step Functions execution and proposal readback.
+- **Joint:** complete and record one real Cognito → Node → S3 → Step Functions → optimizer → Node/DynamoDB acceptance run.
 
 ## 2. S3 snapshot handoff
 
@@ -141,7 +147,7 @@ Codes and meanings: `VIOLATION_CODES.md`.
 ### 4.3 HTTP-style events (only if an API route is added later)
 
 API Gateway (REST or HTTP API) and Function URL events go to the same FastAPI app: `POST /v1/optimize`, `GET /health`.
-Only `GET /health` has been tried on real Lambda, with a hand-written event. No API Gateway has been connected.
+The Python optimizer is invoked by the deployed Step Functions workflow; it is not directly connected to API Gateway. API Gateway invokes the separate Node application Lambda, which starts and polls the workflow.
 
 ## 5. Errors
 
@@ -226,16 +232,9 @@ invalid-input and generic-failure states. **Not yet deployed or run in Step Func
 
 ## 7. Build, deploy, check, roll back
 
-**Deployment order for the S3 loader and state machine:**
+**Deployment status (19 Dec 2026):** The optimizer ZIP and Step Functions state machine have been deployed. The manual S3-reference smoke execution `manual-synthetic-smoke-test-3` succeeded. Node orchestration is implemented and deployed in `shaadise-api`; its authenticated caller path remains to be verified. The optimizer owner remains responsible for building and updating the Python ZIP. Terraform reads the optimizer function as an existing Lambda data source, so Terraform apply does not upload Python code.
 
-1. Build the optimizer ZIP with the updated `app/handler.py` and canonical schemas.
-2. Update the existing `shaadise-optimizer` Lambda code and wait for the update to finish.
-3. Run the Terraform plan. Review the scoped S3 read policy, Step Functions execution role, CloudWatch log group and Standard state machine.
-4. Apply the saved Terraform plan.
-5. Upload a valid snapshot to `events/<eventId>/snapshots/<runId>.json`, calculate its SHA-256, then start an execution with an `OptimizationExecutionInput` reference.
-6. Verify the Step Functions execution output against `optimization-result.schema.json`.
-
-The optimizer ZIP is still built/deployed by the optimizer owner; Terraform currently uses a data source for the Lambda function code. Applying Terraform does **not** update the Python ZIP. Node does not start this state machine yet; that API integration and proposal persistence are still outstanding.
+The current hackathon deployment used AWS Console for the Node Lambda package/configuration and API role policy. Keep `infrastructure/aws/` aligned with those changes, refresh state and inspect a fresh plan before the next apply. Do not apply a stale saved plan.
 
 ## 7.1 Build and deploy the optimizer ZIP from WSL2
 
@@ -260,7 +259,7 @@ aws lambda wait function-updated-v2 \
   --function-name shaadise-optimizer
 ```
 
-Then return to the repository root, generate and review the Terraform plan, and apply the approved plan for the IAM policy and Step Functions resources. Terraform currently reads the optimizer function through a data source; it does not manage or upload this ZIP.
+The state machine and its IAM/logging resources are already deployed in the target account. Do not re-apply an old plan. If infrastructure changes are needed, refresh Terraform state and review a new plan first; console changes must be reconciled with the code.
 
 
 Check that the deployed code is the zip you built: this must equal the **Code SHA-256** the console shows.
