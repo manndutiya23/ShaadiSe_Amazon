@@ -163,7 +163,7 @@ function setup() {
   };
 }
 
-async function createOwnerEvent(app: ReturnType<typeof createApp>, env = ownerEnv) {
+async function createOwnerEvent(app: ReturnType<typeof createApp>, env: { event?: unknown } = ownerEnv) {
   return app.request(`http://localhost/events/${EVENT_ID}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
