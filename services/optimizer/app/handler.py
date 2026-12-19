@@ -66,6 +66,9 @@ def _validation_message(exc: ContractValidationError) -> str:
 
 def _load_snapshot(execution_input: dict[str, Any], request_id: str) -> dict[str, Any]:
     snapshot = execution_input["snapshot"]
+    expected_prefix = f"events/{execution_input['eventId']}/snapshots/"
+    if not snapshot["key"].startswith(expected_prefix):
+        raise InvalidOptimizationRequest("The snapshot key is outside the event snapshot namespace.")
     request: dict[str, Any] = {"Bucket": snapshot["bucket"], "Key": snapshot["key"]}
     if snapshot.get("versionId"):
         request["VersionId"] = snapshot["versionId"]
