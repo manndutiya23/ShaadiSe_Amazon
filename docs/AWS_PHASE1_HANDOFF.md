@@ -58,7 +58,8 @@ The API Lambda requires `SHAADISE_TABLE_NAME`, `SHAADISE_BUCKET_NAME` and `SHAAD
 | Event / venue / run identifiers | Recorded | Event `17f6bdbd-a2c1-4371-a49d-548ccbc7df02`; venue `91fe3103-fa17-4389-b950-23bb1b3610b0`; run `c7fb1af2-1323-498a-9fca-27eab49e67b5`. |
 | Direct DynamoDB audit | Successful | Consistent reads confirmed event `17f6bdbd-a2c1-4371-a49d-548ccbc7df02`, completed run `c7fb1af2-1323-498a-9fca-27eab49e67b5`, and proposal with 10 assignments / 0 violations. |
 | Authorization negative test | Successful | Unauthenticated `GET /events/17f6bdbd-a2c1-4371-a49d-548ccbc7df02` returned HTTP 401 from API Gateway. A second-user ownership-denial test is still optional follow-up. |
-| Recorded workflow/S3 references | Captured from run record | Execution ARN: `arn:aws:states:ap-south-1:962424860176:execution:shaadise-optimization-workflow:c7fb1af2-1323-498a-9fca-27eab49e67b5`; snapshot key: `events/17f6bdbd-a2c1-4371-a49d-548ccbc7df02/snapshots/c7fb1af2-1323-498a-9fca-27eab49e67b5.json`; VersionId: `gl6TnGSHQz34pSoDBrTyK06BZFzZeo0y`; SHA-256: `f925a2941bbab37a74222542a82919dfb510ba9915c6eee2c704a14ed33f015f`. Direct Step Functions describe and S3 `head-object` are still to be run. |
+| Step Functions execution audit | Successful | `arn:aws:states:ap-south-1:962424860176:execution:shaadise-optimization-workflow:c7fb1af2-1323-498a-9fca-27eab49e67b5` returned `SUCCEEDED`; started `2026-12-19T16:15:39.102Z`, stopped `2026-12-19T16:15:41.326Z`. |
+| S3 snapshot integrity audit | Successful | `events/17f6bdbd-a2c1-4371-a49d-548ccbc7df02/snapshots/c7fb1af2-1323-498a-9fca-27eab49e67b5.json`, VersionId `gl6TnGSHQz34pSoDBrTyK06BZFzZeo0y`, 8,560 bytes, `application/json`, AES256. Downloaded object SHA-256 `f925a2941bbab37a74222542a82919dfb510ba9915c6eee2c704a14ed33f015f` exactly matches the run record. |
 | Target-scale Node-started run | Pending | Gandharva and Mann still need to complete the representative 400–500 guest joint acceptance test. |
 
 **Node Lambda package SHA-256:** `efe8628658e4a6b99b4a2f2a3b2a41de4d8a9639890259ca02bb06e0a814fe45`.
@@ -83,7 +84,8 @@ Gandharva already has a working scoped IAM role for his optimizer/workflow work.
 
 - Completed: Cognito SRP login, protected event create/read, and Node-started 10-guest optimization returned a valid completed proposal (10 assigned, 0 unassigned, 0 violations).
 - Completed: direct DynamoDB consistent reads confirmed event, completed run and persisted proposal; execution ARN, snapshot key/version/checksum recorded; unauthenticated GET rejected with HTTP 401.
-- Next: run direct `describe-execution` and S3 `head-object` to close the metadata audit; test other-user denial if a second test user is provisioned.
+- Completed: direct `describe-execution` confirmed `SUCCEEDED`; direct S3 `head-object` and version-specific download confirmed object metadata and a matching SHA-256 digest.
+- Remaining optional hardening: test other-user ownership denial with a second Cognito test user.
 - Coordinate the 400–500 guest joint acceptance run and keep API/IAM configuration aligned with IaC.
 
 ### Gandharva — optimizer and Step Functions
