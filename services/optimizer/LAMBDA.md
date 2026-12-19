@@ -10,7 +10,7 @@ Contracts stay in `packages/contracts/schemas/`; if this file and a schema disag
 | Optimizer deployed | Yes, manually in `ap-south-1`. Real Lambda evidence includes a synthetic 450-guest request (441 assigned; result about 83 KiB; see `PROGRESS.md`). |
 | S3-reference loader | Implemented, deployed and independently exercised through a Step Functions execution using a synthetic S3 snapshot. |
 | Step Functions | Standard state machine `shaadise-optimization-workflow` is deployed. Manual execution `manual-synthetic-smoke-test-3` reached `SUCCEEDED`; it was started directly, not by Node. |
-| Node caller / proposal persistence | Implemented in the deployed `shaadise-api` Lambda. Node writes the S3 snapshot/run record, starts the state machine, then validates and persists the proposal when the status endpoint observes success. The authenticated Node-started path has not yet been verified end-to-end. |
+| Node caller / proposal persistence | Implemented in the deployed `shaadise-api` Lambda and exercised end-to-end with a real Cognito user and the 10-guest canonical fixture. The Node POST returned 202; the first status poll returned a completed proposal with 10 assigned, 0 unassigned and 0 violations. A 400–500 guest Node-started workflow run remains to be verified. |
 
 ### Current ownership for Phase 1 closeout
 
@@ -34,7 +34,7 @@ The optimizer now supports that envelope as well as the existing inline `Optimiz
 
 The Terraform-managed optimizer role receives only `s3:GetObject` and `s3:GetObjectVersion` for `<application-bucket>/events/*/snapshots/*`. It cannot list, write, overwrite or delete application objects. The S3 reference bucket must therefore be the ShaadiSe application bucket covered by that role policy.
 
-The input snapshot is read-only. The optimizer returns a proposal and never writes to DynamoDB, writes a result file, or publishes assignments. The workflow returns the result inline; a future Node API integration must validate and persist it as a proposal.
+The input snapshot is read-only. The optimizer returns a proposal and never writes to DynamoDB, writes a result file, or publishes assignments. The workflow returns the result inline; the deployed Node API validates and persists it as a proposal. The authenticated Node-started path has succeeded on the 10-guest smoke fixture; target-scale workflow testing remains open.
 
 Why pass a reference: Step Functions limits a state's input/output to 256 KiB. Measured with seeded synthetic data (compact JSON):
 
