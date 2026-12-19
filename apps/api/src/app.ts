@@ -14,7 +14,7 @@ export type ApiGatewayEvent = {
 export type AppEnv = {
   Bindings: {
     // Present only in the AWS Lambda adapter. Local Hono requests can omit it.
-    event?: ApiGatewayEvent;
+    event?: unknown;
   };
   Variables: {
     requestId: string;
