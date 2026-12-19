@@ -60,7 +60,7 @@ Completed:
 - Proposal returned by the API: 10 assigned, 0 unassigned, 0 violations.
 
 Remaining:
-1. Completed: direct DynamoDB consistent reads confirm event/run/proposal records; captured execution ARN and S3 snapshot key/version/checksum. Still run direct Step Functions `describe-execution` and S3 `head-object` checks.
+1. Completed: direct DynamoDB consistent reads confirm event/run/proposal; `describe-execution` confirms `SUCCEEDED`; S3 `head-object` and version-specific download confirm metadata and matching SHA-256.
 2. Completed: unauthenticated `GET /events/{eventId}` returned HTTP 401 from API Gateway. A second-user ownership-denial test is optional additional coverage.
 3. Capture relevant CloudWatch logs/request IDs and keep the live console configuration aligned with IaC.
 
