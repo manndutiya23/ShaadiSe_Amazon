@@ -9,11 +9,13 @@ Owner: Mann. Terraform is the source of truth for provisioned AWS resources.
 - The existing optimizer Lambda is read-only through a Terraform data source. Its existing IAM execution role, logging policy attachment and 14-day log group are adopted by Terraform state.
 - The application S3 bucket is deployed and private, encrypted, versioned, public-access blocked, BucketOwnerEnforced and TLS-only.
 - The Terraform state bucket is deployed and protected. Do not remove the backend configuration or state bucket.
-- The current Terraform baseline defines DynamoDB, Cognito, Node API Lambda, API Gateway HTTP API and CloudWatch API logs; these application resources are awaiting deployment.
+- A Terraform refresh on 2026-12-19 found the application DynamoDB table, Cognito User Pool/client, Node API Lambda, API Gateway HTTP API, routes, authorizer and API log groups already present and tracked in remote state.
+- The public API Gateway `GET /health` endpoint returned HTTP 200 on 2026-12-19. The baseline Terraform plan was `0 to add, 1 to change, 0 to destroy`; it proposed an in-place Node API Lambda ZIP update.
+- The Python optimizer Lambda is deployed separately by the optimizer owner. Terraform reads the function ARN and adopts its execution role/log group.
 
 ## Phase 1: safely plan the Terraform baseline (WSL2 / Ubuntu)
 
-**Do not use the AWS root principal for Terraform.** The `shaadise-admin` profile was previously observed resolving to the account root principal. Do not run Terraform with that identity. Configure a dedicated IAM role/profile with permissions for this stack.
+The current `shaadise-admin` profile resolves to the AWS account root principal. This is a temporary, time-boxed hackathon exception, not a recommended operating model. The plan script rejects root by default; the team explicitly opted in with `ALLOW_ROOT_TERRAFORM=1`. Use that override only for this hackathon, verify the pinned account ID and inspect every saved plan before applying. Replace this with a least-privilege IAM role after the hackathon.
 
 The remote backend is pinned to account `962424860176` in `backend.tf`. Keep the local, untracked `terraform.tfvars` aligned with this account and do not change the backend bucket or key.
 
@@ -24,7 +26,7 @@ export AWS_PROFILE="shaadise-terraform"
 aws sts get-caller-identity
 ```
 
-Confirm that the account is `962424860176` and the ARN is an assumed IAM role or IAM user, **not** `arn:aws:iam::<account-id>:root`.
+Confirm that the account is `962424860176`. The current time-boxed setup reports `arn:aws:iam::962424860176:root`; the script requires the explicit `ALLOW_ROOT_TERRAFORM=1` override to proceed.
 
 Create the local variables file once, if it does not exist, and edit the expected account ID:
 
@@ -40,12 +42,7 @@ bash scripts/plan-aws-baseline.sh
 
 It verifies the AWS account and non-root principal, initializes the remote backend, checks that the existing state/application buckets and optimizer role/log group are tracked in Terraform state, builds the Node API Lambda ZIP, runs Terraform formatting/validation, creates a saved plan, and blocks deletion/replacement of protected resources. **It never applies changes.**
 
-Expected new application resources in this baseline:
-
-- One on-demand DynamoDB table with point-in-time recovery and deletion protection.
-- One Cognito User Pool and public browser app client.
-- The Node API Lambda and its execution/logging resources.
-- API Gateway HTTP API, Cognito JWT authorizer, routes, default stage and access logging.
+The baseline resources above were already present during the 2026-12-19 Terraform refresh. The saved plan showed only an in-place update to `aws_lambda_function.api`, with no resources to add or destroy. Do not expect Terraform to recreate the S3 buckets, DynamoDB table, Cognito pool, or API Gateway.
 
 The existing state bucket, application bucket and optimizer execution role/log group must not be deleted or replaced. If the script stops because a protected resource is not tracked, reconcile/import it before planning; do not bypass the guard.
 
