@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createApp } from "../src/app.js";
+import { createLocalApp } from "../src/local-app.js";
 
 const EVENT_ID = "20000000-0000-4000-8000-000000000101";
 const RUN_ID = "80000000-0000-4000-8000-000000000101";
@@ -38,7 +38,7 @@ function optimizerResult() {
   };
 }
 
-async function waitForTerminalStatus(api: ReturnType<typeof createApp>) {
+async function waitForTerminalStatus(api: ReturnType<typeof createLocalApp>) {
   const url = `http://localhost/events/${EVENT_ID}/optimizations/${RUN_ID}`;
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const response = await api.request(url);
@@ -51,7 +51,7 @@ async function waitForTerminalStatus(api: ReturnType<typeof createApp>) {
 
 test("POST starts a local optimization run and GET returns the Python proposal", async () => {
   let calls = 0;
-  const api = createApp(undefined, {
+  const api = createLocalApp({
     optimizerBaseUrl: "http://optimizer.test",
     fetcher: async (input, init) => {
       calls += 1;
@@ -90,7 +90,7 @@ test("POST starts a local optimization run and GET returns the Python proposal",
 });
 
 test("POST rejects a request whose eventId does not match the route", async () => {
-  const api = createApp(undefined, {
+  const api = createLocalApp({
     fetcher: async () => {
       throw new Error("The optimizer must not be called.");
     },
@@ -110,7 +110,7 @@ test("POST rejects a request whose eventId does not match the route", async () =
 });
 
 test("GET returns a sanitized failure when the optimizer rejects invalid input", async () => {
-  const api = createApp(undefined, {
+  const api = createLocalApp({
     fetcher: async () =>
       new Response(
         JSON.stringify({
@@ -139,7 +139,7 @@ test("GET returns a sanitized failure when the optimizer rejects invalid input",
 });
 
 test("POST rejects malformed JSON and GET hides unknown run identifiers", async () => {
-  const api = createApp();
+  const api = createLocalApp();
   const malformed = await api.request(
     `http://localhost/events/${EVENT_ID}/optimizations`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: "{" },
@@ -150,4 +150,33 @@ test("POST rejects malformed JSON and GET hides unknown run identifiers", async 
     `http://localhost/events/${EVENT_ID}/optimizations/${RUN_ID}`,
   );
   assert.equal(missing.status, 404);
+});
+
+test("repeating the same run ID does not invoke the optimizer twice", async () => {
+  let calls = 0;
+  const api = createLocalApp({
+    optimizerBaseUrl: "http://optimizer.test",
+    fetcher: async () => {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return new Response(JSON.stringify(optimizerResult()), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+
+  const request = () =>
+    api.request(`http://localhost/events/${EVENT_ID}/optimizations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(optimizationRequest()),
+    });
+
+  const [first, second] = await Promise.all([request(), request()]);
+  assert.equal(first.status, 202);
+  assert.equal(second.status, 202);
+
+  await waitForTerminalStatus(api);
+  assert.equal(calls, 1);
 });

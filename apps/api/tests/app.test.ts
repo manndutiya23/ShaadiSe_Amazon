@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createApp } from "../src/app.js";
+import { app, createApp } from "../src/app.js";
 
 test("GET /health keeps its response contract and includes a request ID", async () => {
   const api = createApp();
@@ -43,6 +43,21 @@ test("unknown routes return the standard 404 envelope", async () => {
   assert.equal(body.error.message, "The requested resource was not found.");
   assert.deepEqual(body.error.details, []);
   assert.equal(body.requestId, response.headers.get("X-Request-Id"));
+});
+
+test("the Lambda application does not expose the local in-memory optimizer routes", async () => {
+  const response = await app.request(
+    "http://localhost/events/20000000-0000-4000-8000-000000000101/optimizations",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    },
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 404);
+  assert.equal(body.error.code, "NOT_FOUND");
 });
 
 test("unexpected errors are logged but sanitized in the client response", async () => {

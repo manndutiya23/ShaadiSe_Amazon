@@ -19,7 +19,7 @@ type OptimizationRequest = Record<string, unknown> & {
   eventId: string;
 };
 
-type OptimizationRouteOptions = {
+export type OptimizationRouteOptions = {
   optimizerBaseUrl?: string;
   timeoutMs?: number;
   maxRuns?: number;
@@ -127,8 +127,8 @@ class OptimizerInvocationError extends Error {
 
 /**
  * Local C3 adapter: Node calls FastAPI and keeps run state in process memory.
- * This route is deliberately not mounted in the AWS Lambda runtime; C4 replaces
- * this adapter with Step Functions and durable run storage.
+ * This route is mounted only by the local server. The AWS Lambda application
+ * remains the plain app and will use Step Functions with durable storage in C4.
  */
 export function registerOptimizationRoutes(
   api: Hono<AppEnv>,
@@ -153,7 +153,7 @@ export function registerOptimizationRoutes(
           body: JSON.stringify(request),
           signal: controller.signal,
         });
-      } catch (error) {
+      } catch {
         if (controller.signal.aborted) {
           throw new OptimizerInvocationError(
             "OPTIMIZER_TIMEOUT",
