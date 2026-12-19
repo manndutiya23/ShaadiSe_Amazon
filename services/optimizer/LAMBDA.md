@@ -14,7 +14,7 @@ Contracts stay in `packages/contracts/schemas/`; if this file and a schema disag
 
 ### Current ownership for Phase 1 closeout
 
-- **Gandharva (optimizer/workflow):** S3-reference compatibility, 400–500 guest Step Functions runs, result checks, CloudWatch logs and a known-good execution are done. Lock preservation on AWS remains. Gandharva has a working scoped IAM role.
+- **Gandharva (optimizer/workflow):** S3-reference compatibility, 400–500 guest Step Functions runs, result checks, CloudWatch logs and a known-good execution are done. Lock preservation is verified on AWS. Gandharva has a working scoped IAM role.
 - **Mann (application API):** verify real Cognito sign-in, protected event creation/read, Node-owned DynamoDB persistence, Node-triggered S3 snapshot/Step Functions execution and proposal readback.
 - **Joint:** complete and record one real Cognito → Node → S3 → Step Functions → optimizer → Node/DynamoDB acceptance run.
 

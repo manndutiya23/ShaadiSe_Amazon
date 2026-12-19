@@ -49,7 +49,7 @@ The C3 local seating flow has been implemented and merged. The AWS Phase 1 slice
 ## Current work split
 
 - **Mann — API and AWS application integration:** completed Cognito SRP sign-in, protected event create/read and one Node-started 10-guest optimization through proposal response. Direct DynamoDB inspection confirmed the event record, completed run and persisted proposal (10 assignments, 0 violations). An unauthenticated event read returned HTTP 401. Direct Step Functions describe and S3 head-object metadata checks are done.
-- **Gandharva — optimizer and workflow:** completed S3 snapshot compatibility and 400/450/500 guest Step Functions runs with result and CloudWatch log checks. Lock preservation on AWS and the joint run remain.
+- **Gandharva — optimizer and workflow:** completed S3 snapshot compatibility and 400/450/500 guest Step Functions runs with result and CloudWatch log checks. Lock preservation is verified on AWS too; the joint run remains.
 - **Laksh — frontend:** continue frontend/product workflow work and coordinate with Mann on connecting the deployed API when the authenticated path is ready.
 - **Joint acceptance:** extend the successful 10-guest authenticated smoke test to a representative 400–500 guest Node-started optimization; retain request/execution IDs, raw record evidence, result validation and CloudWatch logs.
 

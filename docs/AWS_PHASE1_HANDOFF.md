@@ -73,7 +73,7 @@ The browser build reported a non-blocking large-chunk warning for the 3D scene; 
 - Deployed optimizer Code SHA-256 `QB2ZfIkO8jFMQe1jyhY+NMAtQicnnt60xryJWGpYjec=` matches a Linux build of `main`.
 - Each output equals the locally checked result for the same snapshot (only `generatedAt` differs). The Node API's four validation functions pass on offline results for the same guest sets.
 - Lambda max memory 132 MB of 1024 MB; longest duration 835 ms plus 1456 ms cold start. No optimizer-side errors for these runs.
-- Lock preservation is verified offline only. Full table and log evidence: `services/optimizer/PROGRESS.md`. Known-good input and result summary: `services/optimizer/examples/known-good.aws-450.json`.
+- Locks were verified on AWS in a fourth execution, `verify-locks-d866c347`: assignment, table and chair locks all unchanged, 437 of 437 active guests seated. Full table and log evidence: `services/optimizer/PROGRESS.md`. Known-good input and result summary: `services/optimizer/examples/known-good.aws-450.json`.
 - The web demo venue has 386 usable seats, so the Node-started 400-500 guest run needs a bigger venue.
 
 ## 4. IAM and console operations
@@ -103,7 +103,7 @@ Gandharva already has a working scoped IAM role for his optimizer/workflow work.
 - Completed: the deployed S3-reference loader ran 400, 450 and 500 synthetic guest cases through the Step Functions state machine; all `SUCCEEDED`.
 - Completed: results checked against the canonical schema, assignment uniqueness, table capacity and hard constraints; Step Functions and optimizer CloudWatch logs show no errors for these runs. No optimizer fix was needed.
 - Completed: known-good request and result summary recorded; evidence in `services/optimizer/PROGRESS.md` and this handoff.
-- Remaining: preservation of guest/table/chair locks is verified locally only, not yet on AWS.
+- Completed: preservation of guest, table and chair locks verified on AWS (`verify-locks-d866c347`).
 - Remaining: the joint Node-started 400–500 guest run.
 
 ### Laksh — frontend
