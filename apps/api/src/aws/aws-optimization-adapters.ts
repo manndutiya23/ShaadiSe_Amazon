@@ -56,7 +56,7 @@ export function createAwsOptimizationDependencies(): AwsOptimizationDependencies
     try {
       await documentClient.send(new PutCommand({
         TableName: tableName,
-        Item: item,
+        Item: item as never,
         ...(onlyIfAbsent ? {
           ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)",
         } : {}),
