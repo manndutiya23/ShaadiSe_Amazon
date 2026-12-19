@@ -1,28 +1,30 @@
 import { useMemo } from "react";
 import type { SectionId } from "../../components/AppShell";
+import { ConstraintsPanel } from "../constraints/ConstraintsPanel";
 import { useGuestStore } from "../guests/guestStore";
+import { useApiTarget } from "../../lib/apiTarget";
 import { useVenueStore } from "../venue/venueStore";
+import { AssignmentBoard } from "./AssignmentBoard";
 import { useSeatingOptimization } from "./seatingStore";
 
 export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId) => void }) {
   const { venue, saveState } = useVenueStore();
   const { guests, state: guestState } = useGuestStore();
-  const { result, status, error, isStale, generate, clearResult } = useSeatingOptimization();
+  const optimizer = useSeatingOptimization();
+  const { result, status, error, isStale, constraintsChanged, manualGuestIds, constraints, generate, clearResult } = optimizer;
+  const target = useApiTarget();
 
   const activeGuests = guests.filter((guest) => guest.status === "active");
-  const assignments = result?.assignments ?? [];
+  const activeIds = useMemo(() => new Set(activeGuests.map((g) => g.id)), [activeGuests]);
+  // Only count assignments for guests who still exist and are attending.
+  const assignments = useMemo(() => (result?.assignments ?? []).filter((a) => activeIds.has(a.guestId)), [result, activeIds]);
   const assignedGuestIds = new Set(assignments.map((assignment) => assignment.guestId));
   const unassigned = activeGuests.filter((guest) => !assignedGuestIds.has(guest.id));
-  const tablesWithGuests = useMemo(
-    () =>
-      venue?.tables
-        .map((table) => ({
-          table,
-          assignments: assignments.filter((assignment) => assignment.tableId === table.id),
-        }))
-        .filter((entry) => entry.assignments.length > 0) ?? [],
-    [venue, assignments],
-  );
+  const tablesUsed = new Set(assignments.map((a) => a.tableId)).size;
+  const lockedCount = assignments.filter((a) => a.locked).length;
+  const changedByOptimizer = useMemo(() => new Set(result?.changedGuestIds ?? []), [result]);
+  const constraintById = useMemo(() => new Map(constraints.map((c) => [c.id, c])), [constraints]);
+  const edited = manualGuestIds.size > 0;
 
   const busy = status === "submitting" || status === "running";
   const canGenerate = Boolean(
@@ -32,14 +34,15 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
       venue.tables.length > 0 &&
       !busy,
   );
-  const assignedCount = result?.metrics?.assignedCount ?? assignments.length;
-  const unassignedCount = result?.metrics?.unassignedCount ?? unassigned.length;
+  // After manual edits the optimizer's own counts are out of date, so count from the current assignments.
+  const assignedCount = assignments.length;
+  const unassignedCount = unassigned.length;
 
   return (
     <div className="seating-page">
       <header className="seating-header">
         <div>
-          <p className="eyebrow">C3 · Local optimizer workflow</p>
+          <p className="eyebrow">Optimizer workflow · {target.mode === "aws" ? "deployed AWS API" : "local API"}{optimizer.result && optimizer.resultSource && optimizer.resultSource !== target.mode ? ` (current proposal came from the ${optimizer.resultSource === "aws" ? "AWS" : "local"} API)` : ""}</p>
           <h2>Seating planner</h2>
           <p className="muted">
             Generate a proposal from the current guest list and venue layout. Review table assignments,
@@ -65,9 +68,11 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
           </p>
         </div>
         <button type="button" className="btn btn-primary" disabled={!canGenerate} onClick={() => void generate()}>
-          {status === "submitting" ? "Starting…" : status === "running" ? "Optimising…" : result ? "Generate again" : "Generate seating"}
+          {status === "submitting" ? "Starting…" : status === "running" ? "Optimising…" : result ? "Re-optimise (keeps locked seats)" : "Generate seating"}
         </button>
       </section>
+
+      <ConstraintsPanel />
 
       {!venue && <p className="notice notice-error">The venue is still loading or could not be loaded.</p>}
       {guestState === "loading" && <p className="muted">Loading guest list…</p>}
@@ -106,55 +111,34 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
             </p>
           )}
           {isStale && <p className="notice notice-warning">The assignments below are from an older input snapshot and are shown for comparison only.</p>}
+          {constraintsChanged && !isStale && (
+            <p className="notice notice-warning">Seating rules changed since this proposal was generated. Re-optimise to apply them.</p>
+          )}
+          {edited && (
+            <p className="notice small">
+              {manualGuestIds.size} guest{manualGuestIds.size === 1 ? "" : "s"} moved by hand. The violations below were checked before those moves;
+              re-optimise to check the plan again. Lock anyone who must stay where you put them.
+            </p>
+          )}
 
           <section className="seating-stats">
             <article className="stat-card"><span className="stat-label">Guests seated</span><strong className="tabular">{assignedCount} / {activeGuests.length}</strong></article>
             <article className="stat-card"><span className="stat-label">Unseated</span><strong className="tabular">{unassignedCount}</strong></article>
-            <article className="stat-card"><span className="stat-label">Tables used</span><strong className="tabular">{result.metrics?.tablesUsed ?? tablesWithGuests.length}</strong></article>
-            <article className="stat-card"><span className="stat-label">Violations</span><strong className="tabular">{result.violations.length}</strong></article>
+            <article className="stat-card"><span className="stat-label">Tables used · locked seats</span><strong className="tabular">{tablesUsed} · {lockedCount}</strong></article>
+            <article className="stat-card"><span className="stat-label">{edited ? "Violations (before edits)" : "Violations"}</span><strong className="tabular">{result.violations.length}</strong></article>
           </section>
 
           <section className="panel seating-results">
             <div className="seating-section-heading">
-              <div><p className="eyebrow">Optimizer output</p><h3>Guest-to-table assignments</h3></div>
+              <div>
+                <p className="eyebrow">{edited ? "Optimizer output, edited by hand" : "Optimizer output"}</p>
+                <h3>Guest-to-table assignments</h3>
+                {changedByOptimizer.size > 0 && <p className="muted small">{changedByOptimizer.size} guests changed table in the last run.</p>}
+              </div>
               <span className="pill pill-muted">{new Date(result.generatedAt).toLocaleString()}</span>
             </div>
-            {tablesWithGuests.length === 0 ? (
-              <p className="muted">The optimizer did not return any guest assignments.</p>
-            ) : (
-              <div className="assignment-grid">
-                {tablesWithGuests.map(({ table, assignments: tableAssignments }) => (
-                  <article className="assignment-card" key={table.id}>
-                    <div className="assignment-card-heading">
-                      <strong>{table.label}</strong>
-                      <span className="muted tabular">{tableAssignments.length} / {table.capacity}</span>
-                    </div>
-                    <ol>
-                      {tableAssignments.map((assignment) => {
-                        const guest = guests.find((item) => item.id === assignment.guestId);
-                        return (
-                          <li key={assignment.guestId}>
-                            {guest?.fullName ?? "Unknown guest"}
-                            {assignment.locked && <span className="badge badge-gold">Locked</span>}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </article>
-                ))}
-              </div>
-            )}
+            {venue && <AssignmentBoard tables={venue.tables} guests={guests} assignments={assignments} changedByOptimizer={changedByOptimizer} />}
           </section>
-
-          {unassigned.length > 0 && (
-            <section className="panel seating-results">
-              <p className="eyebrow">Needs attention</p>
-              <h3>Guests without a seat ({unassigned.length})</h3>
-              <ul className="unassigned-list">
-                {unassigned.map((guest) => <li key={guest.id}>{guest.fullName} <span className="muted">· {guest.familyGroupId}</span></li>)}
-              </ul>
-            </section>
-          )}
 
           {result.violations.length > 0 && (
             <section className="panel seating-results">
@@ -164,9 +148,12 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
                 {result.violations.map((violation, index) => (
                   <article className={`violation violation-${violation.severity}`} key={`${violation.code}:${index}`}>
                     <div className="violation-heading">
-                      <strong>{violation.code.replaceAll("_", " ")}</strong>
+                      <strong>{violation.code.replaceAll("_", " ").toLowerCase()}</strong>
                       <span className="badge">{violation.severity}</span>
                     </div>
+                    {violation.constraintId && constraintById.get(violation.constraintId) && (
+                      <p className="small">Rule: {constraintById.get(violation.constraintId)?.description}</p>
+                    )}
                     <p>{violation.message}</p>
                     {violation.affectedGuestIds?.length ? <span className="muted small">{violation.affectedGuestIds.length} affected guest(s)</span> : null}
                   </article>
@@ -183,8 +170,11 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
           )}
 
           <div className="seating-footer">
-            <span className="muted small">Proposal only · not published · no guest-facing lookup is active.</span>
-            <button type="button" className="btn btn-ghost btn-small" onClick={clearResult}>Clear proposal</button>
+            <span className="muted small">This is the working draft. Guests see only a published revision.</span>
+            <div className="seating-actions">
+              <button type="button" className="btn btn-ghost btn-small" onClick={clearResult}>Clear proposal</button>
+              <button type="button" className="btn btn-primary btn-small" onClick={() => onNavigate("guest-experience")}>Review and publish</button>
+            </div>
           </div>
         </>
       )}
@@ -194,9 +184,8 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
           <p className="eyebrow">Ready for a local run</p>
           <h3>Turn this guest list and venue into a seating proposal.</h3>
           <p className="muted">
-            The optimizer uses guest profiles and venue geometry. It can preserve valid assignments from an earlier
-            proposal when you generate again. Preferences in this first connected slice come from imported guest data;
-            custom constraint editing is not connected yet.
+            The optimizer uses guest profiles, venue geometry and the seating rules above. After it runs you can move,
+            swap and lock guests by hand; re-optimising keeps locked seats and leaves valid seats alone where it can.
           </p>
         </section>
       )}

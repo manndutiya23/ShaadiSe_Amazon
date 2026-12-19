@@ -24,7 +24,7 @@ function mulberry32(seed: number) {
   };
 }
 
-export function buildDemoGuestCsvRows(targetGuests = 380, seed = 20261218): string[][] {
+export function buildDemoGuestCsvRows(targetGuests = 450, seed = 20261218): string[][] {
   const rand = mulberry32(seed);
   const pick = <T,>(list: readonly T[]) => list[Math.floor(rand() * list.length)];
   const rows: string[][] = [TEMPLATE_HEADERS];

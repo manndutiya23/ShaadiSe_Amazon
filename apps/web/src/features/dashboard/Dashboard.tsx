@@ -1,27 +1,42 @@
 import { seatCount } from "../../domain/geometry";
 import { useApiHealth } from "../../hooks/useServiceHealth";
+import { AWS_CONFIG, useApiTarget } from "../../lib/apiTarget";
+import { ApiConnectionCard } from "../auth/ApiConnectionCard";
 import { useGuestStore } from "../guests/guestStore";
+import { useRevisions } from "../publish/revisionStore";
 import { useSeatingOptimization } from "../seating/seatingStore";
 import { useVenueStore } from "../venue/venueStore";
 import type { SectionId } from "../../components/AppShell";
 
-const JOURNEY: Array<{ label: string; section: SectionId; status: "ready" | "next" | "later" }> = [
-  { label: "Import guests", section: "guests", status: "next" },
-  { label: "Arrange venue", section: "venue", status: "ready" },
-  { label: "Seating preferences", section: "seating", status: "later" },
-  { label: "Optimise", section: "seating", status: "later" },
-  { label: "Review & edit", section: "seating", status: "later" },
-  { label: "Publish", section: "guest-experience", status: "later" },
-  { label: "Guests find seats", section: "guest-experience", status: "later" },
-];
+type StepStatus = "ready" | "next" | "later";
 
 export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => void }) {
   const { venue } = useVenueStore();
   const { guests } = useGuestStore();
   const optimizer = useSeatingOptimization();
-  const api = useApiHealth();
+  const { published } = useRevisions();
+  const target = useApiTarget();
+  const api = useApiHealth(target.mode === "aws" ? AWS_CONFIG.apiBaseUrl : "/api");
   const attending = guests.filter((g) => g.status === "active").length;
-  const journey = JOURNEY.map((step) => (step.section === "guests" ? { ...step, status: guests.length > 0 ? ("ready" as const) : step.status } : step));
+  // A step is available once what it needs exists; the first unavailable one is "next".
+  const haveGuests = attending > 0;
+  const haveProposal = Boolean(optimizer.result);
+  const available = [haveGuests || guests.length === 0, true, haveGuests, haveGuests, haveProposal, haveProposal, Boolean(published)];
+  const steps: Array<{ label: string; section: SectionId }> = [
+    { label: "Import guests", section: "guests" },
+    { label: "Arrange venue", section: "venue" },
+    { label: "Seating preferences", section: "seating" },
+    { label: "Optimise", section: "seating" },
+    { label: "Review & edit", section: "seating" },
+    { label: "Publish", section: "guest-experience" },
+    { label: "Guests find seats", section: "guest-experience" },
+  ];
+  const done = [haveGuests, Boolean(venue), optimizer.constraints.length > 0, haveProposal, optimizer.manualGuestIds.size > 0 || haveProposal, Boolean(published), Boolean(published)];
+  const firstOpen = done.findIndex((d) => !d);
+  const journey = steps.map((step, i): typeof step & { status: StepStatus } => ({
+    ...step,
+    status: i === firstOpen ? "next" : available[i] ? "ready" : "later",
+  }));
 
   return (
     <div className="dashboard">
@@ -47,11 +62,13 @@ export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => 
               {step.label}
             </button>
             <span className="journey-status">
-              {step.status === "ready" ? "Available" : step.status === "next" ? "Next up" : "Planned"}
+              {step.status === "ready" ? "Available" : step.status === "next" ? "Next up" : "After earlier steps"}
             </span>
           </li>
         ))}
       </ol>
+
+      <ApiConnectionCard />
 
       <div className="stat-grid">
         <article className="stat-card">
@@ -84,8 +101,8 @@ export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => 
           <ul className="service-list">
             <li>
               <span className={`status-dot ${api.state === "up" ? "status-live" : "status-pending"}`} />
-              Node API:{" "}
-              {api.state === "checking" ? "checking…" : api.state === "up" ? "connected" : "not running (frontend uses mock data)"}
+              {target.mode === "aws" ? "AWS API" : "Local Node API"}:{" "}
+              {api.state === "checking" ? "checking…" : api.state === "up" ? (target.mode === "aws" ? (target.signedInAs ? "connected, signed in" : "reachable, not signed in") : "connected") : "not reachable"}
             </li>
             <li>
               <span className={`status-dot ${optimizer.status === "running" || optimizer.status === "submitting" || (optimizer.result && !optimizer.isStale) ? "status-live" : "status-pending"}`} />

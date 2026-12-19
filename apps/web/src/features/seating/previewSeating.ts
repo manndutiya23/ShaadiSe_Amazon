@@ -3,10 +3,10 @@ import type { Guest } from "../../domain/guest";
 import type { Chair, SeatingTable, Venue } from "../../domain/venue";
 import { useGuestStore } from "../guests/guestStore";
 import { useSeatingOptimization } from "./seatingStore";
-import type { OptimizationResult } from "./optimizerClient";
+import type { OptimizationResult, SeatingAssignment } from "./optimizerClient";
 import { useVenueStore } from "../venue/venueStore";
 
-export interface SeatedGuest { guest: Guest; table: SeatingTable; chair: Chair; }
+export interface SeatedGuest { guest: Guest; table: SeatingTable; chair: Chair; /** Seat locked by the planner (kept on re-optimise). */ locked?: boolean; /** Placed by hand rather than by the optimizer. */ manual?: boolean; }
 export interface PreviewSeating { seated: SeatedGuest[]; byTable: Map<string, SeatedGuest[]>; unseated: Guest[]; source: "preview" | "optimizer"; optimizerStatus?: OptimizationResult["status"]; }
 
 /** Clearly-labelled fallback used until a current optimizer proposal exists. */
@@ -23,20 +23,42 @@ export function buildPreviewSeating(venue: Venue, guests: Guest[]): PreviewSeati
   return { seated, byTable, unseated, source: "preview" };
 }
 
+/**
+ * Gives every assignment a concrete chair: explicit chair IDs are kept, the rest take the first free chair at
+ * their table in assignment order. The 3D view, guest lookup and exports all use this, so they agree on seats.
+ * Assignments whose chair cannot be found (table full or removed) keep no chairId.
+ */
+export function pinChairs(venue: Venue, assignments: SeatingAssignment[]): SeatingAssignment[] {
+  const tablesById = new Map(venue.tables.map((table) => [table.id, table]));
+  const reserved = new Map<string, Set<string>>();
+  for (const a of assignments) {
+    const table = tablesById.get(a.tableId);
+    if (a.chairId && table?.chairs.some((c) => c.id === a.chairId)) reserved.set(a.tableId, (reserved.get(a.tableId) ?? new Set()).add(a.chairId));
+  }
+  const used = new Set<string>();
+  return assignments.map((a) => {
+    const table = tablesById.get(a.tableId);
+    if (!table) return a;
+    const explicit = a.chairId ? table.chairs.find((c) => c.id === a.chairId) : undefined;
+    const chair = explicit && !used.has(explicit.id) ? explicit : table.chairs.find((c) => !used.has(c.id) && !reserved.get(table.id)?.has(c.id));
+    if (!chair) { const { chairId: _none, ...rest } = a; return rest; }
+    used.add(chair.id);
+    return { ...a, chairId: chair.id };
+  });
+}
+
 function buildOptimizerSeating(venue: Venue, guests: Guest[], result: OptimizationResult): PreviewSeating {
   const guestsById = new Map(guests.map((guest) => [guest.id, guest]));
   const tablesById = new Map(venue.tables.map((table) => [table.id, table]));
   const byTable = new Map<string, SeatedGuest[]>(venue.tables.map((table) => [table.id, []]));
-  const reservedChairIds = new Map<string, Set<string>>();
-  for (const assignment of result.assignments) if (assignment.chairId) { const ids = reservedChairIds.get(assignment.tableId) ?? new Set<string>(); ids.add(assignment.chairId); reservedChairIds.set(assignment.tableId, ids); }
-  const usedChairIds = new Set<string>(); const seated: SeatedGuest[] = []; const unseated: Guest[] = [];
-  for (const assignment of result.assignments) {
+  const seated: SeatedGuest[] = []; const unseated: Guest[] = [];
+  const active = result.assignments.filter((a) => guestsById.get(a.guestId)?.status === "active");
+  for (const assignment of pinChairs(venue, active)) {
     const guest = guestsById.get(assignment.guestId); const table = tablesById.get(assignment.tableId);
-    if (!guest || guest.status !== "active" || !table) continue;
-    const explicitChair = assignment.chairId ? table.chairs.find((chair) => chair.id === assignment.chairId) : undefined;
-    const chair = explicitChair ?? table.chairs.find((candidate) => !usedChairIds.has(candidate.id) && !reservedChairIds.get(table.id)?.has(candidate.id));
-    if (!chair || usedChairIds.has(chair.id)) { unseated.push(guest); continue; }
-    usedChairIds.add(chair.id); const entry = { guest, table, chair }; seated.push(entry); byTable.get(table.id)?.push(entry);
+    if (!guest || !table) continue;
+    const chair = table.chairs.find((c) => c.id === assignment.chairId);
+    if (!chair) { unseated.push(guest); continue; }
+    const entry: SeatedGuest = { guest, table, chair, locked: assignment.locked, manual: assignment.source === "manual" }; seated.push(entry); byTable.get(table.id)?.push(entry);
   }
   const assignedIds = new Set(seated.map((entry) => entry.guest.id));
   for (const guest of guests) if (guest.status === "active" && !assignedIds.has(guest.id) && !unseated.some((item) => item.id === guest.id)) unseated.push(guest);
