@@ -33,26 +33,33 @@ def test_wrapping_the_request_is_rejected_as_the_doc_says():
         handler({"request": example("request")}, FakeContext())
 
 
-def test_the_execution_input_reference_is_not_accepted_yet():
-    """Section 2 of the doc says so. When a loader is built, this test and that section change together."""
+def test_the_execution_input_reference_matches_the_shared_schema():
+    from app.core.contracts import validate_execution_input
+
     reference = {
         "schemaVersion": "1.0",
         "optimizationRunId": "80000000-0000-4000-8000-000000000101",
         "eventId": "20000000-0000-4000-8000-000000000101",
-        "snapshot": {"bucket": "synthetic-bucket", "key": "snapshots/a.json", "sha256": "0" * 64},
+        "snapshot": {
+            "bucket": "synthetic-bucket",
+            "key": "events/20000000-0000-4000-8000-000000000101/snapshots/run.json",
+            "sha256": "a" * 64,
+        },
     }
 
-    with pytest.raises(InvalidOptimizationRequest):
-        handler(reference, FakeContext())
+    validate_execution_input(reference)
 
 
 def test_the_state_example_names_the_errors_the_handler_really_raises():
     state = example("state")
     named = {e for rule in state["Retry"] + state["Catch"] for e in rule["ErrorEquals"]}
 
-    assert {InvalidOptimizationRequest.__name__, OptimizerFailure.__name__} <= named
+    assert {
+        f"Lambda.{InvalidOptimizationRequest.__name__}",
+        f"Lambda.{OptimizerFailure.__name__}",
+    } <= named
     retried = {e for rule in state["Retry"] for e in rule["ErrorEquals"]}
-    assert InvalidOptimizationRequest.__name__ not in retried  # retrying a bad request can never succeed
+    assert f"Lambda.{InvalidOptimizationRequest.__name__}" not in retried  # bad input can never succeed on retry
 
 
 def test_documented_handler_and_settings_match_the_build():
