@@ -1,6 +1,12 @@
 # ShaadiSe — Architecture
 
-**Status:** Architecture A and the local technology baseline are frozen. On 2026-12-19, the deployed API Gateway `GET /health` endpoint returned HTTP 200, and a Terraform refresh found the existing S3, DynamoDB, Cognito, Node API, API Gateway and logging resources in AWS state. This verifies the API health path only, not the complete application workflow. The S3 snapshot loader and Standard Step Functions workflow are being added separately; Node execution orchestration and proposal persistence remain outstanding.
+**Status (19 Dec 2026):** Architecture A is frozen. The Node AWS routes and adapters, Python S3 snapshot loader and Standard Step Functions workflow are implemented and deployed. API Gateway `GET /health` returned HTTP 200. A separate manual S3 → Step Functions → optimizer execution succeeded. The authenticated Node-started workflow and DynamoDB proposal readback have not yet passed the joint end-to-end acceptance test.
+
+## Implemented AWS optimization slice (19 December 2026)
+
+The deployed Node Lambda uses the AWS application adapter and exposes owner/coordinator-protected event and optimization routes: `PUT /events/{eventId}`, `GET /events/{eventId}`, `POST /events/{eventId}/optimizations` and `GET /events/{eventId}/optimizations/{runId}`. Node takes owner identity from the API Gateway-verified Cognito `sub` claim, writes immutable versioned request snapshots to S3, records event/run metadata in DynamoDB, starts Step Functions and validates/persists the returned proposal. The Python optimizer remains read-only with respect to application state.
+
+The Node Lambda package was built and uploaded on 19 December 2026; 22 API tests, typecheck and production build passed. The public API health route is AWS-verified. The protected API path and proposal persistence are implemented but await a real Cognito-authenticated end-to-end run. See `docs/AWS_PHASE1_HANDOFF.md` for the evidence and owner split.
 
 ## System boundary
 
