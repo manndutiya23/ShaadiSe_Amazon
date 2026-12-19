@@ -44,10 +44,11 @@ const runtimeManifest = {
   version: manifest.version,
   private: true,
   type: "module",
-  dependencies: {
-    "@hono/aws-lambda": manifest.dependencies["@hono/aws-lambda"],
-    hono: manifest.dependencies.hono
-  }
+  // Package every production dependency used by the Lambda entrypoint.
+  // Keep the local-only Node server adapter out of the deployment zip.
+  dependencies: Object.fromEntries(
+    Object.entries(manifest.dependencies).filter(([name]) => name !== "@hono/node-server")
+  )
 };
 fs.writeFileSync(targetPath, JSON.stringify(runtimeManifest, null, 2) + "\n");
 NODE
