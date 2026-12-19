@@ -17,8 +17,45 @@ resource "aws_iam_role" "api" {
   max_session_duration = 3600
 }
 
-# The current API only serves GET /health. Add scoped DynamoDB/S3 actions
-# alongside the actual handlers rather than granting unused access up front.
+# The API owns event authorization, snapshot creation, optimization execution
+# tracking and proposal persistence. Permissions are restricted to this app's
+# DynamoDB table, event snapshot namespace and optimization state machine.
+data "aws_iam_policy_document" "api_application_access" {
+  statement {
+    sid       = "ReadAndWriteApplicationRecords"
+    effect    = "Allow"
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
+    resources = [aws_dynamodb_table.application.arn]
+  }
+
+  statement {
+    sid       = "ReadAndWriteEventSnapshots"
+    effect    = "Allow"
+    actions   = ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion"]
+    resources = ["${aws_s3_bucket.application.arn}/events/*/snapshots/*"]
+  }
+
+  statement {
+    sid       = "StartOptimizationWorkflow"
+    effect    = "Allow"
+    actions   = ["states:StartExecution"]
+    resources = [aws_sfn_state_machine.optimization.arn]
+  }
+
+  statement {
+    sid       = "ReadOptimizationExecutionStatus"
+    effect    = "Allow"
+    actions   = ["states:DescribeExecution"]
+    resources = ["${replace(aws_sfn_state_machine.optimization.arn, ":stateMachine:", ":execution:")}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "api_application_access" {
+  name   = "shaadise-api-application-access"
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.api_application_access.json
+}
+
 resource "aws_iam_role_policy_attachment" "api_logging" {
   role       = aws_iam_role.api.name
   policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
@@ -48,13 +85,15 @@ resource "aws_lambda_function" "api" {
       NODE_ENV             = "production"
       SHAADISE_TABLE_NAME  = aws_dynamodb_table.application.name
       SHAADISE_BUCKET_NAME = aws_s3_bucket.application.bucket
-      COGNITO_USER_POOL_ID = aws_cognito_user_pool.owners.id
+      COGNITO_USER_POOL_ID                    = aws_cognito_user_pool.owners.id
+      SHAADISE_OPTIMIZATION_STATE_MACHINE_ARN = aws_sfn_state_machine.optimization.arn
     }
   }
 
   depends_on = [
     aws_cloudwatch_log_group.api,
-    aws_iam_role_policy_attachment.api_logging
+    aws_iam_role_policy_attachment.api_logging,
+    aws_iam_role_policy.api_application_access
   ]
 
   tags = {
