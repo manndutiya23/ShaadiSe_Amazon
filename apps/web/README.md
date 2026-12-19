@@ -32,6 +32,14 @@ Vite proxies `/api/*` to the local Hono API on port 3000 and strips the `/api` p
 - **Data**: `src/domain/venue.ts` mirrors the contract schemas (replace with `@shaadise/contracts` exports when they exist). `src/mocks/demoVenue.ts` has a 48 × 36 m synthetic banquet hall (39 tables, 396 seats) and loads `packages/contracts/fixtures/venue.valid.json` unchanged as a template.
 - **Persistence**: `src/lib/venueService.ts` is the API boundary. Only a mock exists: it saves to browser `localStorage` and bumps `geometryVersion`. The UI labels this as mock storage.
 
+## Guests and figurines (C2, in progress)
+
+- **CSV import** (`src/features/guests/`): drop or choose a `.csv` (2 MB / 2,000 rows), automatic column matching with manual override, per-row validation against the guest schema rules, duplicate warnings (same name + family group; left out by default, never merged), downloadable template, synthetic sample CSV and an error-rows CSV for fix-and-re-upload. A numeric age column is always ignored; only `ageGroup` is stored. The parser is `src/lib/csv.ts` (RFC 4180, no dependency); generated CSVs neutralise spreadsheet formulas.
+- **Guest storage**: `src/lib/guestService.ts` is the boundary. Only a localStorage mock exists; the live S3 → ingestion Lambda → DynamoDB path belongs to the API workstream.
+- **Proposed `gender` field**: `female | male | unspecified`, optional, used only to style 3D figurines. It is **not** in `guest.schema.json` yet (proposed to Mann); until it is, it lives only in browser mock data and must not be sent to the API.
+- **Preview seating** (`src/features/seating/previewSeating.ts`): a deterministic placeholder (families largest first, first table with room, split only when needed). It ignores all preferences and constraints, is labelled "Preview seating · not optimised" everywhere, and is replaced by real optimizer assignments later.
+- **3D figurines** (`src/features/venue/GuestFigurines.tsx`): seated figures on their chairs, one instanced mesh per body part type (a few draw calls for 400+ guests). Sari or kurta style from `gender`, smaller for children, grey hair and a slight stoop for elderly guests. Names show for the selected table, the hovered guest, and in walk mode for up to 24 guests within 5 m. Only names are shown, never diet or accessibility.
+
 ## Contract rules
 
 Use committed schemas and fixtures from `packages/contracts/`. Canonical domain geometry is metre-based; do not store Konva pixels, zoom, camera or selection state. Do not invent field names or duplicate domain interfaces.
