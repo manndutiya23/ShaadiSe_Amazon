@@ -4,7 +4,7 @@
 Amazon Winter Hacks 2026 · Team: Mann, Laksh, Gandharva  
 **Canonical repository:** https://github.com/manndutiya23/ShaadiSe_Amazon
 
-> **Current phase:** C1 — implementation active. C0 product/architecture/contract baseline is complete. Architecture A and the local toolchain are frozen; AWS services are not yet claimed as integrated. See [prototype status](docs/PROTOTYPE_STATUS.md).
+> **Current state:** C1 foundations and the C3 local Node-to-FastAPI seating workflow are committed on `feat/c3-seating-frontend-integration`. The frontend seating planner now submits requests, polls run status and renders the returned assignments in the planner and 3D venue. The combined branch still needs local test/build and three-service runtime verification. AWS API Gateway and Step Functions are not yet connected. See [prototype status](docs/PROTOTYPE_STATUS.md).
 
 ShaadiSe helps couples and wedding coordinators turn a large guest list and a real venue layout into a socially aware, spatially informed seating plan.
 
@@ -69,7 +69,7 @@ Windows PowerShell:
 py -3.14 -m venv services/optimizer/.venv
 .\services\optimizer\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r services/optimizer/requirements.txt
+python -m pip install -r services/optimizer/requirements-dev.txt
 ```
 
 macOS/Linux:
@@ -78,46 +78,47 @@ macOS/Linux:
 python3.14 -m venv services/optimizer/.venv
 source services/optimizer/.venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -r services/optimizer/requirements.txt
+python -m pip install -r services/optimizer/requirements-dev.txt
 ```
 
 In VS Code, select `services/optimizer/.venv` as the Python interpreter.
 
 ### 4. Start the services
 
-Web + Node API:
-
-```bash
-npm run dev
-```
-
-- Web: http://127.0.0.1:5173
-- Node API health: http://127.0.0.1:3000/health
-- Web proxy health: http://127.0.0.1:5173/api/health
-
-With the Python virtual environment activated, start all three services:
+With the Python virtual environment activated, start all three local services:
 
 ```bash
 npm run dev:all
 ```
 
-Optimizer health: http://127.0.0.1:8000/health
+- Web: http://127.0.0.1:5173
+- Node API: http://127.0.0.1:3000
+- Node API health: http://127.0.0.1:3000/health
+- Optimizer health: http://127.0.0.1:8000/health
+
+The local Node server mounts the C3 optimization endpoints and calls FastAPI at `OPTIMIZER_BASE_URL` (default `http://127.0.0.1:8000`). This is a local development workflow, not the deployed AWS workflow.
 
 ### Root commands
 
 | Command | Purpose |
 |---|---|
-| `npm run dev` | Start Vite web + Hono API |
+| `npm run dev` | Start Vite web + local Hono API |
 | `npm run dev:all` | Start web + API + Python optimizer (activate .venv first) |
 | `npm run dev:web` | Start web only |
-| `npm run dev:api` | Start API only |
+| `npm run dev:api` | Start local API, including C3 optimizer routes |
 | `npm run dev:optimizer` | Start optimizer only (activate .venv first) |
 | `npm run typecheck` | Type-check web and API |
 | `npm run build` | Build web and API |
+| `npm run test --workspace @shaadise/api` | Run API and local optimizer adapter tests |
 
-## Current scaffold boundary
+## Current implementation boundary
 
-The local scaffold provides a minimal React workspace, an API health route and an optimizer health route. It does not yet implement product screens, authentication, persistence, seating optimization, AWS deployment or AWS integrations. Do not claim a mocked/local endpoint is an AWS-backed path.
+- **Web:** app shell, dashboard, venue workspace, 2D editor, 3D scene, synthetic guest CSV import and figurines exist. The C3 seating planner is wired to the local optimizer and shows assignments, unseated guests, violations and explanations. Custom constraint editing, manual assignment review/editing, publication, guest lookup and exports are not complete.
+- **Node API:** health/error handling and a C3 local optimizer adapter exist. The adapter is mounted by `src/local-app.ts`; its run store is in memory and is intentionally not part of the Lambda app. API tests are committed but must be executed locally.
+- **Python optimizer:** deterministic optimizer and Lambda handler are implemented. Its progress log records 237 passing Python tests and an actual optimizer Lambda invocation in `ap-south-1`. This is separate from Node/Step Functions integration.
+- **Not yet integrated on AWS:** API Gateway → Node Lambda, Step Functions orchestration, DynamoDB application persistence, S3 ingestion/exports, Cognito and Bedrock.
+
+Do not claim a local route is an AWS-backed path or describe a component as integrated until its end-to-end evidence exists.
 
 ## Team ownership
 

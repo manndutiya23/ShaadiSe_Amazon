@@ -17,35 +17,36 @@ Update this file only when evidence exists. A mock, scaffold or architecture dia
 
 ## Current phase
 
-C1 — runnable workspace and independent implementation skeletons. C0 product/architecture/contract baseline is complete. The root lockfile is generated and committed. Mann has verified `npm ci`, `npm run typecheck` and `npm run build` on a Windows development machine. A clean-clone repeat, local service startup/health smoke tests and Python optimizer setup are still pending.
+C1 foundations are committed. C2 components are at different levels of completion. The C3 local Node-to-FastAPI adapter and the React seating planner are wired on `feat/c3-seating-frontend-integration`: the browser submits the current guest/venue snapshot, polls the Node run endpoint and renders the proposal in the planner and 3D venue. The API tests, web/API typecheck/build and complete three-service browser flow have **not yet been executed in this checkpoint**, so C3 is **not yet locally verified**.
+
+Gandharva's optimizer progress log separately records 237 passing Python tests, a Lambda emulator smoke test and real AWS Lambda console invocations in `ap-south-1`, including a 450-guest synthetic request. This does not prove API Gateway or Step Functions integration.
 
 ## Evidence-based status
 
 | Capability / artifact | Status | Owner | Evidence / limitation |
 |---|---|---|---|
 | Product brief and scope | Implemented (documentation) | Team | Frozen baseline in `docs/PROJECT_BRIEF.md` |
-| File ownership | Implemented (documentation) | Mann | `docs/FILE_OWNERSHIP.md` |
-| Architecture A design | Implemented (documentation) | Team | Serverless design documented; not deployed |
-| Shared JSON Schemas | Implemented (contract artifacts; runtime validation pending) | Mann steward | 14 schema files committed; canonical but no runtime validators yet |
-| Shared JSON fixtures | Partially implemented | Shared | 4 valid draft fixtures committed; optimizer request/result/execution/revision and invalid fixtures remain |
-| Guest age-group contract | Implemented (contract artifact) | Shared | Guest schema requires `ageGroup` only; no numeric `age` field |
-| npm workspace and lockfile | Local verified | Mann | Root `package-lock.json` committed; Mann ran `npm ci`, `npm run typecheck` and `npm run build` successfully on Windows. Clean-clone repeat not yet recorded. |
-| React/Vite web shell | Scaffolded (build verified; runtime pending) | Laksh | TypeScript check and Vite production build pass in Mann's workspace; browser/runtime smoke test not yet recorded. No product feature workflows. |
-| Hono Node API | Scaffolded (build verified; runtime pending) | Mann | TypeScript check and production build pass; local server/`/health` smoke test not yet recorded. No auth or persistence. |
-| FastAPI optimizer service | Scaffolded (not locally verified) | Gandharva | FastAPI `/health` and Mangum handler; no optimizer algorithm |
-| Local combined dev commands | Scaffolded (build verified; runtime pending) | Mann | `npm run dev` and `npm run dev:all` are configured; combined startup and health checks remain pending. |
-| React Konva editor | Planned | Laksh | Dependency included; editor behavior not implemented |
-| 3D walkthrough | Planned | Laksh | Dependencies included; scene not implemented |
-| Optimizer logic | Planned | Gandharva | No seating algorithm or constraint solver yet |
-| Contract validators/types/parity tests | Planned | Shared | Canonical schemas exist; runtime validators/parity checks not implemented |
-| Cognito | Planned | Mann | Not configured or AWS verified |
-| DynamoDB | Planned | Mann | Not configured or AWS verified |
-| S3 CSV ingestion | Planned | Mann | Not configured or AWS verified |
-| Step Functions | Planned | Mann | Not deployed or AWS verified |
-| Python optimizer Lambda | Planned | Gandharva | Local handler scaffold only; packaging/deploy path not verified |
-| Bedrock | Planned | Joint | Model access unverified; no live invocation |
-| Exports and guest lookup | Planned | Joint | Not implemented |
-| Deployment | Planned | Mann | Architecture A selected; account/region/IAM/resource verification pending |
+| Architecture A design | Implemented (documentation) | Team | Serverless design documented; full application path not deployed |
+| Shared JSON Schemas | Implemented (contract artifacts; runtime validation partial) | Mann steward | Canonical Draft 2020-12 schemas in `packages/contracts/schemas/`; Python optimizer validates its request/result |
+| Shared JSON fixtures | Partially implemented | Shared | Canonical and optimizer fixtures exist; complete API/invalid-fixture coverage remains |
+| npm workspace and lockfile | Local verified | Mann | Root lockfile committed; previous Windows run recorded `npm ci`, `npm run typecheck` and `npm run build`; clean-clone repeat remains pending |
+| React app shell and dashboard | Scaffolded (build verified; runtime pending) | Laksh | Components committed; full browser/release verification not recorded here |
+| 2D venue editor | Partially implemented | Laksh | React Konva editor, venue store, templates and properties panel committed; guest assignment workflow is not complete |
+| 3D venue walkthrough | Partially implemented | Laksh | React Three Fiber scene reads the venue model; full product walkthrough and release verification remain |
+| Guest import and management UI | Partially implemented | Laksh | Synthetic CSV import, mapping/validation and browser-local guest storage are committed; no live S3/ingestion/DynamoDB path |
+| Seating generation/review UI | Partially implemented | Laksh / Mann | Seating planner submits through the local Node adapter, polls status and renders assignments, unseated guests, violations and explanations; no manual assignment editing or publication yet; local runtime/build verification pending |
+| Hono Node API | Scaffolded (build verified; runtime pending) | Mann | Health/error handling and separate local/Lambda entrypoints committed; local server runtime check pending |
+| Local Node-to-FastAPI adapter | Partially implemented | Mann | `feat/c3-seating-frontend-integration` contains local-only POST/GET routes, bounded invocation, response/invariant checks and in-memory run state; API tests committed but not executed here; not durable or AWS-backed |
+| FastAPI deterministic optimizer | Local verified (per owner evidence) | Gandharva | `services/optimizer/PROGRESS.md` records 237 passing pytest tests, deterministic behavior and the local handler/HTTP path |
+| Python optimizer Lambda | AWS verified | Gandharva / Mann | `services/optimizer/PROGRESS.md` records a deployed `shaadise-optimizer` function in `ap-south-1`, real console invocations including 450 synthetic guests, and CloudWatch log evidence |
+| Local three-service end-to-end flow | In progress | Shared | React client and results UI are wired to the Node adapter and Python contract; actual three-service runtime and browser walkthrough still need to be demonstrated |
+| Cognito and Node authorization | Planned | Mann | Not configured or verified |
+| DynamoDB application persistence | Planned | Mann | Not configured or verified |
+| S3 CSV ingestion/exports | Planned | Mann | Not configured or verified |
+| Step Functions orchestration | Planned | Mann | Not deployed or connected to Node / optimizer Lambda |
+| Bedrock constraint interpretation | Planned | Joint | No live invocation; user-approval UX not implemented |
+| Guest lookup and publication | Planned | Joint | Not implemented |
+| Full application deployment | Planned | Mann | Amplify/API Gateway application path not verified |
 
 ## Evidence rule
 

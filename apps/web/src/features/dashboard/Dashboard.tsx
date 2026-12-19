@@ -1,5 +1,7 @@
 import { seatCount } from "../../domain/geometry";
 import { useApiHealth } from "../../hooks/useServiceHealth";
+import { useGuestStore } from "../guests/guestStore";
+import { useSeatingOptimization } from "../seating/seatingStore";
 import { useVenueStore } from "../venue/venueStore";
 import type { SectionId } from "../../components/AppShell";
 
@@ -15,7 +17,11 @@ const JOURNEY: Array<{ label: string; section: SectionId; status: "ready" | "nex
 
 export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => void }) {
   const { venue } = useVenueStore();
+  const { guests } = useGuestStore();
+  const optimizer = useSeatingOptimization();
   const api = useApiHealth();
+  const attending = guests.filter((g) => g.status === "active").length;
+  const journey = JOURNEY.map((step) => (step.section === "guests" ? { ...step, status: guests.length > 0 ? ("ready" as const) : step.status } : step));
 
   return (
     <div className="dashboard">
@@ -34,7 +40,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => 
       </section>
 
       <ol className="journey" aria-label="Workflow steps">
-        {JOURNEY.map((step, index) => (
+        {journey.map((step, index) => (
           <li key={step.label} className={`journey-step ${step.status}`}>
             <span className="journey-index">{index + 1}</span>
             <button type="button" className="link-button" onClick={() => onNavigate(step.section)}>
@@ -66,8 +72,12 @@ export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => 
         </article>
         <article className="stat-card">
           <span className="stat-label">Guests</span>
-          <strong>Not imported yet</strong>
-          <p className="muted">CSV import and guest management arrive in C2.</p>
+          <strong className="tabular">{guests.length === 0 ? "Not imported yet" : `${attending} attending · ${guests.length - attending} cancelled`}</strong>
+          <p className="muted">
+            {guests.length === 0
+              ? "Upload a guest CSV on the Guests page."
+              : `${new Set(guests.map((g) => g.familyGroupId)).size} family groups · stored in this browser (mock, no API yet)`}
+          </p>
         </article>
         <article className="stat-card">
           <span className="stat-label">Services</span>
@@ -78,8 +88,8 @@ export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => 
               {api.state === "checking" ? "checking…" : api.state === "up" ? "connected" : "not running (frontend uses mock data)"}
             </li>
             <li>
-              <span className="status-dot status-pending" />
-              Optimiser: not connected from the web app yet
+              <span className={`status-dot ${optimizer.status === "running" || optimizer.status === "submitting" || (optimizer.result && !optimizer.isStale) ? "status-live" : "status-pending"}`} />
+              Seating workflow: {optimizer.status === "running" ? "optimising…" : optimizer.status === "submitting" ? "starting…" : optimizer.status === "error" ? "last run failed" : optimizer.result ? (optimizer.isStale ? "proposal needs refresh" : "proposal available") : "ready to generate"}
             </li>
           </ul>
         </article>

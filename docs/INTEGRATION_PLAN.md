@@ -1,6 +1,6 @@
 # ShaadiSe — Integration Plan
 
-**Current phase:** C1 — runnable local workspace and independent implementation skeletons (active). C0 is complete. Product, architecture, technology and contract baselines are frozen in `docs/PROJECT_BRIEF.md`, `docs/DECISIONS.md` and `packages/contracts/schemas/`.
+**Current focus:** C3 local optimizer integration is wired across the Node API, Python optimizer and React seating planner; local verification remains outstanding. Remaining C2 components continue independently. C0 is complete; C1 foundations are committed. Product, architecture, technology and contract baselines are frozen in `docs/PROJECT_BRIEF.md`, `docs/DECISIONS.md` and `packages/contracts/schemas/`.
 
 ## C0 — Product, architecture and contract baseline (complete)
 
@@ -14,31 +14,38 @@
 
 **Exit:** complete. C0 is the approved product, architecture and contract baseline.
 
-## C1 — Runnable local workspace and independent skeletons (active)
+## C1 — Runnable local workspace and independent foundations (substantially committed)
 
 - Mann owns root npm workspace, root scripts/lockfile, Hono API scaffold, infrastructure boundary and shared-contract stewardship.
-- Laksh owns React/Vite frontend in `apps/web/**`; uses shared fixtures and canonical venue geometry.
-- Gandharva owns Python 3.14/FastAPI optimizer in `services/optimizer/**`; uses Mangum for Lambda adaptation and committed optimizer schemas.
+- Laksh owns React/Vite frontend in `apps/web/**`; the app shell, dashboard and venue workspace/2D/3D components are committed.
+- Gandharva owns Python 3.14/FastAPI optimizer in `services/optimizer/**`; deterministic optimizer, shared-schema validation and Lambda adapter are committed.
 - A clean clone installs all JavaScript workspaces with one root lockfile.
-- Web and Node API run together; web displays API health.
-- Python optimizer runs locally inside its isolated virtual environment and exposes its health endpoint.
-- Keep product feature work inside each workstream; do not expand shared contracts without coordination.
+- Local combined startup and service health checks still need a fresh verification run in the integrated branch.
 
-**Exit:** clean local install; frontend and API start; optimizer starts independently; health endpoints respond. This does not prove AWS deployment.
+**Exit:** record clean setup and runtime health evidence for the three services.
 
-## C2 — Independently testable components
+## C2 — Independently testable product components (partially complete)
 
-- Mann: event persistence, S3 upload path/adapter, role checks and API contract tests.
-- Laksh: guest import review UI, venue editing, seating view, locks and responsive states against fixtures.
-- Gandharva: capacity, family/couple/guardian, dietary, lock and spatial constraints with deterministic tests.
+- Mann: event persistence, S3 upload path/adapter, role checks and complete API contract tests remain future tasks.
+- Laksh: venue editing and 2D/3D components exist. Guest CSV import and the first seating planner/results UI are committed; manual assignment editing, custom constraints and a full publish/review workflow remain incomplete.
+- Gandharva: capacity, family/couple/guardian, dietary, lock and spatial behavior has substantial deterministic test coverage; see `services/optimizer/PROGRESS.md`.
 
-**Exit:** reproducible artifact and known limitations per owner.
+**Exit:** each owner demonstrates a reproducible artifact with known limitations.
 
-## C3 — Local end-to-end slice
+## C3 — Local optimizer integration (in progress)
 
-Synthetic guests + venue persisted locally; Node starts optimization; Python returns a proposal; frontend renders it; uniqueness/capacity and lock invariants are validated.
+- The local server composes the local-only optimization router through `apps/api/src/local-app.ts`.
+- `POST /events/{eventId}/optimizations` accepts the optimization request and starts a local run.
+- Node calls FastAPI `POST /v1/optimize`, checks the response envelope/run identity and stores the proposal in process memory.
+- `GET /events/{eventId}/optimizations/{runId}` exposes status and the optimizer proposal for polling.
+- The Lambda entrypoint imports the plain `app`; it does not mount the process-local route or store.
+- API tests cover request acceptance, optimizer response/failure, malformed input, duplicate run IDs and the Lambda route boundary.
 
-**Exit:** local guest/venue → optimization → visible proposal.
+**Frontend wiring now committed:** the Seating planner builds a schema-shaped guest projection, submits through Vite's `/api` proxy, polls the run status and renders assignments, unseated guests, violations and explanations. The current proposal also feeds the shared 3D figurines and selected-table guest list. The request sends `mode: mixed` because the schema requires it; the current optimizer's solver does not branch on that field. Explicit custom constraints are currently sent as an empty array.
+
+**Not yet verified:** the API tests and web/API typecheck/build still need to run in a clean checkout; a real Node → FastAPI process run and browser walkthrough are pending. Guest and venue persistence remain browser-local mocks, and this workflow is not AWS-backed.
+
+**Exit:** clean local install; all three services start; local guest/venue request → Python optimizer → Node proposal endpoint → visible frontend result; assignment uniqueness, table/chair references, lock preservation and table-capacity invariants are checked.
 
 ## C4 — AWS-backed end-to-end slice
 
@@ -48,6 +55,8 @@ Synthetic guests + venue persisted locally; Node starts optimization; Python ret
 - **Mann** owns provisioning/deployment configuration and least-privilege IAM for the optimizer function, Step Functions workflow and Node-side integration.
 - Mann and Gandharva jointly verify a real optimizer Lambda invocation and inspect CloudWatch evidence. The optimizer returns a proposal only; Node-owned workflow logic validates and persists it.
 - UI shows workflow status/result; CloudWatch captures useful logs.
+
+**Existing evidence:** the optimizer Lambda itself was deployed and invoked manually in `ap-south-1`; this is not the C4 workflow. API Gateway, Step Functions, Node Lambda, DynamoDB and S3 ingestion remain unconnected/unverified.
 
 **Exit:** repeatable deployed workflow from a clean browser, with no manual database edits.
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { roundTo, seatCount } from "../../domain/geometry";
 import { TABLE_CAPACITY_MAX, TABLE_CAPACITY_MIN, TABLE_SHAPES, type TableShape } from "../../domain/venue";
+import { usePreviewSeating } from "../seating/previewSeating";
 import { objectTypeLabel, TABLE_DEFAULTS } from "./objectStyles";
 import { findSelected, useVenueStore, type ObjectPatch, type TablePatch } from "./venueStore";
 
@@ -82,6 +83,7 @@ function TextField({ label, value, onCommit, maxLength }: { label: string; value
 
 export function PropertiesPanel() {
   const { venue, selection, dispatch } = useVenueStore();
+  const seating = usePreviewSeating();
   if (!venue) return null;
   const selected = findSelected(venue, selection);
   const W = venue.dimensions.width;
@@ -179,6 +181,20 @@ export function PropertiesPanel() {
         )}
         <NumberField label="Rotation" suffix="°" value={table.rotationDegrees} step={15} min={-360} max={360} disabled={table.locked} onCommit={(rotationDegrees) => update({ rotationDegrees })} />
         <p className="hint">Chairs are placed automatically from shape, size and capacity.</p>
+        {seating && (
+          <div className="seated-list">
+            <p className="eyebrow">{seating.source === "optimizer" ? "Seated here · optimizer proposal" : "Seated here · preview, not optimised"}</p>
+            {(seating.byTable.get(table.id) ?? []).length === 0 ? (
+              <p className="hint">No guests placed at this table.</p>
+            ) : (
+              <ol>
+                {(seating.byTable.get(table.id) ?? []).map(({ guest }) => (
+                  <li key={guest.id}>{guest.fullName}</li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )}
         <button type="button" className="btn btn-danger" disabled={table.locked} onClick={() => dispatch({ type: "deleteSelected" })}>
           Delete table
         </button>
