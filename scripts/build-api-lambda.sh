@@ -3,103 +3,69 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+API_ROOT="${REPO_ROOT}/apps/api"
+API_DIST="${API_ROOT}/dist"
 INFRA_ROOT="${REPO_ROOT}/infrastructure/aws"
-TFVARS="${INFRA_ROOT}/terraform.tfvars"
-BACKEND_FILE="${INFRA_ROOT}/backend.tf"
-PLAN_FILE="${INFRA_ROOT}/shaadise.tfplan"
+STAGE_ROOT="${INFRA_ROOT}/.build/shaadise-api"
+ZIP_ROOT="${INFRA_ROOT}/dist"
+ZIP_PATH="${ZIP_ROOT}/shaadise-api.zip"
 
-fail() {
-  printf 'ERROR: %s\n' "$*" >&2
-  exit 1
-}
-
-for command_name in aws terraform npm node zip; do
-  command -v "$command_name" >/dev/null 2>&1 || fail "Required command not found: ${command_name}"
-done
-
-[[ -n "${AWS_PROFILE:-}" ]] || fail "Set AWS_PROFILE to a dedicated non-root Terraform profile before running this script."
-[[ -f "$TFVARS" ]] || fail "Missing ${TFVARS}. Copy terraform.tfvars.example and set the expected account ID."
-
-EXPECTED_ACCOUNT_ID="$(sed -nE 's/^[[:space:]]*expected_aws_account_id[[:space:]]*=[[:space:]]*"([0-9]{12})"[[:space:]]*$/\1/p' "$TFVARS" | head -n 1)"
-[[ "$EXPECTED_ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || fail "terraform.tfvars must set expected_aws_account_id to a 12-digit account ID."
-
-STATE_BUCKET="$(sed -nE 's/^[[:space:]]*bucket[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$BACKEND_FILE" | head -n 1)"
-BACKEND_ACCOUNT_ID="$(printf '%s' "$STATE_BUCKET" | sed -nE 's/^shaadise-tfstate-([0-9]{12})-ap-south-1$/\1/p')"
-[[ -n "$BACKEND_ACCOUNT_ID" ]] || fail "Could not derive the account ID from the configured Terraform state bucket."
-[[ "$EXPECTED_ACCOUNT_ID" == "$BACKEND_ACCOUNT_ID" ]] || fail "terraform.tfvars account ID (${EXPECTED_ACCOUNT_ID}) does not match the backend bucket account ID (${BACKEND_ACCOUNT_ID})."
-
-printf 'Checking AWS identity with profile: %s\n' "$AWS_PROFILE"
-CALLER_ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
-CALLER_ARN="$(aws sts get-caller-identity --query Arn --output text)"
-
-[[ "$CALLER_ACCOUNT_ID" == "$EXPECTED_ACCOUNT_ID" ]] || fail "AWS profile is using account ${CALLER_ACCOUNT_ID}; this stack is locked to ${EXPECTED_ACCOUNT_ID}."
-case "$CALLER_ARN" in
-  arn:aws:iam::*:root)
-    fail "The selected profile resolves to the AWS root principal. Stop and configure a dedicated IAM role/profile; do not run Terraform as root."
-    ;;
-esac
-
-printf 'AWS account: %s\nCaller ARN: %s\n' "$CALLER_ACCOUNT_ID" "$CALLER_ARN"
-
-cd "$INFRA_ROOT"
-terraform init -input=false
-
-printf '\nChecking that existing protected resources are already tracked in remote state...\n'
-STATE_LIST="$(terraform state list)"
-PROTECTED_ADDRESSES=(
-  "aws_s3_bucket.terraform_state"
-  "aws_s3_bucket.application"
-  "aws_iam_role.optimizer"
-  "aws_iam_role_policy_attachment.optimizer_logging"
-  "aws_cloudwatch_log_group.optimizer"
-)
-for address in "${PROTECTED_ADDRESSES[@]}"; do
-  if ! grep -Fxq "$address" <<<"$STATE_LIST"; then
-    fail "Protected resource ${address} is not tracked in Terraform state. Import/reconcile it before planning; do not attempt to recreate it."
-  fi
-done
-
-printf '\nBuilding the Node API Lambda ZIP for Terraform...\n'
-bash "${REPO_ROOT}/scripts/build-api-lambda.sh"
-
-printf '\nChecking Terraform formatting and configuration...\n'
-terraform fmt -check -recursive
-terraform validate
-
-rm -f "$PLAN_FILE"
-printf '\nCreating a plan only (this script never applies infrastructure)...\n'
-terraform plan -input=false -var-file="$TFVARS" -out="$PLAN_FILE"
-
-printf '\nChecking that protected infrastructure will not be deleted or replaced...\n'
-terraform show -json "$PLAN_FILE" | node --input-type=module -e '
-let input = "";
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", chunk => { input += chunk; });
-process.stdin.on("end", () => {
-  const plan = JSON.parse(input);
-  const protectedAddresses = new Set([
-    "aws_s3_bucket.terraform_state",
-    "aws_s3_bucket.application",
-    "aws_iam_role.optimizer",
-    "aws_iam_role_policy_attachment.optimizer_logging",
-    "aws_cloudwatch_log_group.optimizer"
-  ]);
-  const unsafe = (plan.resource_changes ?? []).filter(resource => {
-    if (!protectedAddresses.has(resource.address)) return false;
-    const actions = resource.change?.actions ?? [];
-    return actions.includes("delete");
-  });
-  if (unsafe.length) {
-    for (const resource of unsafe) {
-      process.stderr.write("Blocked destructive change: " + resource.address +
-        " (" + (resource.change?.actions ?? []).join(",") + ")\\n");
-    }
-    process.exitCode = 1;
+for command_name in npm node zip; do
+  command -v "$command_name" >/dev/null 2>&1 || {
+    printf 'ERROR: required command not found: %s\n' "$command_name" >&2
+    exit 1
   }
-});
-' || fail "The plan attempts to delete or replace protected infrastructure. Do not apply it."
+done
 
-printf '\nFull saved plan:\n'
-terraform show -no-color "$PLAN_FILE"
-printf '\nPlan saved to: %s\n' "$PLAN_FILE"
-printf 'No AWS resources have been changed. Review the plan before running terraform apply.\n'
+cd "$REPO_ROOT"
+echo "Building the Hono API..."
+npm run build --workspace @shaadise/api
+
+for required_file in lambda.js app.js; do
+  [[ -f "${API_DIST}/${required_file}" ]] || {
+    echo "Missing API build output: ${API_DIST}/${required_file}" >&2
+    exit 1
+  }
+done
+
+rm -rf "$STAGE_ROOT"
+mkdir -p "$STAGE_ROOT" "$ZIP_ROOT"
+cp "${API_DIST}"/*.js "$STAGE_ROOT/"
+
+# The Lambda entry imports Hono and @hono/aws-lambda only.
+# Exclude the local server and development dependencies.
+node --input-type=module - "$API_ROOT/package.json" "$STAGE_ROOT/package.json" <<'NODE'
+import fs from "node:fs";
+
+const [sourcePath, targetPath] = process.argv.slice(2);
+const manifest = JSON.parse(fs.readFileSync(sourcePath, "utf8"));
+const runtimeManifest = {
+  name: "shaadise-api-lambda",
+  version: manifest.version,
+  private: true,
+  type: "module",
+  dependencies: {
+    "@hono/aws-lambda": manifest.dependencies["@hono/aws-lambda"],
+    hono: manifest.dependencies.hono
+  }
+};
+fs.writeFileSync(targetPath, JSON.stringify(runtimeManifest, null, 2) + "\n");
+NODE
+
+echo "Installing production-only Lambda dependencies..."
+npm install --prefix "$STAGE_ROOT" --omit=dev --no-audit --no-fund --ignore-scripts
+
+rm -f "$ZIP_PATH"
+(
+  cd "$STAGE_ROOT"
+  zip -qr "$ZIP_PATH" .
+)
+
+ZIP_BYTES="$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')"
+if (( ZIP_BYTES > 50 * 1024 * 1024 )); then
+  echo "Lambda ZIP exceeds the 50 MB direct-upload limit." >&2
+  exit 1
+fi
+
+SHA256="$(sha256sum "$ZIP_PATH" | awk '{print $1}')"
+printf 'Lambda package created:\n  %s\n  Size: %s bytes\n  SHA256: %s\n' "$ZIP_PATH" "$ZIP_BYTES" "$SHA256"
