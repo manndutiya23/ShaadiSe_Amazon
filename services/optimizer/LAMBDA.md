@@ -212,9 +212,6 @@ invalid-input and generic-failure states. **Not yet deployed or run in Step Func
 }
 ```
 
-
-`MarkRunInvalid`, `MarkRunFailed` and `ValidateProposal` are placeholders for your states.
-
 ## 6. What the caller (Node) is responsible for
 
 - Build the request from **approved** data only: the `OptimizerGuest` projection (no names, `ageGroup` never a numeric age),
@@ -239,23 +236,31 @@ invalid-input and generic-failure states. **Not yet deployed or run in Step Func
 
 The optimizer ZIP is still built/deployed by the optimizer owner; Terraform currently uses a data source for the Lambda function code. Applying Terraform does **not** update the Python ZIP. Node does not start this state machine yet; that API integration and proposal persistence are still outstanding.
 
-## 7.1 Build, deploy, check, roll back
+## 7.1 Build and deploy the optimizer ZIP from WSL2
 
-Build (Docker needed, no AWS access), from `services/optimizer`:
+Build and smoke-test (Docker required; neither command changes AWS):
 
-```powershell
-.\.venv\Scripts\python.exe scripts\build_lambda_zip.py build
+```bash
+cd services/optimizer
+python scripts/build_lambda_zip.py build
+python scripts/smoke_lambda_rie.py
 ```
 
-```powershell
-.\.venv\Scripts\python.exe scripts\smoke_lambda_rie.py
+Deploy the updated ZIP to the existing optimizer function and wait for the update to finish:
+
+```bash
+aws lambda update-function-code \
+  --region ap-south-1 \
+  --function-name shaadise-optimizer \
+  --zip-file fileb://dist/optimizer-lambda-x86_64.zip
+
+aws lambda wait function-updated-v2 \
+  --region ap-south-1 \
+  --function-name shaadise-optimizer
 ```
 
-Deploy: console, function, **Code → Update → .zip file**. With the AWS CLI instead (**not tried**, this laptop has none):
+Then return to the repository root, generate and review the Terraform plan, and apply the approved plan for the IAM policy and Step Functions resources. Terraform currently reads the optimizer function through a data source; it does not manage or upload this ZIP.
 
-```powershell
-aws lambda update-function-code --region ap-south-1 --function-name shaadise-optimizer --zip-file fileb://dist/optimizer-lambda-x86_64.zip
-```
 
 Check that the deployed code is the zip you built: this must equal the **Code SHA-256** the console shows.
 
