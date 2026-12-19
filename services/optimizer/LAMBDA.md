@@ -163,8 +163,8 @@ file paths and source lines of this service, no guest data, and will appear in a
 Through HTTP the same optimizer request-validation and solver failures are `400 VALIDATION_ERROR` and
 `500 INTERNAL_SERVER_ERROR` in the `docs/API_CONTRACT.md` envelope. The S3-reference path is for Lambda invocation.
 
-A representative task from the Terraform-managed workflow is shown below. The full state machine adds terminal
-invalid-input and generic-failure states. **Not yet deployed or run in Step Functions:**
+A representative task from the deployed Terraform-managed workflow is shown below. The full state machine adds terminal
+invalid-input and generic-failure states. A manual synthetic S3-reference execution has succeeded; this snippet is representative ASL, not a captured copy of the live definition:
 
 <!-- example:state -->
 ```json
