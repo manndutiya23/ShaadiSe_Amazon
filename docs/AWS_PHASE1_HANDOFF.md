@@ -4,7 +4,7 @@
 **Merged into:** `main` via PR #15 (`feat/aws-node-optimization-api`)  
 **Region:** `ap-south-1` (Mumbai)
 
-This document records the deployed AWS optimization slice and its evidence. A first real Cognito-authenticated 10-guest run through Node → S3 → Step Functions → optimizer → Node proposal response succeeded on 19 December 2026. Target-scale 400–500 guest verification and the remaining authorization/audit checks are still open.
+This document records the deployed AWS optimization slice and its evidence. A first real Cognito-authenticated 10-guest run through Node → S3 → Step Functions → optimizer → Node proposal response succeeded on 19 December 2026. The optimizer workflow was also checked directly in Step Functions with 400, 450 and 500 synthetic guests. The Node-started 400–500 guest run and the remaining authorization checks are still open.
 
 ## 1. Current implementation
 
@@ -45,7 +45,7 @@ The API Lambda requires `SHAADISE_TABLE_NAME`, `SHAADISE_BUCKET_NAME` and `SHAAD
 
 | Check | Result | What it proves / does not prove |
 |---|---|---|
-| Python optimizer tests | 254 passed (recorded in team handoff) | Local optimizer suite; not the entire cloud path. |
+| Python optimizer tests | 268 passed (254 before the workflow verification tests) | Local optimizer suite; not the entire cloud path. |
 | Optimizer Lambda, 450 synthetic guests | Successful; 441 assigned; result about 83 KiB | Real Lambda computation at target guest scale. |
 | S3 → Step Functions → optimizer | Manual synthetic execution `manual-synthetic-smoke-test-3` reached `SUCCEEDED` | Independent workflow and S3 loader work; this execution was not started by Node. |
 | Node API tests | 22 passed | Auth/ownership/orchestration/status/proposal behavior with test adapters. |
@@ -100,11 +100,11 @@ Gandharva already has a working scoped IAM role for his optimizer/workflow work.
 
 ### Gandharva — optimizer and Step Functions
 
-- Verify the deployed S3-reference loader against the canonical schemas.
-- Run representative 400–500 guest cases through the Step Functions state machine.
-- Validate output status, assignment uniqueness, table/chair capacity, hard constraints and preservation of guest/table/chair locks.
-- Inspect Step Functions and optimizer CloudWatch logs; fix optimizer/workflow issues and provide a known-good request and result.
-- Record test evidence in `services/optimizer/PROGRESS.md` and this handoff.
+- Completed: the deployed S3-reference loader ran 400, 450 and 500 synthetic guest cases through the Step Functions state machine; all `SUCCEEDED`.
+- Completed: results checked against the canonical schema, assignment uniqueness, table capacity and hard constraints; Step Functions and optimizer CloudWatch logs show no errors for these runs. No optimizer fix was needed.
+- Completed: known-good request and result summary recorded; evidence in `services/optimizer/PROGRESS.md` and this handoff.
+- Remaining: preservation of guest/table/chair locks is verified locally only, not yet on AWS.
+- Remaining: the joint Node-started 400–500 guest run.
 
 ### Laksh — frontend
 

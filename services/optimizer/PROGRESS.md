@@ -373,7 +373,7 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     Compared with the deployed function later the same day (next entry).
   - `examples/known-good.result.json` is the expected answer to `tests/fixtures/optimization-request.valid.json`.
   - `pytest` 268 passed (14 new, including seven deliberately wrong results that the checker must reject).
-  - **Not done:** nothing was run on AWS. Real S3 to Step Functions runs and CloudWatch evidence are next.
+  - **Not done in this step:** nothing was run on AWS (done in the next entry).
   - Found for Laksh: the web demo venue has 396 seats, and Table 39 overlaps the "Staff only" no-placement zone, so 386
     are usable. A 400-500 guest acceptance run needs a bigger venue.
 

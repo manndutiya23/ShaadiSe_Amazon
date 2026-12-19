@@ -9,12 +9,12 @@ Contracts stay in `packages/contracts/schemas/`; if this file and a schema disag
 |---|---|
 | Optimizer deployed | Yes, manually in `ap-south-1`. Real Lambda evidence includes a synthetic 450-guest request (441 assigned; result about 83 KiB; see `PROGRESS.md`). |
 | S3-reference loader | Implemented, deployed and independently exercised through a Step Functions execution using a synthetic S3 snapshot. |
-| Step Functions | Standard state machine `shaadise-optimization-workflow` is deployed. Manual execution `manual-synthetic-smoke-test-3` reached `SUCCEEDED`; it was started directly, not by Node. |
+| Step Functions | Standard state machine `shaadise-optimization-workflow` is deployed. Manual execution `manual-synthetic-smoke-test-3` reached `SUCCEEDED`; it was started directly, not by Node. Direct executions with 400, 450 and 500 synthetic guests also succeeded (`PROGRESS.md`). |
 | Node caller / proposal persistence | Implemented in the deployed `shaadise-api` Lambda and exercised end-to-end with a real Cognito user and the 10-guest canonical fixture. The Node POST returned 202; the first status poll returned a completed proposal with 10 assigned, 0 unassigned and 0 violations. A 400–500 guest Node-started workflow run remains to be verified. |
 
 ### Current ownership for Phase 1 closeout
 
-- **Gandharva (optimizer/workflow):** verify S3-reference compatibility, run 400–500 guest cases through Step Functions, validate the canonical result schema and assignment/lock/capacity invariants, inspect CloudWatch logs, fix optimizer/workflow issues and record a known-good execution. Gandharva has a working scoped IAM role.
+- **Gandharva (optimizer/workflow):** S3-reference compatibility, 400–500 guest Step Functions runs, result checks, CloudWatch logs and a known-good execution are done. Lock preservation on AWS remains. Gandharva has a working scoped IAM role.
 - **Mann (application API):** verify real Cognito sign-in, protected event creation/read, Node-owned DynamoDB persistence, Node-triggered S3 snapshot/Step Functions execution and proposal readback.
 - **Joint:** complete and record one real Cognito → Node → S3 → Step Functions → optimizer → Node/DynamoDB acceptance run.
 
