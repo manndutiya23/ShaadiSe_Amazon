@@ -17,7 +17,7 @@ Update this file only when evidence exists. A mock, scaffold or architecture dia
 
 ## Current phase
 
-C1 foundations are committed. C2 feature components are at different levels of completion. The C3 local Node-to-FastAPI adapter is now composed into the local server on `feat/node-optimizer-integration`; its tests are committed but have not yet been executed in this checkpoint. Therefore the complete local guest/venue → optimizer → frontend workflow is **not yet locally verified**.
+C1 foundations are committed. C2 components are at different levels of completion. The C3 local Node-to-FastAPI adapter and the React seating planner are wired on `feat/c3-seating-frontend-integration`: the browser submits the current guest/venue snapshot, polls the Node run endpoint and renders the proposal in the planner and 3D venue. The API tests, web/API typecheck/build and complete three-service browser flow have **not yet been executed in this checkpoint**, so C3 is **not yet locally verified**.
 
 Gandharva's optimizer progress log separately records 237 passing Python tests, a Lambda emulator smoke test and real AWS Lambda console invocations in `ap-south-1`, including a 450-guest synthetic request. This does not prove API Gateway or Step Functions integration.
 
@@ -33,13 +33,13 @@ Gandharva's optimizer progress log separately records 237 passing Python tests, 
 | React app shell and dashboard | Scaffolded (build verified; runtime pending) | Laksh | Components committed; full browser/release verification not recorded here |
 | 2D venue editor | Partially implemented | Laksh | React Konva editor, venue store, templates and properties panel committed; guest assignment workflow is not complete |
 | 3D venue walkthrough | Partially implemented | Laksh | React Three Fiber scene reads the venue model; full product walkthrough and release verification remain |
-| Guest import and management UI | Planned | Laksh | Guests section is still a planned panel; CSV import workflow not implemented |
-| Seating generation/review UI | Planned | Laksh | Seating section is still a planned panel; Node optimizer result is not yet rendered in the product |
+| Guest import and management UI | Partially implemented | Laksh | Synthetic CSV import, mapping/validation and browser-local guest storage are committed; no live S3/ingestion/DynamoDB path |
+| Seating generation/review UI | Partially implemented | Laksh / Mann | Seating planner submits through the local Node adapter, polls status and renders assignments, unseated guests, violations and explanations; no manual assignment editing or publication yet; local runtime/build verification pending |
 | Hono Node API | Scaffolded (build verified; runtime pending) | Mann | Health/error handling and separate local/Lambda entrypoints committed; local server runtime check pending |
-| Local Node-to-FastAPI adapter | Partially implemented | Mann | `feat/node-optimizer-integration` contains POST/GET optimization routes, bounded invocation, response checks and in-memory run state; unit tests are committed but not yet executed; not a durable or AWS workflow |
+| Local Node-to-FastAPI adapter | Partially implemented | Mann | `feat/c3-seating-frontend-integration` contains local-only POST/GET routes, bounded invocation, response/invariant checks and in-memory run state; API tests committed but not executed here; not durable or AWS-backed |
 | FastAPI deterministic optimizer | Local verified (per owner evidence) | Gandharva | `services/optimizer/PROGRESS.md` records 237 passing pytest tests, deterministic behavior and the local handler/HTTP path |
 | Python optimizer Lambda | AWS verified | Gandharva / Mann | `services/optimizer/PROGRESS.md` records a deployed `shaadise-optimizer` function in `ap-south-1`, real console invocations including 450 synthetic guests, and CloudWatch log evidence |
-| Local three-service end-to-end flow | In progress | Shared | Local route and services exist; actual Node → running FastAPI → React result flow not yet demonstrated |
+| Local three-service end-to-end flow | In progress | Shared | React client and results UI are wired to the Node adapter and Python contract; actual three-service runtime and browser walkthrough still need to be demonstrated |
 | Cognito and Node authorization | Planned | Mann | Not configured or verified |
 | DynamoDB application persistence | Planned | Mann | Not configured or verified |
 | S3 CSV ingestion/exports | Planned | Mann | Not configured or verified |

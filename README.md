@@ -4,7 +4,7 @@
 Amazon Winter Hacks 2026 · Team: Mann, Laksh, Gandharva  
 **Canonical repository:** https://github.com/manndutiya23/ShaadiSe_Amazon
 
-> **Current state:** C1 foundations are committed. The deterministic Python optimizer has local test and separate AWS Lambda evidence. The local Node-to-FastAPI C3 adapter is committed on `feat/node-optimizer-integration`, but its tests and the full three-service workflow still need a local verification run. AWS API Gateway and Step Functions are not yet connected. See [prototype status](docs/PROTOTYPE_STATUS.md).
+> **Current state:** C1 foundations and the C3 local Node-to-FastAPI seating workflow are committed on `feat/c3-seating-frontend-integration`. The frontend seating planner now submits requests, polls run status and renders the returned assignments in the planner and 3D venue. The combined branch still needs local test/build and three-service runtime verification. AWS API Gateway and Step Functions are not yet connected. See [prototype status](docs/PROTOTYPE_STATUS.md).
 
 ShaadiSe helps couples and wedding coordinators turn a large guest list and a real venue layout into a socially aware, spatially informed seating plan.
 
@@ -113,8 +113,8 @@ The local Node server mounts the C3 optimization endpoints and calls FastAPI at 
 
 ## Current implementation boundary
 
-- **Web:** app shell, dashboard, venue workspace, 2D editor and 3D scene components exist. Guest import, seating review/generation UI, publication, guest lookup and exports are not complete.
-- **Node API:** health/error handling exists. The C3 local optimizer adapter is mounted by `src/local-app.ts`; its run store is in memory and is intentionally not part of the Lambda app.
+- **Web:** app shell, dashboard, venue workspace, 2D editor, 3D scene, synthetic guest CSV import and figurines exist. The C3 seating planner is wired to the local optimizer and shows assignments, unseated guests, violations and explanations. Custom constraint editing, manual assignment review/editing, publication, guest lookup and exports are not complete.
+- **Node API:** health/error handling and a C3 local optimizer adapter exist. The adapter is mounted by `src/local-app.ts`; its run store is in memory and is intentionally not part of the Lambda app. API tests are committed but must be executed locally.
 - **Python optimizer:** deterministic optimizer and Lambda handler are implemented. Its progress log records 237 passing Python tests and an actual optimizer Lambda invocation in `ap-south-1`. This is separate from Node/Step Functions integration.
 - **Not yet integrated on AWS:** API Gateway → Node Lambda, Step Functions orchestration, DynamoDB application persistence, S3 ingestion/exports, Cognito and Bedrock.
 

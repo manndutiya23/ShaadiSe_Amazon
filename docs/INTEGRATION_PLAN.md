@@ -1,6 +1,6 @@
 # ShaadiSe — Integration Plan
 
-**Current focus:** C3 local optimizer integration is being assembled while remaining C2 components continue independently. C0 is complete; C1 foundations are committed. Product, architecture, technology and contract baselines are frozen in `docs/PROJECT_BRIEF.md`, `docs/DECISIONS.md` and `packages/contracts/schemas/`.
+**Current focus:** C3 local optimizer integration is wired across the Node API, Python optimizer and React seating planner; local verification remains outstanding. Remaining C2 components continue independently. C0 is complete; C1 foundations are committed. Product, architecture, technology and contract baselines are frozen in `docs/PROJECT_BRIEF.md`, `docs/DECISIONS.md` and `packages/contracts/schemas/`.
 
 ## C0 — Product, architecture and contract baseline (complete)
 
@@ -27,7 +27,7 @@
 ## C2 — Independently testable product components (partially complete)
 
 - Mann: event persistence, S3 upload path/adapter, role checks and complete API contract tests remain future tasks.
-- Laksh: venue editing and 2D/3D components exist; guest import review, seating review, locks, and responsive workflow states remain incomplete.
+- Laksh: venue editing and 2D/3D components exist. Guest CSV import and the first seating planner/results UI are committed; manual assignment editing, custom constraints and a full publish/review workflow remain incomplete.
 - Gandharva: capacity, family/couple/guardian, dietary, lock and spatial behavior has substantial deterministic test coverage; see `services/optimizer/PROGRESS.md`.
 
 **Exit:** each owner demonstrates a reproducible artifact with known limitations.
@@ -41,9 +41,11 @@
 - The Lambda entrypoint imports the plain `app`; it does not mount the process-local route or store.
 - API tests cover request acceptance, optimizer response/failure, malformed input, duplicate run IDs and the Lambda route boundary.
 
-**Not yet verified:** these API tests have been committed but need to run in a clean checkout; Node → running FastAPI real-process smoke test is pending; the frontend does not yet call the optimization endpoints or render the proposal.
+**Frontend wiring now committed:** the Seating planner builds a schema-shaped guest projection, submits through Vite's `/api` proxy, polls the run status and renders assignments, unseated guests, violations and explanations. The current proposal also feeds the shared 3D figurines and selected-table guest list. The request sends `mode: mixed` because the schema requires it; the current optimizer's solver does not branch on that field. Explicit custom constraints are currently sent as an empty array.
 
-**Exit:** local guest/venue request → Python optimizer → Node proposal endpoint → visible frontend result, with assignment uniqueness and table-capacity invariants checked.
+**Not yet verified:** the API tests and web/API typecheck/build still need to run in a clean checkout; a real Node → FastAPI process run and browser walkthrough are pending. Guest and venue persistence remain browser-local mocks, and this workflow is not AWS-backed.
+
+**Exit:** clean local install; all three services start; local guest/venue request → Python optimizer → Node proposal endpoint → visible frontend result; assignment uniqueness, table/chair references, lock preservation and table-capacity invariants are checked.
 
 ## C4 — AWS-backed end-to-end slice
 
