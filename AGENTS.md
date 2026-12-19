@@ -16,9 +16,13 @@ Read before changing code.
 
 Use **ShaadiSe** consistently. Product title: “ShaadiSe — intelligent wedding seating.”
 
-## Current phase
+## Current implementation state
 
-Implementation phase active (C1). C0 product/architecture/contract baseline is complete and frozen. Local scaffolds may be extended inside assigned workstreams. AWS integrations remain unverified until actual deployment evidence exists.
+Implementation is active. C0 product/architecture/contracts are frozen. The C1 foundations are committed: the web app contains a dashboard and venue workspace with 2D/3D venue components, and Gandharva's deterministic optimizer has substantial local test and separate AWS Lambda evidence. Guest import, seating review, publishing and guest lookup are not complete.
+
+A local C3 Node-to-FastAPI adapter is committed on `feat/node-optimizer-integration`. It is mounted only by the local Node server and uses in-memory run state. Its tests are committed but must be run in a checkout before claiming local verification. The Lambda handler deliberately imports only the plain Hono app. The deployed optimizer Lambda does not mean Node API Gateway or Step Functions are connected.
+
+Use `docs/PROTOTYPE_STATUS.md` for evidence-backed status. Do not infer verification from committed code.
 
 ## Frozen architecture and stack
 
