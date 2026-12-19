@@ -183,6 +183,7 @@ invalid-input and generic-failure states. **Not yet deployed or run in Step Func
         "Lambda.TooManyRequestsException",
         "Lambda.Unknown",
         "Sandbox.Timedout",
+        "States.Timeout",
         "SnapshotLoadFailure"
       ],
       "IntervalSeconds": 2,
