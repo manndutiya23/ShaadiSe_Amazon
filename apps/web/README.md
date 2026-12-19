@@ -18,8 +18,26 @@ From repository root:
 - `npm run dev` — frontend + Node API.
 - `npm run build` — build JavaScript workspaces.
 
-Vite proxies `/api/*` to the local Hono API on port 3000 and strips the `/api` prefix. The initial shell reads `GET /api/health`; no product workflow is implemented yet.
+Vite proxies `/api/*` to the local Hono API on port 3000 and strips the `/api` prefix. The dashboard reads `GET /api/health` and says plainly when the API is not running.
+
+## What exists (C1)
+
+- **App shell** (`src/components/AppShell.tsx`): sidebar navigation for Overview, Guests, Venue, Seating planner, Guest experience and Exports. Sections not built yet show an honest "Coming in C2/C4" panel with no fake controls.
+- **Dashboard** (`src/features/dashboard/`): workflow journey, venue/table/seat totals from the live venue model, local service status.
+- **Venue workspace** (`src/features/venue/`): one venue store (`venueStore.tsx`) feeds both renderers.
+  - 2D plan (`VenueEditor2D.tsx`, React Konva): select, drag, resize/rotate handles, add tables and all 11 venue element types, delete, lock tables, zoom/pan/fit, metre grid and rulers.
+  - 3D walkthrough (`VenueScene3D.tsx`, React Three Fiber): overview orbit camera and first-person walk mode (WASD/arrows, optional mouse look), click to select. Lazy-loaded.
+  - Properties panel: exact position, size, rotation, capacity, shape and lock; venue name, setting and size.
+  - Side-by-side view shows 2D edits appearing live in 3D.
+- **Data**: `src/domain/venue.ts` mirrors the contract schemas (replace with `@shaadise/contracts` exports when they exist). `src/mocks/demoVenue.ts` has a 48 × 36 m synthetic banquet hall (39 tables, 396 seats) and loads `packages/contracts/fixtures/venue.valid.json` unchanged as a template.
+- **Persistence**: `src/lib/venueService.ts` is the API boundary. Only a mock exists: it saves to browser `localStorage` and bumps `geometryVersion`. The UI labels this as mock storage.
 
 ## Contract rules
 
-Use committed schemas and fixtures from `packages/contracts/`. Canonical domain geometry is metre-based; do not store Konva pixels, zoom, camera or selection state. The Three.js floor adapter maps canonical `(x,y)` to world `(x,0,-y)`. Do not invent field names or duplicate domain interfaces.
+Use committed schemas and fixtures from `packages/contracts/`. Canonical domain geometry is metre-based; do not store Konva pixels, zoom, camera or selection state. Do not invent field names or duplicate domain interfaces.
+
+Geometry assumptions used here (same as the optimizer's `geometry.py`): `position` is the centre of a table or object; chair positions are offsets from the table centre in the table's rotated frame. Chairs are generated deterministically from shape, size and capacity (`src/domain/geometry.ts`), keeping chair IDs by index.
+
+### 3D mapping
+
+Canonical `(x,y)` maps to Three.js world `(x,0,y)`, with rotation about +Y of `-rotationDegrees`, so 2D and 3D show the venue the same way round. The earlier `(x,0,-y)` mapping produced a mirror image (Three.js axes are right-handed), so it was changed on 18 Dec; see the change record in `docs/DECISIONS.md`. All conversions go through `toWorld` / `toWorldRotationY` in `src/domain/geometry.ts`. This is renderer-only: stored data and the optimizer are unaffected.

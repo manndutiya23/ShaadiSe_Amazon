@@ -21,7 +21,7 @@ Record material changes here with date, owner, context, consequences and verific
 | Contracts | JSON Schema Draft 2020-12 under `packages/contracts/schemas/` is canonical | Mann steward |
 | Guest age | `ageGroup` only (`child`, `adult`, `elderly`); numeric `age` forbidden | Team |
 | Venue coordinates | Metres; origin top-left; +X right; +Y down; clockwise `rotationDegrees` from +X | Team |
-| 3D coordinate adapter | Canonical `(x,y)` maps to Three.js world `(x,0,-y)` | Laksh |
+| 3D coordinate adapter | Canonical `(x,y)` maps to Three.js world `(x,0,y)`; rotation about world +Y is `-rotationDegrees` (radians). Changed 18 Dec from `(x,0,-y)`, see change record below | Laksh |
 | Hosting | AWS Amplify Hosting | Mann |
 | API entry | API Gateway HTTP API → Node.js Lambda | Mann |
 | Identity | Cognito User Pools; Node enforces event membership/roles | Mann |
@@ -51,6 +51,18 @@ These are engineering tasks, not undecided architecture alternatives:
 - Resolve feature-specific implementation details inside the assigned workstream; coordinate any change that affects contracts or another workstream.
 
 A proposal to change a frozen baseline requires a decision record and review by affected owners before code changes.
+
+## Change records
+
+### 2026-12-18 — Three.js floor mapping changed from `(x,0,-y)` to `(x,0,y)`
+- Owner: Laksh (3D coordinate adapter). Reviewed by Gandharva (optimizer). Mann to approve the matching `API_CONTRACT.md` and `DATA_MODEL.md` wording.
+- Context/problem: Canonical geometry is +X right, +Y down (top-left origin). Three.js world axes are right-handed with +Y up. Mapping canonical `(x,y)` to `(x,0,-y)` reflects the plan: seen from above, or walking in from the entrance, left and right are swapped compared with the 2D plan, and clockwise rotations turn anticlockwise.
+- Options considered: (1) keep `(x,0,-y)` and accept a mirrored 3D view; (2) keep `(x,0,-y)` and flip the scene with a negative scale; (3) map to `(x,0,y)` with rotation about +Y of `-rotationDegrees`.
+- Decision: option 3. Canonical `(x,y)` → Three.js world `(x,0,y)`; canonical clockwise `rotationDegrees` → `rotation.y = -rotationDegrees × π/180`.
+- Alternatives rejected and why: option 1 breaks the requirement that 2D and 3D show the same venue; option 2 inverts face winding and lighting and adds a hidden transform to every object.
+- Affected contracts/workstreams: web 3D renderer only (`apps/web/src/domain/geometry.ts`, `toWorld` / `toWorldRotationY`). Canonical geometry, JSON Schemas, API payloads and the optimizer are unchanged; the optimizer uses the 2D data only. Also confirmed by Laksh and Gandharva: `position` is the centre of a table or venue object and rotation turns the shape about that centre, as both the web app and `services/optimizer/app/solver/geometry.py` already assume.
+- Time/deployment/demo risk: none beyond this documentation update; no stored data changes.
+- Acceptance criteria / verification: in the web app's side-by-side view, a table dragged or rotated in 2D appears in the same place and turned the same way in 3D, and walking in from the entrance keeps the mandap on the left as in the plan (checked in a browser, PR #3). Gandharva reports running the demo venue through the optimizer: completed, 0 unassigned.
 
 ## Change record template
 

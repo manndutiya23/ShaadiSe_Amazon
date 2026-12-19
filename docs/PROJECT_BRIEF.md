@@ -303,7 +303,7 @@ Table placement and guest assignment are separate decisions. The optimizer shoul
 - Blank canvas.
 - Templates are starting layouts, not locked designs.
 - Add/move/resize/rotate/remove venue objects.
-- Use the frozen canonical world coordinate system: metres; origin at the top-left of the venue's 2D plan; positive X to the right; positive Y downward; `rotationDegrees` is clockwise from positive X. Store domain geometry in metres, never renderer pixels. The Three.js floor-plane adapter maps canonical `(x, y)` to world `(x, 0, -y)`; camera/zoom/selection state is not persisted.
+- Use the frozen canonical world coordinate system: metres; origin at the top-left of the venue's 2D plan; positive X to the right; positive Y downward; `rotationDegrees` is clockwise from positive X. Store domain geometry in metres, never renderer pixels. The Three.js floor-plane adapter maps canonical `(x, y)` to world `(x, 0, y)`, with rotation `-rotationDegrees` about world +Y; camera/zoom/selection state is not persisted.
 
 ### Venue objects
 
@@ -1131,7 +1131,7 @@ The team should integrate continuously through named checkpoints rather than wai
 - Architecture A (serverless) is selected and frozen at design level.
 - The committed JSON Schemas in `packages/contracts/schemas/` are canonical; examples in this brief match them.
 - Guest records use `ageGroup` only; numeric `age` is not collected, imported or stored.
-- The venue coordinate convention is frozen: metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X; Three.js maps canonical `(x,y)` to `(x,0,-y)`.
+- The venue coordinate convention is frozen: metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X; Three.js maps canonical `(x,y)` to `(x,0,y)`.
 - npm workspaces, Node 26, React/Vite, Hono and Python 3.14/FastAPI/Mangum baseline are frozen.
 - File ownership and shared-contract change control are frozen.
 
@@ -1397,7 +1397,7 @@ The following choices were reviewed by the team and are frozen directions, not o
 - **API:** Hono 5.0.3; `@hono/node-server` 2.1.13 locally; `@hono/aws-lambda` 1.0.3 on Lambda.
 - **Optimizer:** Python 3.14 + FastAPI 0.168.1 + Uvicorn 0.58.0 + Mangum 0.22.0; AWS Lambda runtime `python3.14`.
 - **Contracts:** JSON Schema Draft 2020-12 under `packages/contracts/schemas/` is the canonical shared definition.
-- **Coordinates:** metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X; Three.js maps `(x,y)` to `(x,0,-y)`.
+- **Coordinates:** metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X; Three.js maps `(x,y)` to `(x,0,y)`.
 - **Deployment architecture:** Architecture A — Amplify Hosting → API Gateway HTTP API → Node.js Lambda; Step Functions Standard orchestrates optimizer Lambda tasks.
 - **Persistence boundary:** Python optimizer returns proposals only. Node-owned workflow logic validates and persists; Python has no DynamoDB write access.
 - **Team ownership:** Laksh owns `apps/web/**`; Mann owns `apps/api/**`, `infrastructure/**`, root tooling and contract stewardship; Gandharva owns `services/optimizer/**`.

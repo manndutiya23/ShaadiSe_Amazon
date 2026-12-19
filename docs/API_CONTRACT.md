@@ -10,7 +10,7 @@
 - Timestamps are ISO 8601 date-time strings.
 - Every protected resource is event-scoped; verify membership and role.
 - Venue geometry uses metres, top-left origin, +X right, +Y down; `rotationDegrees` is clockwise from +X.
-- The Three.js floor-plane adapter maps canonical `(x,y)` to world `(x,0,-y)`.
+- The Three.js floor-plane adapter maps canonical `(x,y)` to world `(x,0,y)`, with rotation about world +Y of `-rotationDegrees` (renderer-only; payloads are unchanged).
 - Version optimizer and API payloads where compatibility matters.
 - Keep request/response examples in committed fixtures; fixture coverage is incomplete.
 - Never expose stack traces, credentials, tokens or raw AWS messages.
