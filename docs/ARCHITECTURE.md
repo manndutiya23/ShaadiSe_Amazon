@@ -1,6 +1,6 @@
 # ShaadiSe — Architecture
 
-**Status:** Implementation phase active (C1). Architecture A and the local technology baseline are frozen. The local web/API/optimizer health scaffolds do not prove AWS deployment; AWS account verification and deployed paths remain pending.
+**Status:** Architecture A and the local technology baseline are frozen. On 2026-12-19, the deployed API Gateway `GET /health` endpoint returned HTTP 200, and a Terraform refresh found the existing S3, DynamoDB, Cognito, Node API, API Gateway and logging resources in AWS state. This verifies the API health path only, not the complete application workflow. The S3 snapshot loader and Standard Step Functions workflow are being added separately; Node execution orchestration and proposal persistence remain outstanding.
 
 ## System boundary
 
@@ -111,6 +111,13 @@ Node sends constrained context and schema instructions to Bedrock, validates the
 - Hono 5.0.3 + `@hono/node-server` 2.1.13 + `@hono/aws-lambda` 1.0.3.
 - Python 3.14 + FastAPI 0.168.1 + Uvicorn 0.58.0 + Mangum 0.22.0.
 - JSON Schema Draft 2020-12 in `packages/contracts/schemas/` is canonical.
+
+## Current AWS implementation boundary
+
+- The existing AWS API health endpoint is verified. The deployed Node Lambda code currently exposes only `GET /health`; protected application routes, DynamoDB persistence and event membership authorization are not yet implemented in the deployed path.
+- The existing Python optimizer Lambda is deployed independently. The S3 `OptimizationExecutionInput` loader and Terraform-managed Step Functions Standard workflow are introduced in the optimizer workflow implementation. Deploy the updated Python ZIP before starting workflow executions.
+- The optimizer reads event-scoped S3 snapshots and returns a proposal only. It has no DynamoDB write access. Node must start the workflow only after authorization, validate its result and persist the proposal. Publishing remains a separate user-approved action.
+- The workflow currently has no Node API caller. Direct/manual Step Functions executions can test the optimizer handoff after the Lambda code and Terraform resources are deployed.
 
 ## Implementation-time checks
 
