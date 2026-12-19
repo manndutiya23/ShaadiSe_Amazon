@@ -454,7 +454,7 @@ export function VenueScene3D() {
       {seating && (
         <div className="seating-badge" role="status">
           <span>
-            <strong>Preview seating · not optimised</strong>
+            <strong>{seating.source === "optimizer" ? "Optimizer seating proposal" : "Preview seating · not optimised"}</strong>
             <span className="tabular">
               {seating.seated.length} of {activeGuests} guests placed{seating.unseated.length > 0 ? ` · ${seating.unseated.length} without a seat` : ""}
             </span>

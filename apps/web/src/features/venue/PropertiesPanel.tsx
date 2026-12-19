@@ -183,7 +183,7 @@ export function PropertiesPanel() {
         <p className="hint">Chairs are placed automatically from shape, size and capacity.</p>
         {seating && (
           <div className="seated-list">
-            <p className="eyebrow">Seated here · preview, not optimised</p>
+            <p className="eyebrow">{seating.source === "optimizer" ? "Seated here · optimizer proposal" : "Seated here · preview, not optimised"}</p>
             {(seating.byTable.get(table.id) ?? []).length === 0 ? (
               <p className="hint">No guests placed at this table.</p>
             ) : (

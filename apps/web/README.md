@@ -49,3 +49,15 @@ Geometry assumptions used here (same as the optimizer's `geometry.py`): `positio
 ### 3D mapping
 
 Canonical `(x,y)` maps to Three.js world `(x,0,y)`, with rotation about +Y of `-rotationDegrees`, so 2D and 3D show the venue the same way round. The earlier `(x,0,-y)` mapping produced a mirror image (Three.js axes are right-handed), so it was changed on 18 Dec; see the change record in `docs/DECISIONS.md`. All conversions go through `toWorld` / `toWorldRotationY` in `src/domain/geometry.ts`. This is renderer-only: stored data and the optimizer are unaffected.
+
+
+## Local seating optimizer integration (C3)
+
+The Seating planner submits a schema-shaped guest projection and the current venue model to the local Node API:
+
+- `POST /api/events/{eventId}/optimizations` starts a local optimization run.
+- The browser polls the returned status URL through Vite's `/api` proxy.
+- Node calls FastAPI `POST /v1/optimize`; the completed proposal is shown in the planner and used by the 3D venue figurines and selected-table guest list.
+- When guest or venue data changes, the previous result is marked stale. The 3D view then falls back to the clearly-labelled preview until a fresh run completes.
+
+Guest and venue persistence remain browser-local mocks. The workflow calls the local Python service through Node; it is not the deployed AWS workflow. The first connected UI sends the balanced `mixed` request mode and an empty explicit constraints array; custom constraint editing and mode-specific solver policies are not connected yet.

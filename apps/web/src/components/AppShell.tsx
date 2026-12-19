@@ -52,8 +52,8 @@ export function AppShell({ active, onNavigate, children }: AppShellProps) {
             <h1 className="event-name">{demoEvent.name}</h1>
           </div>
           <div className="header-meta">
-            <span className="pill pill-muted" title="All data on screen is synthetic demo data held in this browser">
-              Demo data · no live API
+            <span className="pill pill-muted" title="Guest and venue data are synthetic and stored in this browser; seating is calculated by the local Node and Python services">
+              Synthetic data · local services
             </span>
             <span className="avatar" aria-label="Signed-in owner (demo)">
               LA
