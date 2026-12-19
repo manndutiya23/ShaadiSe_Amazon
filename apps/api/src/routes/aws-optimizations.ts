@@ -83,6 +83,8 @@ export type AwsOptimizationDependencies = {
 
 type Principal = { sub: string };
 
+const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -303,6 +305,9 @@ export function registerAwsOptimizationRoutes(
     }
 
     const serialized = JSON.stringify(request);
+    if (Buffer.byteLength(serialized, "utf8") > MAX_SNAPSHOT_BYTES) {
+      return errorResponse(context, 400, "SNAPSHOT_TOO_LARGE", "The optimization snapshot exceeds the 8 MiB limit.");
+    }
     const requestHash = createHash("sha256").update(serialized).digest("hex");
     const existing = await dependencies.store.getRun(eventId, request.optimizationRunId);
     if (existing) {
