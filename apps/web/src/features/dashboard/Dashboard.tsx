@@ -1,6 +1,7 @@
 import { seatCount } from "../../domain/geometry";
 import { useApiHealth } from "../../hooks/useServiceHealth";
 import { useGuestStore } from "../guests/guestStore";
+import { useSeatingOptimization } from "../seating/seatingStore";
 import { useVenueStore } from "../venue/venueStore";
 import type { SectionId } from "../../components/AppShell";
 
@@ -17,6 +18,7 @@ const JOURNEY: Array<{ label: string; section: SectionId; status: "ready" | "nex
 export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => void }) {
   const { venue } = useVenueStore();
   const { guests } = useGuestStore();
+  const optimizer = useSeatingOptimization();
   const api = useApiHealth();
   const attending = guests.filter((g) => g.status === "active").length;
   const journey = JOURNEY.map((step) => (step.section === "guests" ? { ...step, status: guests.length > 0 ? ("ready" as const) : step.status } : step));
@@ -86,8 +88,8 @@ export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => 
               {api.state === "checking" ? "checking…" : api.state === "up" ? "connected" : "not running (frontend uses mock data)"}
             </li>
             <li>
-              <span className="status-dot status-pending" />
-              Optimiser: not connected from the web app yet
+              <span className={`status-dot ${optimizer.status === "running" || optimizer.status === "submitting" || (optimizer.result && !optimizer.isStale) ? "status-live" : "status-pending"}`} />
+              Seating workflow: {optimizer.status === "running" ? "optimising…" : optimizer.status === "submitting" ? "starting…" : optimizer.status === "error" ? "last run failed" : optimizer.result ? (optimizer.isStale ? "proposal needs refresh" : "proposal available") : "ready to generate"}
             </li>
           </ul>
         </article>
