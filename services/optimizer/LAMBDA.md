@@ -151,8 +151,8 @@ file paths and source lines of this service, no guest data, and will appear in a
 | `errorType` | Meaning | Retry? |
 |---|---|---|
 | `InvalidOptimizationRequest` | Invalid envelope, missing snapshot, checksum mismatch, identity mismatch or invalid request schema. | No. |
-| `SnapshotLoadFailure` | A known transient S3 timeout, throttling or service-side 5xx response. | Up to 3 attempts with backoff. |
-| `OptimizerFailure` | A non-retryable S3 configuration/permission error or optimizer-side failure. | Once for optimizer failures; permanent S3 errors fail. |
+| `SnapshotLoadFailure` | A known transient S3 timeout, throttling or service-side 5xx response. | Up to 3 retries (4 total attempts), with backoff. |
+| `OptimizerFailure` | A non-retryable S3 configuration/permission error or optimizer-side failure. | Up to 1 retry, then terminal failure. |
 
 Through HTTP the same optimizer request-validation and solver failures are `400 VALIDATION_ERROR` and
 `500 INTERNAL_SERVER_ERROR` in the `docs/API_CONTRACT.md` envelope. The S3-reference path is for Lambda invocation.
