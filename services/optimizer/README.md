@@ -9,8 +9,9 @@ Node owns canonical data; AI (Bedrock) may only propose constraints that a user 
 
 > Status: runs locally (FastAPI) and on AWS Lambda. On 2026-12-18 the built zip was uploaded by hand to a Lambda function
 > `shaadise-optimizer` in ap-south-1 and invoked from the Lambda console (four times, one with 450 synthetic guests), with logs checked
-> (evidence: `PROGRESS.md`, Step 13). **Not yet verified on AWS:** API Gateway, Step Functions, and any scripted or
-> repeated invocation.
+> (evidence: `PROGRESS.md`, Step 13). On 2026-12-19 the deployed Step Functions workflow succeeded with 400, 450 and
+> 500 synthetic guests. **Not yet verified on AWS:** a 400-500 guest run started through the Node API, and
+> re-optimization with locked assignments.
 
 ## Frozen stack
 
@@ -54,7 +55,7 @@ From `services/optimizer` with the virtual environment active:
 python -m pytest -q
 ```
 
-237 tests pass locally. They use synthetic data only. Extra local tools:
+268 tests pass locally. They use synthetic data only. Extra local tools:
 
 ```powershell
 python tools/smoke_local.py      # calls the Lambda handler in-process with 6 sample events
@@ -145,8 +146,8 @@ soft preferences with `objectiveWeights`. It is not an exact solver, and its wei
 
 ## Not done yet
 
-Reading the S3 execution input (`LAMBDA.md` section 2), a run of `scripts/invoke_lambda.py` against AWS with CloudWatch log fetch, the
-Step Functions proof, and the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
+A run of `scripts/invoke_lambda.py` against AWS with CloudWatch log fetch, a re-optimization with locked assignments on
+AWS, and the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
 
 ## Docs in this folder
 

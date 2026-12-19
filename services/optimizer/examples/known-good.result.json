@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "1.0",
+  "optimizationRunId": "80000000-0000-4000-8000-000000000001",
+  "eventId": "20000000-0000-4000-8000-000000000001",
+  "assignments": [
+    {
+      "guestId": "10000000-0000-4000-8000-000000000005",
+      "tableId": "50000000-0000-4000-8000-000000000001",
+      "locked": false,
+      "source": "optimizer"
+    },
+    {
+      "guestId": "10000000-0000-4000-8000-000000000006",
+      "tableId": "50000000-0000-4000-8000-000000000001",
+      "locked": false,
+      "source": "optimizer"
+    },
+    {
+      "guestId": "10000000-0000-4000-8000-000000000007",
+      "tableId": "50000000-0000-4000-8000-000000000001",
+      "locked": false,
+      "source": "optimizer"
+    },
+    {
+      "guestId": "10000000-0000-4000-8000-000000000010",
+      "tableId": "50000000-0000-4000-8000-000000000001",
+      "locked": false,
+      "source": "optimizer"
+    },
+    {
+      "guestId": "10000000-0000-4000-8000-000000000001",
+      "tableId": "50000000-0000-4000-8000-000000000002",
+      "locked": false,
+      "source": "optimizer"
+    },
+    {
+      "guestId": "10000000-0000-4000-8000-000000000002",
+      "tableId": "50000000-0000-4000-8000-000000000002",
+      "locked": false,
+      "source": "optimizer"
+    },
+    {
+      "guestId": "10000000-0000-4000-8000-000000000003",
+      "tableId": "50000000-0000-4000-8000-000000000002",
+      "locked": false,
+      "source": "optimizer"
+    },
+    {
+      "guestId": "10000000-0000-4000-8000-000000000004",
+      "tableId": "50000000-0000-4000-8000-000000000002",
+      "locked": false,
+      "source": "optimizer"
+    },
+    {
+      "guestId": "10000000-0000-4000-8000-000000000008",
+      "tableId": "50000000-0000-4000-8000-000000000003",
+      "locked": false,
+      "source": "optimizer"
+    },
+    {
+      "guestId": "10000000-0000-4000-8000-000000000009",
+      "tableId": "50000000-0000-4000-8000-000000000003",
+      "locked": false,
+      "source": "optimizer"
+    }
+  ],
+  "violations": [],
+  "explanations": [
+    "Placed 10 of 10 active guests at 3 of 4 tables, never above table capacity.",
+    "4 of 4 families are seated at a single table. Couples and guardians with their dependants are kept together whenever one table has room.",
+    "Enforced 1 hard constraint(s) and 1 must-not-sit-with pair(s). 1 soft constraint(s) steer table choice and are reported when unmet.",
+    "Soft preferences scored: 0 dietary/age grouping constraint(s) and 0 preferred-companion wish(es). They steer table choice only and never override capacity, locks or hard rules.",
+    "Soft preference satisfaction: couplesAndGuardiansTogether 100 %, familiesTogether 100 %, keepApart 100 %, spatial 100 %.",
+    "Scored 1 spatial constraint(s) from the venue geometry: guests were placed at the tables with the lowest distance cost; 'must' ones weigh most and are reported as errors if unmet."
+  ],
+  "changedGuestIds": [
+    "10000000-0000-4000-8000-000000000001",
+    "10000000-0000-4000-8000-000000000002",
+    "10000000-0000-4000-8000-000000000003",
+    "10000000-0000-4000-8000-000000000004",
+    "10000000-0000-4000-8000-000000000005",
+    "10000000-0000-4000-8000-000000000006",
+    "10000000-0000-4000-8000-000000000007",
+    "10000000-0000-4000-8000-000000000008",
+    "10000000-0000-4000-8000-000000000009",
+    "10000000-0000-4000-8000-000000000010"
+  ],
+  "generatedAt": "2026-12-19T16:12:12Z",
+  "metrics": {
+    "assignedCount": 10,
+    "unassignedCount": 0,
+    "tablesUsed": 3,
+    "softPreferenceSatisfaction": {
+      "couplesAndGuardiansTogether": 1.0,
+      "familiesTogether": 1.0,
+      "keepApart": 1.0,
+      "spatial": 1.0
+    }
+  },
+  "status": "completed"
+}

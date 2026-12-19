@@ -9,12 +9,12 @@ Contracts stay in `packages/contracts/schemas/`; if this file and a schema disag
 |---|---|
 | Optimizer deployed | Yes, manually in `ap-south-1`. Real Lambda evidence includes a synthetic 450-guest request (441 assigned; result about 83 KiB; see `PROGRESS.md`). |
 | S3-reference loader | Implemented, deployed and independently exercised through a Step Functions execution using a synthetic S3 snapshot. |
-| Step Functions | Standard state machine `shaadise-optimization-workflow` is deployed. Manual execution `manual-synthetic-smoke-test-3` reached `SUCCEEDED`; it was started directly, not by Node. |
+| Step Functions | Standard state machine `shaadise-optimization-workflow` is deployed. Manual execution `manual-synthetic-smoke-test-3` reached `SUCCEEDED`; it was started directly, not by Node. Direct executions with 400, 450 and 500 synthetic guests also succeeded (`PROGRESS.md`). |
 | Node caller / proposal persistence | Implemented in the deployed `shaadise-api` Lambda and exercised end-to-end with a real Cognito user and the 10-guest canonical fixture. The Node POST returned 202; the first status poll returned a completed proposal with 10 assigned, 0 unassigned and 0 violations. A 400–500 guest Node-started workflow run remains to be verified. |
 
 ### Current ownership for Phase 1 closeout
 
-- **Gandharva (optimizer/workflow):** verify S3-reference compatibility, run 400–500 guest cases through Step Functions, validate the canonical result schema and assignment/lock/capacity invariants, inspect CloudWatch logs, fix optimizer/workflow issues and record a known-good execution. Gandharva has a working scoped IAM role.
+- **Gandharva (optimizer/workflow):** S3-reference compatibility, 400–500 guest Step Functions runs, result checks, CloudWatch logs and a known-good execution are done. Lock preservation on AWS remains. Gandharva has a working scoped IAM role.
 - **Mann (application API):** verify real Cognito sign-in, protected event creation/read, Node-owned DynamoDB persistence, Node-triggered S3 snapshot/Step Functions execution and proposal readback.
 - **Joint:** complete and record one real Cognito → Node → S3 → Step Functions → optimizer → Node/DynamoDB acceptance run.
 
@@ -286,6 +286,23 @@ python invoke_lambda.py --event optimization-request.valid.json --run --also-inv
 (`logs:FilterLogEvents`); `--check-code <zip>` first compares the deployed code with a zip
 (`lambda:GetFunctionConfiguration`). Exit code 0 means every check passed. **Not yet run against AWS**: tested with a fake
 Lambda around the real handler, and its parameters against boto3 1.43 with stubbed responses.
+
+### Offline workflow check
+
+Before and after a change, without AWS (Node is needed for the Node API's checks and for `--csv`):
+
+```text
+python -m tools.verify_workflow --csv <synthetic guests.csv>
+python -m tools.verify_workflow --prepare <application bucket> --guests 450
+python -m tools.verify_workflow --check <snapshot.json> <execution output.json>
+```
+
+The second command writes a snapshot and its execution input for one real run; the third checks that run's output.
+`examples/known-good.result.json` is the expected result for `tests/fixtures/optimization-request.valid.json`
+(only `generatedAt` differs). `examples/known-good.aws-450.json` is a real 450-guest workflow run.
+
+`python scripts/build_lambda_zip.py` gives the same files on every system but a different zip hash on Windows than on
+Linux (different zlib). Compare the deployed Code SHA-256 with a Linux build.
 
 ## 8. Logs
 
