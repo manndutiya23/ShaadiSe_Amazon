@@ -12,6 +12,7 @@ const TABLE_ID = "50000000-0000-4000-8000-000000000101";
 const SECOND_TABLE_ID = "50000000-0000-4000-8000-000000000102";
 const CHAIR_ID = "60000000-0000-4000-8000-000000000101";
 const SECOND_CHAIR_ID = "60000000-0000-4000-8000-000000000102";
+const ALTERNATE_CHAIR_ID = "60000000-0000-4000-8000-000000000103";
 
 function optimizationRequest() {
   return {
@@ -196,7 +197,11 @@ test("repeating the same run ID does not invoke the optimizer twice", async () =
   assert.equal(calls, 1);
 });
 
-async function assertProposalRejected(assignments: Array<Record<string, unknown>>, request = optimizationRequest()) {
+async function assertProposalRejected(
+  assignments: Array<Record<string, unknown>>,
+  request = optimizationRequest(),
+  expectedCode = "OPTIMIZER_INVALID_ASSIGNMENTS",
+) {
   const api = createLocalApp({
     fetcher: async () =>
       new Response(JSON.stringify(optimizerResult(assignments)), {
@@ -210,7 +215,7 @@ async function assertProposalRejected(assignments: Array<Record<string, unknown>
 
   const failed = await waitForTerminalStatus(api);
   assert.equal(failed.status, "failed");
-  assert.equal(failed.error.code, "OPTIMIZER_INVALID_ASSIGNMENTS");
+  assert.equal(failed.error.code, expectedCode);
 }
 
 test("Node rejects optimizer proposals that exceed table capacity", async () => {
@@ -244,24 +249,28 @@ test("Node rejects assignments for cancelled guests", async () => {
 
 test("Node rejects an optimizer response that moves a locked table assignment", async () => {
   const request = optimizationRequest();
-  request.venue.tables[0].locked = true;
+  (request.venue.tables[0] as Record<string, unknown>).locked = true;
   request.existingAssignments = [
     { guestId: GUEST_ID, tableId: TABLE_ID, chairId: CHAIR_ID, locked: false, source: "manual" },
   ];
   await assertProposalRejected([
     { guestId: GUEST_ID, tableId: SECOND_TABLE_ID, chairId: SECOND_CHAIR_ID, locked: false, source: "manual" },
-  ], request);
+  ], request, "OPTIMIZER_LOCK_NOT_PRESERVED");
 });
 
 test("Node requires a chair-locked assignment to retain its original chair", async () => {
   const request = optimizationRequest();
-  request.venue.tables[0].chairs[0].locked = true;
+  const firstTable = request.venue.tables[0] as Record<string, unknown>;
+  firstTable.capacity = 2;
+  const firstTableChairs = firstTable.chairs as Array<Record<string, unknown>>;
+  firstTableChairs.push({ id: ALTERNATE_CHAIR_ID, locked: false });
+  firstTableChairs[0].locked = true;
   request.existingAssignments = [
     { guestId: GUEST_ID, tableId: TABLE_ID, chairId: CHAIR_ID, locked: false, source: "manual" },
   ];
   await assertProposalRejected([
-    { guestId: GUEST_ID, tableId: TABLE_ID, chairId: SECOND_CHAIR_ID, locked: false, source: "manual" },
-  ], request);
+    { guestId: GUEST_ID, tableId: TABLE_ID, chairId: ALTERNATE_CHAIR_ID, locked: false, source: "manual" },
+  ], request, "OPTIMIZER_LOCK_NOT_PRESERVED");
 });
 
 test("Node rejects assignments to unknown tables", async () => {

@@ -154,24 +154,27 @@ function hasPreservedLockedAssignments(
   request: OptimizationRequest,
   result: Record<string, unknown>,
 ): boolean {
-  const guestsById = new Map(
-    request.guests
-      .filter((guest): guest is Record<string, unknown> => isRecord(guest) && typeof guest.id === "string")
-      .map((guest) => [String(guest.id), guest]),
-  );
+  const guestsById = new Map<string, Record<string, unknown>>();
+  for (const guest of request.guests) {
+    if (isRecord(guest) && typeof guest.id === "string") {
+      guestsById.set(guest.id, guest);
+    }
+  }
   const tables = request.venue.tables;
   if (!Array.isArray(tables)) return false;
 
-  const tablesById = new Map(
-    tables
-      .filter((table): table is Record<string, unknown> => isRecord(table) && typeof table.id === "string")
-      .map((table) => [String(table.id), table]),
-  );
-  const assignmentsByGuest = new Map(
-    (result.assignments as unknown[])
-      .filter((assignment): assignment is Record<string, unknown> => isRecord(assignment))
-      .map((assignment) => [String(assignment.guestId), assignment]),
-  );
+  const tablesById = new Map<string, Record<string, unknown>>();
+  for (const table of tables) {
+    if (isRecord(table) && typeof table.id === "string") {
+      tablesById.set(table.id, table);
+    }
+  }
+  const assignmentsByGuest = new Map<string, Record<string, unknown>>();
+  for (const assignment of result.assignments as unknown[]) {
+    if (isRecord(assignment) && typeof assignment.guestId === "string") {
+      assignmentsByGuest.set(assignment.guestId, assignment);
+    }
+  }
   const overflowGuests = new Set<string>();
 
   for (const violation of result.violations as unknown[]) {
