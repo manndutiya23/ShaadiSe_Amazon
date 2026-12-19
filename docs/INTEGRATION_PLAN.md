@@ -60,8 +60,8 @@ Completed:
 - Proposal returned by the API: 10 assigned, 0 unassigned, 0 violations.
 
 Remaining:
-1. Inspect DynamoDB event, run and proposal items directly; record the Step Functions execution ARN and S3 snapshot key/version/checksum as deployment evidence.
-2. Test unauthenticated requests are rejected and, where practical, verify a second Cognito user cannot read or optimize the owner's event.
+1. Completed: direct DynamoDB consistent reads confirm event/run/proposal records; captured execution ARN and S3 snapshot key/version/checksum. Still run direct Step Functions `describe-execution` and S3 `head-object` checks.
+2. Completed: unauthenticated `GET /events/{eventId}` returned HTTP 401 from API Gateway. A second-user ownership-denial test is optional additional coverage.
 3. Capture relevant CloudWatch logs/request IDs and keep the live console configuration aligned with IaC.
 
 **Gandharva — Python optimizer and Step Functions**
