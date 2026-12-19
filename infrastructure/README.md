@@ -86,7 +86,7 @@ The API CORS origins currently cover local Vite development only. Add the deploy
 
 Never commit state, state backups, plan files, local variable files, ZIP artifacts or credentials.
 
-## Phase 2: optimizer snapshot workflow (this feature branch)
+## Phase 2: optimizer snapshot workflow
 
 This change adds:
 
