@@ -1381,7 +1381,7 @@ Do not sacrifice a stable end-to-end product path for an unintegrated feature wi
 - Team: Mann (platform/AWS/backend), Laksh (frontend/UX/2D/3D), Gandharva (Python optimizer/AI constraint intelligence).
 - React + TypeScript frontend; Node.js + TypeScript backend; Python + FastAPI optimizer.
 - Monorepo.
-- React Konva is the selected 2D editor direction; implementation remains pending.
+- React Konva 2D venue editor is implemented in the frontend workstream; full release QA and completion of the broader venue workflow remain.
 - Cognito, DynamoDB, S3, Lambda and Step Functions are core AWS architecture components; Step Functions orchestrates seating optimization.
 - Node remains the application backend; Python optimizer does not directly write application data.
 
