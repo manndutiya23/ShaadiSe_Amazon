@@ -29,7 +29,23 @@ export function buildOptimizationRequest(args: { eventId: string; venue: Venue; 
     ...(guest.mustNotSitWithGuestIds?.length ? { mustNotSitWithGuestIds: guest.mustNotSitWithGuestIds } : {}),
     ...(guest.guardianGuestId ? { guardianGuestId: guest.guardianGuestId } : {}), ...(guest.isVip ? { isVip: true } : {}),
   }));
-  return { schemaVersion: "1.0", optimizationRunId, eventId: args.eventId, venueId: args.venue.id, venueGeometryVersion: args.venue.geometryVersion, guestSnapshotVersion: snapshotVersion, constraintSnapshotVersion: snapshotVersion, guests, venue: args.venue, constraints: [], existingAssignments: args.existingAssignments, mode: args.mode };
+  // Table shape/capacity edits can regenerate chair IDs in the venue store.
+  // Keep guest/table locks, but omit only chair references that no longer exist.
+  const tablesById = new Map(args.venue.tables.map((table) => [table.id, table]));
+  const existingAssignments = args.existingAssignments.map((assignment) => {
+    const table = tablesById.get(assignment.tableId);
+    if (!assignment.chairId || !table || table.chairs.some((chair) => chair.id === assignment.chairId)) {
+      return assignment;
+    }
+    return {
+      guestId: assignment.guestId,
+      tableId: assignment.tableId,
+      locked: assignment.locked,
+      source: assignment.source,
+    };
+  });
+
+  return { schemaVersion: "1.0", optimizationRunId, eventId: args.eventId, venueId: args.venue.id, venueGeometryVersion: args.venue.geometryVersion, guestSnapshotVersion: snapshotVersion, constraintSnapshotVersion: snapshotVersion, guests, venue: args.venue, constraints: [], existingAssignments, mode: args.mode };
 }
 
 export async function runOptimization(request: OptimizationRequest, onPhase?: (phase: OptimizationPhase) => void): Promise<OptimizationResult> {
