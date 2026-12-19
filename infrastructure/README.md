@@ -88,14 +88,32 @@ The API CORS origins currently cover local Vite development only. Add the deploy
 
 Never commit state, state backups, plan files, local variable files, ZIP artifacts or credentials.
 
+## Phase 2: optimizer snapshot workflow (this feature branch)
+
+This change adds:
+
+- S3 snapshot loading to the existing Python optimizer Lambda. The handler accepts the canonical `OptimizationExecutionInput`, reads a versioned snapshot from the event-scoped snapshots prefix, enforces an 8 MiB read limit, verifies SHA-256, checks event/run identity, and then runs the existing request validation and optimizer.
+- A read-only inline IAM policy on the existing optimizer role: `s3:GetObject` and `s3:GetObjectVersion` only for `<application-bucket>/events/*/snapshots/*`.
+- A Standard Step Functions state machine that invokes the existing optimizer Lambda, retries only transient AWS/S3/runtime failures, returns the proposal result, and routes invalid requests or terminal failures to explicit failure states.
+- CloudWatch workflow logging with execution data disabled.
+
+Deployment order:
+
+1. Build and deploy the updated optimizer ZIP using the workflow in `services/optimizer/LAMBDA.md`. Terraform deliberately still treats the optimizer function as an existing Lambda data source; `terraform apply` does not deploy its Python code.
+2. From the repository root, run `bash scripts/plan-aws-baseline.sh` and inspect the saved plan. It should include only the new optimizer read policy, Step Functions role/policy, log group and state machine, plus any explicitly approved changes.
+3. Apply the reviewed plan from `infrastructure/aws`.
+4. Upload a synthetic or approved snapshot to `events/<eventId>/snapshots/<runId>.json`, calculate its SHA-256, and start the state machine with the canonical execution-input envelope.
+5. Verify the returned output against `optimization-result.schema.json`.
+
+The state machine is not yet called by Node. Node still needs to authenticate and authorize event membership, save an immutable request snapshot to S3, call `StartExecution`, track status, validate the result and persist a proposal. Publishing remains a separate human-approved action.
+
 ## Remaining AWS implementation
 
 1. Implement Node persistence adapters, Cognito-sub-to-event membership authorization and the remaining API contract routes.
-2. Implement S3 CSV upload/ingestion and then add exact scoped S3/DynamoDB permissions to those handlers.
-3. Implement the optimizer's S3 snapshot loader (it currently accepts inline `OptimizationRequest`, while the workflow contract carries an S3 object reference).
-4. Add Step Functions Standard with real, validated/retry-safe tasks and Node-owned proposal persistence. Do not provision placeholder workflow functions.
-5. Add Bedrock constraint preview only after response validation and the human-approval UI exist.
-6. Deploy the web frontend through Amplify and add its origin to API CORS.
-7. Run the complete 400–500 guest workflow through deployed AWS services and capture evidence.
+2. Wire Node to store snapshots and start/inspect the Step Functions execution, then persist the validated optimizer result as a proposal in DynamoDB/S3.
+3. Implement S3 CSV upload/ingestion and add exact scoped S3/DynamoDB permissions alongside the real handlers.
+4. Add Bedrock constraint preview only after response validation and the human-approval UI exist.
+5. Deploy the web frontend through Amplify and add its origin to API CORS.
+6. Run the complete 400–500 guest workflow through deployed AWS services and capture evidence.
 
 Every AWS resource should have a visible job in the product. Terraform should provision resources when the code that uses them is ready; avoid placeholder infrastructure.
