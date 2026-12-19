@@ -392,13 +392,23 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
   - Each cloud output equals the locally checked result for the same snapshot (SHA-256 of the key-sorted JSON without
     `generatedAt`), so schema, capacity, uniqueness and hard-rule checks apply to it. Outputs are 72-89 KB, below the
-    256 KiB state limit. Lock preservation was checked offline only; these three cloud inputs had no locks.
+    256 KiB state limit. These three inputs had no locks (see the next entry).
   - Lambda logs: one `event=optimize outcome=completed` line per run (request ids `34e8aede-6029-402d-8c91-6d9ce5cdc601`,
     `f0e2780e-f2a2-4643-9927-33b50ef952b1`, `91c56e37-7d6a-4d97-b475-b31a7c54385c`), no timeout or traceback for them.
     Step Functions logs: `ExecutionSucceeded` for all three, no `TaskFailed`.
   - The only `ERROR` lines in the previous 24 h (13:20 and 13:27 UTC) are `InvalidOptimizationRequest` for a malformed
     `snapshot.sha256`, matching `manual-synthetic-smoke-test` and `-2`: the input was rejected as intended.
   - Known-good input and result summary: `examples/known-good.aws-450.json`. No optimizer change was needed.
+
+- **Locked assignments verified on the deployed workflow** (2026-12-19, `verify-locks-d866c347`, SUCCEEDED in 2.87 s)
+  - Input: the synthetic 450-guest request with one chair per seat added, then `reoptimization()` from
+    `tools/verify_workflow.py` (every seventh assignment locked, one locked table, cancellations) plus one assignment
+    held only by its venue chair's `locked` flag. 437 active guests, 13 cancelled.
+  - Cloud result: `completed`, 437 seated, 0 unassigned. Unchanged: assignment locks 62/62, table lock 8/8, chair lock
+    1/1. Two `LOCKED_GUEST_CANCELLED` and two soft `CONSTRAINT_NOT_MET` violations.
+  - It equals the locally checked result for the same snapshot, and the Node API's four validation functions pass on it.
+  - Lambda log: `event=optimize outcome=completed`, request id `00162007-786b-439b-835e-f7c3cbae41d2`, 944 ms after a
+    1537 ms cold start, 132 MB. Step Functions log: `ExecutionSucceeded`, no `TaskFailed`.
 
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
@@ -429,8 +439,7 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 1. Joint end-to-end run with Mann at 400-500 guests (Cognito, Node API, workflow, proposal). It needs a venue with
    enough usable seats.
-2. Run a re-optimization with locked assignments on AWS (checked offline only so far).
-3. Steps 15-16: constraint validator for Bedrock candidates (offline).
+2. Steps 15-16: constraint validator for Bedrock candidates (offline).
 
 ## Open questions (to Mann / Laksh)
 

@@ -10,8 +10,8 @@ Node owns canonical data; AI (Bedrock) may only propose constraints that a user 
 > Status: runs locally (FastAPI) and on AWS Lambda. On 2026-12-18 the built zip was uploaded by hand to a Lambda function
 > `shaadise-optimizer` in ap-south-1 and invoked from the Lambda console (four times, one with 450 synthetic guests), with logs checked
 > (evidence: `PROGRESS.md`, Step 13). On 2026-12-19 the deployed Step Functions workflow succeeded with 400, 450 and
-> 500 synthetic guests. **Not yet verified on AWS:** a 400-500 guest run started through the Node API, and
-> re-optimization with locked assignments.
+> 500 synthetic guests, and a re-optimization kept its locked assignments. **Not yet verified on AWS:** a 400-500 guest
+> run started through the Node API.
 
 ## Frozen stack
 
@@ -146,8 +146,8 @@ soft preferences with `objectiveWeights`. It is not an exact solver, and its wei
 
 ## Not done yet
 
-A run of `scripts/invoke_lambda.py` against AWS with CloudWatch log fetch, a re-optimization with locked assignments on
-AWS, and the offline constraint validator for Bedrock candidates. See `PROGRESS.md` (Next).
+A run of `scripts/invoke_lambda.py` against AWS with CloudWatch log fetch, and the offline constraint validator for
+Bedrock candidates. See `PROGRESS.md` (Next).
 
 ## Docs in this folder
 
