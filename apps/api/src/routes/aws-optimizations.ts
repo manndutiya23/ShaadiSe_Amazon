@@ -95,7 +95,8 @@ function isUuid(value: unknown): value is string {
 function getPrincipal(context: Context<AppEnv>): Principal | null {
   // API Gateway's JWT authorizer verifies signature, issuer, audience and expiry
   // before this Lambda is invoked. Never trust identity supplied in JSON/body headers.
-  const claims = context.env?.event?.requestContext?.authorizer?.jwt?.claims;
+  const event = context.env?.event as import("../app.js").ApiGatewayEvent | undefined;
+  const claims = event?.requestContext?.authorizer?.jwt?.claims;
   return claims && typeof claims.sub === "string" && claims.sub.length > 0
     ? { sub: claims.sub }
     : null;
