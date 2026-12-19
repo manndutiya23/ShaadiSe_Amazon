@@ -36,6 +36,8 @@ These routes and their in-memory run store are local C3 scaffolding only. They a
 
 ## Production AWS routes
 
+The following production routes are implemented on the Phase 1 branch. They become live only after the API Lambda ZIP, environment variables and IAM policy are deployed.
+
 The Lambda handler in `src/lambda.ts` uses `src/aws-app.ts`, not the local in-memory app. API Gateway's Cognito JWT authorizer validates the bearer token. The original API Gateway event is available to Hono routes, which read the verified `sub` claim and enforce event ownership or coordinator membership.
 
 Current production routes:
@@ -60,7 +62,7 @@ Required Lambda environment variables:
 - `SHAADISE_BUCKET_NAME`
 - `SHAADISE_OPTIMIZATION_STATE_MACHINE_ARN`
 
-The API Lambda role is restricted to GetItem/PutItem on the application table, GetObject/PutObject on the event snapshot namespace, and StartExecution/DescribeExecution for the optimization state machine.
+The Terraform change scopes the API Lambda role to GetItem/PutItem on the application table, GetObject/PutObject on the event snapshot namespace, and StartExecution/DescribeExecution for the optimization state machine. The corresponding IAM policy still needs to be deployed.
 
 **Current boundary:** this production slice connects authenticated event ownership, S3 snapshots, DynamoDB run/proposal records and Step Functions. Guest/venue CRUD, CSV ingestion, coordinator invitation/revocation, manual seating edits, publishing, exports and Bedrock routes remain separate work.
 
