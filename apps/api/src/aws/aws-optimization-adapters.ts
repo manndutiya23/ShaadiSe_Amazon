@@ -131,7 +131,7 @@ export function createAwsOptimizationDependencies(): AwsOptimizationDependencies
         const response = await stepFunctions.send(new DescribeExecutionCommand({ executionArn }));
         const status = response.status;
         if (!status) throw new Error("Step Functions returned no execution status.");
-        if (status === "PENDING" || status === "RUNNING") {
+        if (status === "RUNNING") {
           return { status: "RUNNING" };
         }
         if (
