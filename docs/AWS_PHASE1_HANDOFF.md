@@ -1,10 +1,10 @@
 # AWS Phase 1 — Deployment and Ownership Handoff
 
 **Last updated:** 19 December 2026  
-**Repository branch at handoff:** `feat/aws-node-optimization-api`  
+**Merged into:** `main` via PR #15 (`feat/aws-node-optimization-api`)  
 **Region:** `ap-south-1` (Mumbai)
 
-This document records the currently implemented/deployed AWS optimization slice, the evidence collected so far, and the agreed ownership split for the final verification. It does not claim that the complete authenticated application workflow has passed.
+This document records the deployed AWS optimization slice and its evidence. A first real Cognito-authenticated 10-guest run through Node → S3 → Step Functions → optimizer → Node proposal response succeeded on 19 December 2026. Target-scale 400–500 guest verification and the remaining authorization/audit checks are still open.
 
 ## 1. Current implementation
 
@@ -52,7 +52,12 @@ The API Lambda requires `SHAADISE_TABLE_NAME`, `SHAADISE_BUCKET_NAME` and `SHAAD
 | WSL install/typecheck/build | `npm ci`, `npm run typecheck`, `npm run build` passed; no npm vulnerabilities reported | JavaScript dependencies and production builds are valid. |
 | Node Lambda ZIP | 4,801,182 bytes | Deployable package was generated and uploaded. |
 | Deployed API health | `GET /health` returned HTTP 200 at 14:06 IST | API Gateway reaches the deployed Node Lambda. |
-| Authenticated Node → workflow → proposal | Not yet verified | This is the remaining Phase 1 acceptance test. |
+| Cognito SRP + protected event create/read | Successful | SRP authentication succeeded; event create returned HTTP 201 and readback returned HTTP 200. |
+| Node-started optimization | Successful, 10 synthetic guests | `POST` returned HTTP 202; first status poll returned `completed`. |
+| End-to-end proposal result | Successful, 10 synthetic guests | 10 assignments, 0 unassigned, 0 violations. Node validated the output and returned the proposal from its status path. |
+| Event / venue / run identifiers | Recorded | Event `17f6bdbd-a2c1-4371-a49d-548ccbc7df02`; venue `91fe3103-fa17-4389-b950-23bb1b3610b0`; run `c7fb1af2-1323-498a-9fca-27eab49e67b5`. |
+| Target-scale Node-started run | Pending | Gandharva and Mann still need to complete the representative 400–500 guest joint acceptance test. |
+| Authorization negative tests and raw resource audit | Pending | Verify unauthenticated/other-user denial and capture DynamoDB, S3 version and Step Functions execution evidence. |
 
 **Node Lambda package SHA-256:** `efe8628658e4a6b99b4a2f2a3b2a41de4d8a9639890259ca02bb06e0a814fe45`.
 
@@ -74,12 +79,9 @@ Gandharva already has a working scoped IAM role for his optimizer/workflow work.
 
 ### Mann — Cognito, Node API and application persistence
 
-- Create/use a Cognito test user and obtain a real JWT.
-- Verify protected event create/read calls and owner enforcement.
-- Verify DynamoDB event and optimization-run records.
-- Start an optimization through the deployed Node API; verify S3 object version/checksum and Step Functions execution details.
-- Poll the Node status endpoint; verify the result is validated, proposal persisted and proposal returned from the API.
-- Coordinate the joint acceptance run and keep API/IAM configuration aligned with the IaC.
+- Completed: Cognito SRP login, protected event create/read, and Node-started 10-guest optimization returned a valid completed proposal (10 assigned, 0 unassigned, 0 violations).
+- Next: inspect DynamoDB event/run/proposal items directly, capture the execution ARN and S3 object version/checksum, and test unauthenticated/other-user denial.
+- Coordinate the 400–500 guest joint acceptance run and keep API/IAM configuration aligned with IaC.
 
 ### Gandharva — optimizer and Step Functions
 
@@ -96,11 +98,11 @@ Gandharva already has a working scoped IAM role for his optimizer/workflow work.
 
 ### Joint acceptance
 
-Run one real request through:
+A 10-guest real request has already succeeded through:
 
 `Cognito → API Gateway → Node API → DynamoDB/S3 → Step Functions → Python optimizer → Node result validation → DynamoDB proposal → Node API response`.
 
-Use a representative 400–500 guest request. Confirm event/run identity, result validity and proposal readback. Save the request ID, Step Functions execution ARN/status, relevant CloudWatch evidence and API response. Only then mark Phase 1 end-to-end integrated.
+Next use a representative 400–500 guest request. Confirm event/run identity, result validity, proposal readback and authorization denial. Save the request ID, Step Functions execution ARN/status, relevant CloudWatch evidence and API response before marking target-scale Phase 1 acceptance complete.
 
 ## 6. Not part of this Phase 1 completion claim
 
