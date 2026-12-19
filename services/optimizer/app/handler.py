@@ -1,26 +1,26 @@
 """AWS Lambda entry point (handler path: ``app.handler.handler``).
 
-One function accepts two kinds of invocation and runs the same pipeline for both (``app/core/service.py``):
+The function accepts three invocation shapes:
+1. HTTP-style API Gateway / Function URL events, passed to Mangum.
+2. A raw OptimizationRequest, retained for local tests and direct invocation compatibility.
+3. An OptimizationExecutionInput containing an S3 snapshot reference. The object is fetched,
+   size-limited, checksum-verified and identity-checked before the normal optimization pipeline runs.
 
-1. **HTTP-style events** (API Gateway REST or HTTP API, Lambda Function URL, ALB): handed to Mangum, which runs the
-   FastAPI app, so ``POST /v1/optimize`` and ``GET /health`` behave exactly as they do locally.
-2. **A raw OptimizationRequest** (what a Step Functions task or ``aws lambda invoke`` would send): the event *is* the
-   request. The return value is the OptimizationResult. A rejected request raises ``InvalidOptimizationRequest`` and an
-   internal fault raises ``OptimizerFailure``, so a state machine can ``Catch`` them by error name.
-
-How the two are told apart: HTTP-style events always carry ``requestContext`` (or ``httpMethod`` / ``rawPath``). An
-OptimizationRequest has none of those keys (its schema forbids extra properties).
-
-The handler only computes a proposal. It reads no database, writes nothing and publishes nothing.
+The optimizer computes a proposal only. It does not write application state or publish assignments.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
+import logging
 import uuid
 from typing import Any
 
 from mangum import Mangum
 
+from app.core.contracts import ContractValidationError, validate_execution_input
 from app.core.service import OptimizerFault, RequestRejected, run_optimization
 from app.main import app
 
@@ -28,19 +28,98 @@ _http = Mangum(app, lifespan="off")
 
 _HTTP_KEYS = ("requestContext", "httpMethod", "rawPath")
 _MAX_LISTED = 5
+_MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024
 
 
 class InvalidOptimizationRequest(Exception):
-    """The raw event is not a valid OptimizationRequest. The message lists JSON pointers and rule names only."""
+    """The raw event, execution envelope or referenced snapshot is invalid."""
+
+
+class SnapshotLoadFailure(Exception):
+    """S3 could not supply the requested snapshot; callers may retry safely."""
 
 
 class OptimizerFailure(Exception):
-    """The optimizer failed on its own side (a result that broke the shared contract, or any unexpected exception).
-    The message is always the same generic text; the real cause is in the CloudWatch log line for the same request id."""
+    """The optimizer failed on its own side.
+
+    The message is generic; the underlying cause is recorded in CloudWatch without guest data.
+    """
 
 
 def is_http_event(event: Any) -> bool:
     return isinstance(event, dict) and any(key in event for key in _HTTP_KEYS)
+
+
+def _get_s3_client() -> Any:
+    # boto3 is included in the managed AWS Lambda Python runtime. Import lazily so
+    # local inline requests and HTTP requests do not need AWS SDK setup.
+    import boto3
+
+    return boto3.client("s3")
+
+
+def _validation_message(exc: ContractValidationError) -> str:
+    listed = "; ".join(f"{detail.get('path', '/')} ({detail.get('rule', '?')})" for detail in exc.details[:_MAX_LISTED])
+    more = f" and {exc.total - _MAX_LISTED} more" if exc.total > _MAX_LISTED else ""
+    return f"{exc.total} schema violation(s): {listed}{more}"
+
+
+def _load_snapshot(execution_input: dict[str, Any], request_id: str) -> dict[str, Any]:
+    snapshot = execution_input["snapshot"]
+    request: dict[str, Any] = {"Bucket": snapshot["bucket"], "Key": snapshot["key"]}
+    if snapshot.get("versionId"):
+        request["VersionId"] = snapshot["versionId"]
+
+    try:
+        response = _get_s3_client().get_object(**request)
+        content_length = int(response.get("ContentLength", 0))
+        if content_length > _MAX_SNAPSHOT_BYTES:
+            raise InvalidOptimizationRequest("The optimization snapshot exceeds the allowed size.")
+        body = response["Body"].read(_MAX_SNAPSHOT_BYTES + 1)
+    except InvalidOptimizationRequest:
+        raise
+    except Exception as exc:  # noqa: BLE001 - AWS errors are translated to a safe, retryable error
+        logging.getLogger("shaadise.optimizer").error(
+            "event=snapshot_load_failed requestId=%s errorName=%s",
+            request_id,
+            type(exc).__name__,
+        )
+        raise SnapshotLoadFailure("The optimizer snapshot could not be loaded.") from None
+
+    if len(body) > _MAX_SNAPSHOT_BYTES:
+        raise InvalidOptimizationRequest("The optimization snapshot exceeds the allowed size.")
+
+    actual_sha256 = hashlib.sha256(body).hexdigest()
+    if not hmac.compare_digest(actual_sha256, snapshot["sha256"]):
+        raise InvalidOptimizationRequest("The optimization snapshot checksum does not match.")
+
+    try:
+        payload = json.loads(body)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise InvalidOptimizationRequest("The optimization snapshot must contain valid UTF-8 JSON.") from None
+
+    if not isinstance(payload, dict):
+        raise InvalidOptimizationRequest("The optimization snapshot must contain a JSON object.")
+
+    if payload.get("eventId") != execution_input["eventId"]:
+        raise InvalidOptimizationRequest("The snapshot eventId does not match the execution input.")
+    if payload.get("optimizationRunId") != execution_input["optimizationRunId"]:
+        raise InvalidOptimizationRequest("The snapshot optimizationRunId does not match the execution input.")
+
+    return payload
+
+
+def _resolve_invoke_payload(event: dict[str, Any], request_id: str) -> dict[str, Any]:
+    # Existing direct OptimizationRequest invokes remain supported.
+    if "snapshot" not in event:
+        return event
+
+    try:
+        validate_execution_input(event)
+    except ContractValidationError as exc:
+        raise InvalidOptimizationRequest(_validation_message(exc)) from None
+
+    return _load_snapshot(event, request_id)
 
 
 def handler(event: Any, context: Any = None) -> Any:
@@ -53,11 +132,10 @@ def _invoke(event: Any, context: Any) -> dict[str, Any]:
     request_id = str(getattr(context, "aws_request_id", "") or uuid.uuid4())
     if not isinstance(event, dict):
         raise InvalidOptimizationRequest("The event must be a JSON object holding an OptimizationRequest.")
+    payload = _resolve_invoke_payload(event, request_id)
     try:
-        return run_optimization(event, request_id=request_id, entry="invoke")
+        return run_optimization(payload, request_id=request_id, entry="invoke")
     except RequestRejected as exc:
-        listed = "; ".join(f"{d.get('path', '/')} ({d.get('rule', '?')})" for d in exc.details[:_MAX_LISTED])
-        more = f" and {exc.total - _MAX_LISTED} more" if exc.total > _MAX_LISTED else ""
-        raise InvalidOptimizationRequest(f"{exc.total} schema violation(s): {listed}{more}") from None
+        raise InvalidOptimizationRequest(_validation_message(exc)) from None
     except OptimizerFault:
         raise OptimizerFailure("The optimizer could not produce a valid result.") from None
