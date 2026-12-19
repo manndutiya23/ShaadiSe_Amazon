@@ -174,9 +174,18 @@ def test_snapshot_larger_than_limit_without_content_length_is_rejected(valid_req
         handler(envelope, FakeContext())
 
 
-def test_s3_read_failure_is_translated_to_retryable_error(valid_request, monkeypatch):
+class FakeAwsError(Exception):
+    def __init__(self, code, status):
+        super().__init__("sensitive bucket details")
+        self.response = {
+            "Error": {"Code": code},
+            "ResponseMetadata": {"HTTPStatusCode": status},
+        }
+
+
+def test_transient_s3_read_failure_is_translated_to_retryable_error(valid_request, monkeypatch):
     envelope, _ = make_input(valid_request)
-    client = FakeS3(error=RuntimeError("sensitive bucket details"))
+    client = FakeS3(error=FakeAwsError("SlowDown", 503))
     install_s3(monkeypatch, client)
 
     with pytest.raises(SnapshotLoadFailure) as caught:
@@ -184,6 +193,26 @@ def test_s3_read_failure_is_translated_to_retryable_error(valid_request, monkeyp
 
     assert "sensitive bucket details" not in str(caught.value)
     assert type(caught.value).__name__ == "SnapshotLoadFailure"
+
+
+def test_missing_s3_snapshot_is_a_non_retryable_invalid_request(valid_request, monkeypatch):
+    envelope, _ = make_input(valid_request)
+    client = FakeS3(error=FakeAwsError("NoSuchKey", 404))
+    install_s3(monkeypatch, client)
+
+    with pytest.raises(InvalidOptimizationRequest, match="does not exist"):
+        handler(envelope, FakeContext())
+
+
+def test_unclassified_s3_error_is_not_retried(valid_request, monkeypatch):
+    envelope, _ = make_input(valid_request)
+    client = FakeS3(error=RuntimeError("sensitive bucket details"))
+    install_s3(monkeypatch, client)
+
+    with pytest.raises(optimizer_handler.OptimizerFailure) as caught:
+        handler(envelope, FakeContext())
+
+    assert "sensitive bucket details" not in str(caught.value)
 
 
 def test_existing_inline_request_path_remains_supported(valid_request):
