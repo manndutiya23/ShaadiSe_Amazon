@@ -360,6 +360,24 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - Read from the console's execution result and log output; the CloudWatch log group was not opened separately this time.
   - One sample: not a performance claim, and no load or repeat test.
 
+- **Workflow compatibility check, offline** (2026-12-19, latest `main` with the S3 loader Mann added)
+  - `tools/verify_workflow.py` serializes each case like the Node API, serves it from a fake S3 and sends the
+    `OptimizationExecutionInput` to `app.handler`. It checks the result schema and the seating rules without reusing the
+    solver, then `tools/node_contract.mjs` runs the Node API's own `isOptimizationRequest`, `isOptimizationResult`,
+    `hasValidAssignments` and `hasPreservedLockedAssignments`, and builds one request with the web app's own CSV import.
+  - All PASS: synthetic 400 (392 seated, 8 cancelled), 450 (441), 500 (490), 450 re-optimized with locks and
+    cancellations, 500 with too few seats (`infeasible`, 400 seated), and a 380-guest synthetic CSV (all seated, no family
+    split) plus its re-optimization. Largest result 87 KiB (Step Functions state limit 256 KiB). Times are laptop times.
+  - The 450-guest seat list has the same SHA-256 (`39301d5b…`) as the real Lambda run of 2026-12-18.
+  - Zip built from this code: Code SHA-256 `ay29xh1ZR17zkfSTGCxcKNUU87CuW9yLMm0YTdxi3Cg=`, emulator smoke test 12/12.
+    **Not yet compared with the deployed function** (console session had expired; a Windows checkout also differs in line
+    endings from the WSL build, so compare file contents if the hashes differ).
+  - `examples/known-good.result.json` is the expected answer to `tests/fixtures/optimization-request.valid.json`.
+  - `pytest` 268 passed (14 new, including seven deliberately wrong results that the checker must reject).
+  - **Not done:** nothing was run on AWS. Real S3 to Step Functions runs and CloudWatch evidence are next.
+  - Found for Laksh: the web demo venue has 396 seats, and Table 39 overlaps the "Staff only" no-placement zone, so 386
+    are usable. A 400-500 guest acceptance run needs a bigger venue.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).
@@ -387,9 +405,12 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Run `scripts/invoke_lambda.py` in CloudShell and record the output (blocked until AWS finishes account verification).
-2. Step 13 (rest) — a repeatable evidence run with the script (item 1); Step 14 — Step Functions proof with Mann.
-3. Steps 15-16 — constraint validator and Bedrock candidate-constraint support (offline only).
+1. Run the deployed workflow with synthetic 400-500 guest snapshots (`tools/verify_workflow.py --prepare <bucket>`), check
+   the outputs with `--check`, read the Step Functions and Lambda logs, and record execution ids here and in
+   `docs/AWS_PHASE1_HANDOFF.md`.
+2. Compare the deployed code with `main`.
+3. Joint end-to-end run with Mann (Cognito, Node API, workflow, proposal).
+4. Steps 15-16: constraint validator for Bedrock candidates (offline).
 
 ## Open questions (to Mann / Laksh)
 

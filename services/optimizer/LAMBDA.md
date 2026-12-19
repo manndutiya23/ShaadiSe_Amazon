@@ -287,6 +287,20 @@ python invoke_lambda.py --event optimization-request.valid.json --run --also-inv
 (`lambda:GetFunctionConfiguration`). Exit code 0 means every check passed. **Not yet run against AWS**: tested with a fake
 Lambda around the real handler, and its parameters against boto3 1.43 with stubbed responses.
 
+### Offline workflow check
+
+Before and after a change, without AWS (Node is needed for the Node API's checks and for `--csv`):
+
+```text
+python -m tools.verify_workflow --csv <synthetic guests.csv>
+python -m tools.verify_workflow --prepare <application bucket> --guests 450
+python -m tools.verify_workflow --check <snapshot.json> <execution output.json>
+```
+
+The second command writes a snapshot and its execution input for one real run; the third checks that run's output.
+`examples/known-good.result.json` is the expected result for `tests/fixtures/optimization-request.valid.json`
+(only `generatedAt` differs).
+
 ## 8. Logs
 
 One line per call, counts and ids only:
