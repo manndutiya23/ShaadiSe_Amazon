@@ -66,9 +66,6 @@ def _validation_message(exc: ContractValidationError) -> str:
 
 def _load_snapshot(execution_input: dict[str, Any], request_id: str) -> dict[str, Any]:
     snapshot = execution_input["snapshot"]
-    expected_bucket = __import__("os").environ.get("SHAADISE_APPLICATION_BUCKET_NAME")
-    if not expected_bucket or snapshot["bucket"] != expected_bucket:
-        raise InvalidOptimizationRequest("The snapshot bucket is not the configured ShaadiSe application bucket.")
     expected_prefix = f"events/{execution_input['eventId']}/snapshots/"
     if not snapshot["key"].startswith(expected_prefix):
         raise InvalidOptimizationRequest("The snapshot key is outside the event snapshot namespace.")
