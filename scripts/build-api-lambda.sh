@@ -32,8 +32,8 @@ rm -rf "$STAGE_ROOT"
 mkdir -p "$STAGE_ROOT" "$ZIP_ROOT"
 cp -R "${API_DIST}/." "$STAGE_ROOT/"
 
-# The Lambda entry imports Hono and @hono/aws-lambda only.
-# Exclude the local server and development dependencies.
+# The production Lambda entry imports Hono, the AWS Lambda adapter and AWS SDK clients.
+# Exclude the local server adapter and development dependencies.
 node --input-type=module - "$API_ROOT/package.json" "$STAGE_ROOT/package.json" <<'NODE'
 import fs from "node:fs";
 
