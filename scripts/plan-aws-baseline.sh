@@ -36,7 +36,11 @@ CALLER_ARN="$(printf '%s' "$CALLER_IDENTITY" | node -e 'let s="";process.stdin.o
 [[ "$CALLER_ACCOUNT_ID" == "$EXPECTED_ACCOUNT_ID" ]] || fail "AWS profile is using account ${CALLER_ACCOUNT_ID}; this stack is locked to ${EXPECTED_ACCOUNT_ID}."
 case "$CALLER_ARN" in
   arn:aws:iam::*:root)
-    fail "The selected profile resolves to the AWS root principal. Configure a dedicated IAM role/profile; do not run Terraform as root."
+    if [[ "${ALLOW_ROOT_TERRAFORM:-0}" != "1" ]]; then
+      fail "The selected profile resolves to the AWS root principal. For this time-boxed hackathon only, explicitly opt in with ALLOW_ROOT_TERRAFORM=1 after checking the account and plan."
+    fi
+    printf '\nWARNING: continuing with the AWS root principal because ALLOW_ROOT_TERRAFORM=1.\n'
+    printf 'Keep the plan narrow and inspect every action before applying.\n'
     ;;
 esac
 
