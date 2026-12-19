@@ -126,10 +126,11 @@ Node sends constrained context and schema instructions to Bedrock, validates the
 
 ## Current AWS implementation boundary
 
-- The existing AWS API health endpoint is verified. The deployed Node Lambda code currently exposes only `GET /health`; protected application routes, DynamoDB persistence and event membership authorization are not yet implemented in the deployed path.
-- The existing Python optimizer Lambda is deployed independently. The S3 `OptimizationExecutionInput` loader and Terraform-managed Step Functions Standard workflow are introduced in the optimizer workflow implementation. Deploy the updated Python ZIP before starting workflow executions.
-- The optimizer reads event-scoped S3 snapshots and returns a proposal only. It has no DynamoDB write access. Node must start the workflow only after authorization, validate its result and persist the proposal. Publishing remains a separate user-approved action.
-- The workflow currently has no Node API caller. Direct/manual Step Functions executions can test the optimizer handoff after the Lambda code and Terraform resources are deployed.
+- The deployed Node Lambda contains Cognito-protected event and optimization routes. API Gateway `GET /health` returned HTTP 200 on 19 December 2026. A real Cognito-authenticated protected request is still required to verify the full Node application path.
+- Node writes event/run metadata to DynamoDB, stores immutable optimization snapshots in S3, starts the deployed Step Functions Standard workflow, validates the optimizer result and persists the proposal. These behaviors are implemented and unit-tested; live Node-triggered execution and proposal readback remain pending.
+- The deployed Python optimizer accepts the canonical S3 `OptimizationExecutionInput`, verifies the snapshot and returns a proposal. A manual synthetic S3 → Step Functions → optimizer execution succeeded independently of Node.
+- Node owns application authorization and persistence. The Python optimizer remains read-only with respect to application state. Publishing remains a separate user-approved action.
+- The full authenticated Node → S3 → Step Functions → optimizer → Node/DynamoDB acceptance test is the remaining Phase 1 gate. See `docs/AWS_PHASE1_HANDOFF.md`.
 
 ## Implementation-time checks
 
