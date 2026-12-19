@@ -1,6 +1,6 @@
 import { handle } from "@hono/aws-lambda";
-import { app } from "./app.js";
+import { awsApp } from "./aws-app.js";
 
-// API Gateway HTTP API Lambda adapter. This intentionally uses the plain app:
-// the process-local C3 optimizer routes are mounted only by local-app.ts.
-export const handler = handle(app);
+// API Gateway HTTP API -> production Hono app. The app reads the validated
+// JWT claims from the original API Gateway Lambda event.
+export const handler = handle(awsApp);
