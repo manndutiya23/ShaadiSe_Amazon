@@ -97,6 +97,7 @@ locals {
           "result.$" = "$.Payload"
         }
         ResultPath     = "$.optimizer"
+        OutputPath     = "$.optimizer.result"
         TimeoutSeconds = 60
         Retry = [
           {
@@ -130,11 +131,7 @@ locals {
             Next        = "Failed"
           }
         ]
-        Next = "Success"
-      }
-      Success = {
-        Type       = "Succeed"
-        OutputPath = "$.optimizer.result"
+        End = true
       }
       InvalidInput = {
         Type  = "Fail"
