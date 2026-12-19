@@ -73,12 +73,14 @@ def _load_snapshot(execution_input: dict[str, Any], request_id: str) -> dict[str
     if snapshot.get("versionId"):
         request["VersionId"] = snapshot["versionId"]
 
+    body_stream = None
     try:
         response = _get_s3_client().get_object(**request)
+        body_stream = response["Body"]
         content_length = int(response.get("ContentLength", 0))
         if content_length > _MAX_SNAPSHOT_BYTES:
             raise InvalidOptimizationRequest("The optimization snapshot exceeds the allowed size.")
-        body = response["Body"].read(_MAX_SNAPSHOT_BYTES + 1)
+        body = body_stream.read(_MAX_SNAPSHOT_BYTES + 1)
     except InvalidOptimizationRequest:
         raise
     except Exception as exc:  # noqa: BLE001 - AWS errors are translated to safe workflow errors
@@ -100,6 +102,9 @@ def _load_snapshot(execution_input: dict[str, Any], request_id: str) -> dict[str
         if code in {"SlowDown", "RequestTimeout", "InternalError", "ServiceUnavailable", "Throttling", "ThrottlingException"} or status in {429, 500, 502, 503, 504}:
             raise SnapshotLoadFailure("The optimizer snapshot could not be loaded.") from None
         raise OptimizerFailure("The optimizer could not load the requested snapshot.") from None
+    finally:
+        if body_stream is not None and hasattr(body_stream, "close"):
+            body_stream.close()
 
     if len(body) > _MAX_SNAPSHOT_BYTES:
         raise InvalidOptimizationRequest("The optimization snapshot exceeds the allowed size.")
