@@ -104,7 +104,13 @@ def _load_snapshot(execution_input: dict[str, Any], request_id: str) -> dict[str
         raise OptimizerFailure("The optimizer could not load the requested snapshot.") from None
     finally:
         if body_stream is not None and hasattr(body_stream, "close"):
-            body_stream.close()
+            try:
+                body_stream.close()
+            except Exception:  # noqa: BLE001 - cleanup must not hide the primary load result
+                logging.getLogger("shaadise.optimizer").warning(
+                    "event=snapshot_stream_close_failed requestId=%s",
+                    request_id,
+                )
 
     if len(body) > _MAX_SNAPSHOT_BYTES:
         raise InvalidOptimizationRequest("The optimization snapshot exceeds the allowed size.")
