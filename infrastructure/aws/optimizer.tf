@@ -13,7 +13,7 @@ data "aws_iam_policy_document" "optimizer_assume_role" {
 resource "aws_iam_role" "optimizer" {
   name                 = var.optimizer_role_name
   path                 = "/"
-  description          = "Execution role for the ShaadiSe optimizer Lambda. CloudWatch Logs only; no data access."
+  description          = "Execution role for the ShaadiSe optimizer Lambda. CloudWatch Logs plus read-only event-scoped S3 snapshot access."
   assume_role_policy   = data.aws_iam_policy_document.optimizer_assume_role.json
   max_session_duration = 3600
 }
