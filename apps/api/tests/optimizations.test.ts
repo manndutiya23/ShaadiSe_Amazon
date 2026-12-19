@@ -5,35 +5,62 @@ import { createLocalApp } from "../src/local-app.js";
 
 const EVENT_ID = "20000000-0000-4000-8000-000000000101";
 const RUN_ID = "80000000-0000-4000-8000-000000000101";
+const GUEST_ID = "10000000-0000-4000-8000-000000000101";
+const SECOND_GUEST_ID = "10000000-0000-4000-8000-000000000102";
+const VENUE_ID = "30000000-0000-4000-8000-000000000101";
+const TABLE_ID = "50000000-0000-4000-8000-000000000101";
+const SECOND_TABLE_ID = "50000000-0000-4000-8000-000000000102";
+const CHAIR_ID = "60000000-0000-4000-8000-000000000101";
+const SECOND_CHAIR_ID = "60000000-0000-4000-8000-000000000102";
 
 function optimizationRequest() {
   return {
     schemaVersion: "1.0",
     optimizationRunId: RUN_ID,
     eventId: EVENT_ID,
-    venueId: "30000000-0000-4000-8000-000000000101",
+    venueId: VENUE_ID,
     venueGeometryVersion: 1,
     guestSnapshotVersion: "guests-v1",
     constraintSnapshotVersion: "constraints-v1",
-    guests: [{ id: "10000000-0000-4000-8000-000000000101" }],
-    venue: { id: "30000000-0000-4000-8000-000000000101" },
+    guests: [
+      { id: GUEST_ID, status: "active" },
+      { id: SECOND_GUEST_ID, status: "active" },
+    ],
+    venue: {
+      id: VENUE_ID,
+      eventId: EVENT_ID,
+      tables: [
+        { id: TABLE_ID, capacity: 1, chairs: [{ id: CHAIR_ID }] },
+        { id: SECOND_TABLE_ID, capacity: 1, chairs: [{ id: SECOND_CHAIR_ID }] },
+      ],
+    },
     constraints: [],
     existingAssignments: [],
     mode: "mixed",
   };
 }
 
-function optimizerResult() {
+function optimizerResult(
+  assignments: Array<Record<string, unknown>> = [
+    {
+      guestId: GUEST_ID,
+      tableId: TABLE_ID,
+      chairId: CHAIR_ID,
+      locked: false,
+      source: "optimizer",
+    },
+  ],
+) {
   return {
     schemaVersion: "1.0",
     optimizationRunId: RUN_ID,
     eventId: EVENT_ID,
     status: "completed",
-    assignments: [],
+    assignments,
     violations: [],
     explanations: ["Synthetic test result"],
-    changedGuestIds: [],
-    metrics: { assignedCount: 0, unassignedCount: 0, tablesUsed: 0 },
+    changedGuestIds: [GUEST_ID],
+    metrics: { assignedCount: assignments.length, unassignedCount: 0, tablesUsed: 1 },
     generatedAt: "2026-12-19T09:00:00Z",
   };
 }
@@ -47,6 +74,14 @@ async function waitForTerminalStatus(api: ReturnType<typeof createLocalApp>) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   throw new Error("Optimization run did not reach a terminal status.");
+}
+
+async function startRun(api: ReturnType<typeof createLocalApp>, request = optimizationRequest()) {
+  return api.request(`http://localhost/events/${EVENT_ID}/optimizations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
 }
 
 test("POST starts a local optimization run and GET returns the Python proposal", async () => {
@@ -65,27 +100,22 @@ test("POST starts a local optimization run and GET returns the Python proposal",
     },
   });
 
-  const start = await api.request(`http://localhost/events/${EVENT_ID}/optimizations`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(optimizationRequest()),
-  });
+  const start = await startRun(api);
   const startBody = await start.json();
 
   assert.equal(start.status, 202);
   assert.equal(startBody.optimizationRunId, RUN_ID);
   assert.equal(startBody.eventId, EVENT_ID);
   assert.equal(startBody.status, "accepted");
-  assert.equal(
-    startBody.statusUrl,
-    `/events/${EVENT_ID}/optimizations/${RUN_ID}`,
-  );
+  assert.equal(startBody.statusUrl, `/events/${EVENT_ID}/optimizations/${RUN_ID}`);
   assert.equal(start.headers.get("Location"), startBody.statusUrl);
 
   const completed = await waitForTerminalStatus(api);
   assert.equal(completed.status, "completed");
   assert.equal(completed.result.optimizationRunId, RUN_ID);
   assert.equal(completed.result.eventId, EVENT_ID);
+  assert.equal(completed.result.assignments.length, 1);
+  assert.equal(completed.result.assignments[0].tableId, TABLE_ID);
   assert.equal(calls, 1);
 });
 
@@ -97,11 +127,7 @@ test("POST rejects a request whose eventId does not match the route", async () =
   });
   const body = { ...optimizationRequest(), eventId: "different-event" };
 
-  const response = await api.request(`http://localhost/events/${EVENT_ID}/optimizations`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const response = await startRun(api, body);
   const payload = await response.json();
 
   assert.equal(response.status, 400);
@@ -125,11 +151,7 @@ test("GET returns a sanitized failure when the optimizer rejects invalid input",
       ),
   });
 
-  const start = await api.request(`http://localhost/events/${EVENT_ID}/optimizations`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(optimizationRequest()),
-  });
+  const start = await startRun(api);
   assert.equal(start.status, 202);
 
   const failed = await waitForTerminalStatus(api);
@@ -166,17 +188,62 @@ test("repeating the same run ID does not invoke the optimizer twice", async () =
     },
   });
 
-  const request = () =>
-    api.request(`http://localhost/events/${EVENT_ID}/optimizations`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(optimizationRequest()),
-    });
-
-  const [first, second] = await Promise.all([request(), request()]);
+  const [first, second] = await Promise.all([startRun(api), startRun(api)]);
   assert.equal(first.status, 202);
   assert.equal(second.status, 202);
 
   await waitForTerminalStatus(api);
   assert.equal(calls, 1);
+});
+
+async function assertProposalRejected(assignments: Array<Record<string, unknown>>, request = optimizationRequest()) {
+  const api = createLocalApp({
+    fetcher: async () =>
+      new Response(JSON.stringify(optimizerResult(assignments)), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+  });
+
+  const start = await startRun(api, request);
+  assert.equal(start.status, 202);
+
+  const failed = await waitForTerminalStatus(api);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.error.code, "OPTIMIZER_INVALID_ASSIGNMENTS");
+}
+
+test("Node rejects optimizer proposals that exceed table capacity", async () => {
+  await assertProposalRejected([
+    { guestId: GUEST_ID, tableId: TABLE_ID, locked: false, source: "optimizer" },
+    { guestId: SECOND_GUEST_ID, tableId: TABLE_ID, locked: false, source: "optimizer" },
+  ]);
+});
+
+test("Node rejects duplicate guest assignments", async () => {
+  await assertProposalRejected([
+    { guestId: GUEST_ID, tableId: TABLE_ID, locked: false, source: "optimizer" },
+    { guestId: GUEST_ID, tableId: SECOND_TABLE_ID, locked: false, source: "optimizer" },
+  ]);
+});
+
+test("Node rejects reuse of the same chair", async () => {
+  await assertProposalRejected([
+    { guestId: GUEST_ID, tableId: TABLE_ID, chairId: CHAIR_ID, locked: false, source: "optimizer" },
+    { guestId: SECOND_GUEST_ID, tableId: SECOND_TABLE_ID, chairId: CHAIR_ID, locked: false, source: "optimizer" },
+  ]);
+});
+
+test("Node rejects assignments for cancelled guests", async () => {
+  const request = optimizationRequest();
+  request.guests[0] = { id: GUEST_ID, status: "cancelled" };
+  await assertProposalRejected([
+    { guestId: GUEST_ID, tableId: TABLE_ID, chairId: CHAIR_ID, locked: false, source: "optimizer" },
+  ], request);
+});
+
+test("Node rejects assignments to unknown tables", async () => {
+  await assertProposalRejected([
+    { guestId: GUEST_ID, tableId: "50000000-0000-4000-8000-000000000199", locked: false, source: "optimizer" },
+  ]);
 });

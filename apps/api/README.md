@@ -17,7 +17,7 @@ From repository root:
 
 - `npm run dev:api` — local API at http://127.0.0.1:3000, including the C3 optimizer adapter.
 - `npm run dev` — frontend + local API.
-- `npm run test --workspace @shaadise/api` — health/error, local optimizer workflow and Lambda-boundary tests.
+- `npm run test --workspace @shaadise/api` — health/error, local optimizer workflow, proposal-invariant and Lambda-boundary tests.
 - `npm run typecheck` and `npm run build` — JavaScript workspace checks.
 
 Start the Python optimizer separately with the root `npm run dev:optimizer` command (activate the optimizer virtual environment first). The local Node adapter calls `OPTIMIZER_BASE_URL`, defaulting to `http://127.0.0.1:8000`.
@@ -29,7 +29,7 @@ The local server mounts:
 - `POST /events/{eventId}/optimizations` — accepts an OptimizationRequest and returns `202 Accepted` with a run ID and status URL.
 - `GET /events/{eventId}/optimizations/{runId}` — returns the in-memory run status and, when complete, the Python OptimizationResult.
 
-The local adapter calls the optimizer's `POST /v1/optimize` endpoint. It validates the request envelope and checks that the returned result belongs to the requested event and run. It applies a bounded request timeout and returns sanitized failure details.
+The local adapter calls the optimizer's `POST /v1/optimize` endpoint. It checks event/venue identity on the request, verifies the optimizer response belongs to the requested event and run, and checks assignment uniqueness, active guest references, table/chair references and table capacity before exposing a proposal. It applies a bounded request timeout and returns sanitized failure details.
 
 **Important boundary:** these routes and their in-memory run store are local C3 scaffolding only. They are composed by `src/local-app.ts`, which is used by `src/server.ts`. The Lambda handler in `src/lambda.ts` imports the plain `app` from `src/app.ts`; it does not mount or expose the local in-memory workflow. C4 will replace this local adapter with Step Functions and durable run storage.
 

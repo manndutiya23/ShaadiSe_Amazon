@@ -17,6 +17,9 @@ type OptimizationRequest = Record<string, unknown> & {
   schemaVersion: "1.0";
   optimizationRunId: string;
   eventId: string;
+  guests: unknown[];
+  venue: Record<string, unknown>;
+  existingAssignments: unknown[];
 };
 
 export type OptimizationRouteOptions = {
@@ -32,18 +35,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isOptimizationRequest(value: unknown, eventId: string): value is OptimizationRequest {
-  return (
-    isRecord(value) &&
-    value.schemaVersion === "1.0" &&
-    typeof value.optimizationRunId === "string" &&
-    value.optimizationRunId.length > 0 &&
-    value.eventId === eventId &&
-    typeof value.venueId === "string" &&
-    Array.isArray(value.guests) &&
-    isRecord(value.venue) &&
-    Array.isArray(value.constraints) &&
-    Array.isArray(value.existingAssignments) &&
-    typeof value.mode === "string"
+  if (
+    !isRecord(value) ||
+    value.schemaVersion !== "1.0" ||
+    typeof value.optimizationRunId !== "string" ||
+    value.optimizationRunId.length === 0 ||
+    value.eventId !== eventId ||
+    typeof value.venueId !== "string" ||
+    !Array.isArray(value.guests) ||
+    !isRecord(value.venue) ||
+    value.venue.id !== value.venueId ||
+    value.venue.eventId !== eventId ||
+    !Array.isArray(value.venue.tables) ||
+    !Array.isArray(value.constraints) ||
+    !Array.isArray(value.existingAssignments) ||
+    typeof value.mode !== "string"
+  ) {
+    return false;
+  }
+
+  return value.guests.every(
+    (guest) =>
+      isRecord(guest) &&
+      typeof guest.id === "string" &&
+      ["active", "cancelled"].includes(String(guest.status)),
   );
 }
 
@@ -63,6 +78,76 @@ function isOptimizationResult(
     Array.isArray(value.changedGuestIds) &&
     typeof value.generatedAt === "string"
   );
+}
+
+/**
+ * The Python service validates the full shared schemas. Node also checks the
+ * invariants that protect the product from displaying an internally
+ * contradictory seating proposal.
+ */
+function hasValidAssignments(
+  request: OptimizationRequest,
+  result: Record<string, unknown>,
+): boolean {
+  const activeGuestIds = new Set(
+    request.guests
+      .filter((guest): guest is Record<string, unknown> => isRecord(guest) && guest.status === "active")
+      .map((guest) => String(guest.id)),
+  );
+  const venueTables = request.venue.tables;
+  if (!Array.isArray(venueTables)) return false;
+
+  const tablesById = new Map<string, Record<string, unknown>>();
+  for (const table of venueTables) {
+    if (
+      !isRecord(table) ||
+      typeof table.id !== "string" ||
+      !Number.isInteger(table.capacity) ||
+      Number(table.capacity) < 1 ||
+      !Array.isArray(table.chairs)
+    ) {
+      return false;
+    }
+    if (tablesById.has(table.id)) return false;
+    tablesById.set(table.id, table);
+  }
+
+  const assignedGuests = new Set<string>();
+  const assignedChairs = new Set<string>();
+  const tableOccupancy = new Map<string, number>();
+
+  for (const assignment of result.assignments as unknown[]) {
+    if (
+      !isRecord(assignment) ||
+      typeof assignment.guestId !== "string" ||
+      typeof assignment.tableId !== "string" ||
+      !activeGuestIds.has(assignment.guestId) ||
+      assignedGuests.has(assignment.guestId)
+    ) {
+      return false;
+    }
+
+    const table = tablesById.get(assignment.tableId);
+    if (!table) return false;
+
+    assignedGuests.add(assignment.guestId);
+    const occupancy = (tableOccupancy.get(assignment.tableId) ?? 0) + 1;
+    if (occupancy > Number(table.capacity)) return false;
+    tableOccupancy.set(assignment.tableId, occupancy);
+
+    if (assignment.chairId !== undefined) {
+      if (typeof assignment.chairId !== "string" || assignedChairs.has(assignment.chairId)) {
+        return false;
+      }
+      const chairExists = (table.chairs as unknown[]).some(
+        (chair) => isRecord(chair) && chair.id === assignment.chairId,
+      );
+      if (!chairExists) return false;
+      assignedChairs.add(assignment.chairId);
+    }
+  }
+
+  return true;
 }
 
 function errorResponse(
@@ -189,6 +274,12 @@ export function registerOptimizationRoutes(
         throw new OptimizerInvocationError(
           "OPTIMIZER_INVALID_RESPONSE",
           "The optimizer returned a result that did not match the expected contract.",
+        );
+      }
+      if (!hasValidAssignments(request, result)) {
+        throw new OptimizerInvocationError(
+          "OPTIMIZER_INVALID_ASSIGNMENTS",
+          "The optimizer returned assignments that violate guest, chair or table-capacity rules.",
         );
       }
       return result;
