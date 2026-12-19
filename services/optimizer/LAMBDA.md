@@ -299,7 +299,10 @@ python -m tools.verify_workflow --check <snapshot.json> <execution output.json>
 
 The second command writes a snapshot and its execution input for one real run; the third checks that run's output.
 `examples/known-good.result.json` is the expected result for `tests/fixtures/optimization-request.valid.json`
-(only `generatedAt` differs).
+(only `generatedAt` differs). `examples/known-good.aws-450.json` is a real 450-guest workflow run.
+
+`python scripts/build_lambda_zip.py` gives the same files on every system but a different zip hash on Windows than on
+Linux (different zlib). Compare the deployed Code SHA-256 with a Linux build.
 
 ## 8. Logs
 

@@ -60,11 +60,21 @@ The API Lambda requires `SHAADISE_TABLE_NAME`, `SHAADISE_BUCKET_NAME` and `SHAAD
 | Authorization negative test | Successful | Unauthenticated `GET /events/17f6bdbd-a2c1-4371-a49d-548ccbc7df02` returned HTTP 401 from API Gateway. A second-user ownership-denial test is still optional follow-up. |
 | Step Functions execution audit | Successful | `arn:aws:states:ap-south-1:962424860176:execution:shaadise-optimization-workflow:c7fb1af2-1323-498a-9fca-27eab49e67b5` returned `SUCCEEDED`; started `2026-12-19T16:15:39.102Z`, stopped `2026-12-19T16:15:41.326Z`. |
 | S3 snapshot integrity audit | Successful | `events/17f6bdbd-a2c1-4371-a49d-548ccbc7df02/snapshots/c7fb1af2-1323-498a-9fca-27eab49e67b5.json`, VersionId `gl6TnGSHQz34pSoDBrTyK06BZFzZeo0y`, 8,560 bytes, `application/json`, AES256. Downloaded object SHA-256 `f925a2941bbab37a74222542a82919dfb510ba9915c6eee2c704a14ed33f015f` exactly matches the run record. |
+| Optimizer workflow, 400 / 450 / 500 synthetic guests | All `SUCCEEDED`; 392 / 441 / 490 assigned, 0 unassigned | Direct Step Functions executions, not started by the Node API. Details below. |
 | Target-scale Node-started run | Pending | Gandharva and Mann still need to complete the representative 400–500 guest joint acceptance test. |
 
 **Node Lambda package SHA-256:** `efe8628658e4a6b99b4a2f2a3b2a41de4d8a9639890259ca02bb06e0a814fe45`.
 
 The browser build reported a non-blocking large-chunk warning for the 3D scene; the production build completed successfully.
+
+### Target-scale workflow check (optimizer side)
+
+- Executions `verify-400-044ef619`, `verify-450-59240022`, `verify-500-4c06b7ae` of `shaadise-optimization-workflow`, 16:38-16:40 UTC on 19 December 2026, with synthetic snapshots in the application bucket.
+- Deployed optimizer Code SHA-256 `QB2ZfIkO8jFMQe1jyhY+NMAtQicnnt60xryJWGpYjec=` matches a Linux build of `main`.
+- Each output equals the locally checked result for the same snapshot (only `generatedAt` differs). The Node API's four validation functions pass on offline results for the same guest sets.
+- Lambda max memory 132 MB of 1024 MB; longest duration 835 ms plus 1456 ms cold start. No optimizer-side errors for these runs.
+- Lock preservation is verified offline only. Full table and log evidence: `services/optimizer/PROGRESS.md`. Known-good input and result summary: `services/optimizer/examples/known-good.aws-450.json`.
+- The web demo venue has 386 usable seats, so the Node-started 400-500 guest run needs a bigger venue.
 
 ## 4. IAM and console operations
 

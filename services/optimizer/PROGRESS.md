@@ -370,13 +370,35 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     split) plus its re-optimization. Largest result 87 KiB (Step Functions state limit 256 KiB). Times are laptop times.
   - The 450-guest seat list has the same SHA-256 (`39301d5b…`) as the real Lambda run of 2026-12-18.
   - Zip built from this code: Code SHA-256 `ay29xh1ZR17zkfSTGCxcKNUU87CuW9yLMm0YTdxi3Cg=`, emulator smoke test 12/12.
-    **Not yet compared with the deployed function** (console session had expired; a Windows checkout also differs in line
-    endings from the WSL build, so compare file contents if the hashes differ).
+    Compared with the deployed function later the same day (next entry).
   - `examples/known-good.result.json` is the expected answer to `tests/fixtures/optimization-request.valid.json`.
   - `pytest` 268 passed (14 new, including seven deliberately wrong results that the checker must reject).
   - **Not done:** nothing was run on AWS. Real S3 to Step Functions runs and CloudWatch evidence are next.
   - Found for Laksh: the web demo venue has 396 seats, and Table 39 overlaps the "Staff only" no-placement zone, so 386
     are usable. A 400-500 guest acceptance run needs a bigger venue.
+
+- **Deployed workflow verified at 400, 450 and 500 synthetic guests** (2026-12-19, ap-south-1, console)
+  - Deployed Code SHA-256 `QB2ZfIkO8jFMQe1jyhY+NMAtQicnnt60xryJWGpYjec=` is the code on `main`: the same files zipped
+    inside `public.ecr.aws/lambda/python:3.14` give exactly that hash. A zip made on Windows has the same files but a
+    different hash (different zlib), so compare hashes from a Linux build.
+  - Path: snapshot uploaded to the application bucket under `events/<eventId>/snapshots/<runId>.json`, execution of
+    `shaadise-optimization-workflow` with the `OptimizationExecutionInput`, started by hand (**not** through the Node API).
+
+    | Execution | Result | Seated / unassigned | Violations | Workflow time | Lambda time (init) | Max memory |
+    |---|---|---|---|---|---|---|
+    | `verify-400-044ef619` | SUCCEEDED, `completed` | 392 / 0 (8 cancelled) | 3 compromise | 2.64 s | 835 ms (1456 ms) | 132 MB |
+    | `verify-450-59240022` | SUCCEEDED, `completed` | 441 / 0 (9 cancelled) | 2 compromise | 0.54 s | 379 ms (warm) | 132 MB |
+    | `verify-500-4c06b7ae` | SUCCEEDED, `completed` | 490 / 0 (10 cancelled) | 2 compromise | 0.55 s | 393 ms (warm) | 132 MB |
+
+  - Each cloud output equals the locally checked result for the same snapshot (SHA-256 of the key-sorted JSON without
+    `generatedAt`), so schema, capacity, uniqueness and hard-rule checks apply to it. Outputs are 72-89 KB, below the
+    256 KiB state limit. Lock preservation was checked offline only; these three cloud inputs had no locks.
+  - Lambda logs: one `event=optimize outcome=completed` line per run (request ids `34e8aede-6029-402d-8c91-6d9ce5cdc601`,
+    `f0e2780e-f2a2-4643-9927-33b50ef952b1`, `91c56e37-7d6a-4d97-b475-b31a7c54385c`), no timeout or traceback for them.
+    Step Functions logs: `ExecutionSucceeded` for all three, no `TaskFailed`.
+  - The only `ERROR` lines in the previous 24 h (13:20 and 13:27 UTC) are `InvalidOptimizationRequest` for a malformed
+    `snapshot.sha256`, matching `manual-synthetic-smoke-test` and `-2`: the input was rejected as intended.
+  - Known-good input and result summary: `examples/known-good.aws-450.json`. No optimizer change was needed.
 
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
@@ -405,12 +427,10 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Run the deployed workflow with synthetic 400-500 guest snapshots (`tools/verify_workflow.py --prepare <bucket>`), check
-   the outputs with `--check`, read the Step Functions and Lambda logs, and record execution ids here and in
-   `docs/AWS_PHASE1_HANDOFF.md`.
-2. Compare the deployed code with `main`.
-3. Joint end-to-end run with Mann (Cognito, Node API, workflow, proposal).
-4. Steps 15-16: constraint validator for Bedrock candidates (offline).
+1. Joint end-to-end run with Mann at 400-500 guests (Cognito, Node API, workflow, proposal). It needs a venue with
+   enough usable seats.
+2. Run a re-optimization with locked assignments on AWS (checked offline only so far).
+3. Steps 15-16: constraint validator for Bedrock candidates (offline).
 
 ## Open questions (to Mann / Laksh)
 
