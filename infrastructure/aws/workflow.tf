@@ -52,12 +52,10 @@ data "aws_iam_policy_document" "optimization_workflow_permissions" {
     effect = "Allow"
     actions = [
       "logs:CreateLogDelivery",
-      "logs:CreateLogStream",
       "logs:GetLogDelivery",
       "logs:UpdateLogDelivery",
       "logs:DeleteLogDelivery",
       "logs:ListLogDeliveries",
-      "logs:PutLogEvents",
       "logs:PutResourcePolicy",
       "logs:DescribeResourcePolicies",
       "logs:DescribeLogGroups"
@@ -107,14 +105,15 @@ locals {
               "Lambda.AWSLambdaException",
               "Lambda.SdkClientException",
               "Lambda.TooManyRequestsException",
-              "Lambda.SnapshotLoadFailure"
+              "Lambda.ClientExecutionTimeoutException",
+              "SnapshotLoadFailure"
             ]
             IntervalSeconds = 2
             MaxAttempts     = 3
             BackoffRate     = 2
           },
           {
-            ErrorEquals     = ["Lambda.OptimizerFailure"]
+            ErrorEquals     = ["OptimizerFailure"]
             IntervalSeconds = 2
             MaxAttempts     = 1
             BackoffRate     = 2
@@ -122,7 +121,7 @@ locals {
         ]
         Catch = [
           {
-            ErrorEquals = ["Lambda.InvalidOptimizationRequest"]
+            ErrorEquals = ["InvalidOptimizationRequest"]
             ResultPath  = "$.error"
             Next        = "InvalidInput"
           },
@@ -142,7 +141,7 @@ locals {
       }
       InvalidInput = {
         Type  = "Fail"
-        Error = "Lambda.InvalidOptimizationRequest"
+        Error = "InvalidOptimizationRequest"
         Cause = "The execution input or referenced snapshot is invalid."
       }
       Failed = {
