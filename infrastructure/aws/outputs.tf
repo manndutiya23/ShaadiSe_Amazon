@@ -77,3 +77,13 @@ output "api_lambda_arn" {
   description = "ARN of the Node.js application API Lambda."
   value       = aws_lambda_function.api.arn
 }
+
+output "optimization_state_machine_arn" {
+  description = "ARN of the Standard Step Functions optimizer execution workflow."
+  value       = aws_sfn_state_machine.optimization.arn
+}
+
+output "optimization_state_machine_name" {
+  description = "Name of the Standard Step Functions optimizer execution workflow."
+  value       = aws_sfn_state_machine.optimization.name
+}
