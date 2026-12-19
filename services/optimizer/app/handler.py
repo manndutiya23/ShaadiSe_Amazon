@@ -81,13 +81,25 @@ def _load_snapshot(execution_input: dict[str, Any], request_id: str) -> dict[str
         body = response["Body"].read(_MAX_SNAPSHOT_BYTES + 1)
     except InvalidOptimizationRequest:
         raise
-    except Exception as exc:  # noqa: BLE001 - AWS errors are translated to a safe, retryable error
-        logging.getLogger("shaadise.optimizer").error(
-            "event=snapshot_load_failed requestId=%s errorName=%s",
+    except Exception as exc:  # noqa: BLE001 - AWS errors are translated to safe workflow errors
+        logger = logging.getLogger("shaadise.optimizer")
+        response = getattr(exc, "response", {}) or {}
+        error = response.get("Error", {}) if isinstance(response, dict) else {}
+        metadata = response.get("ResponseMetadata", {}) if isinstance(response, dict) else {}
+        code = str(error.get("Code", ""))
+        status = int(metadata.get("HTTPStatusCode", 0) or 0)
+        logger.error(
+            "event=snapshot_load_failed requestId=%s errorName=%s errorCode=%s status=%s",
             request_id,
             type(exc).__name__,
+            code or "unknown",
+            status or "unknown",
         )
-        raise SnapshotLoadFailure("The optimizer snapshot could not be loaded.") from None
+        if code in {"NoSuchKey", "NoSuchVersion"}:
+            raise InvalidOptimizationRequest("The referenced optimization snapshot does not exist.") from None
+        if code in {"SlowDown", "RequestTimeout", "InternalError", "ServiceUnavailable", "Throttling", "ThrottlingException"} or status in {429, 500, 502, 503, 504}:
+            raise SnapshotLoadFailure("The optimizer snapshot could not be loaded.") from None
+        raise OptimizerFailure("The optimizer could not load the requested snapshot.") from None
 
     if len(body) > _MAX_SNAPSHOT_BYTES:
         raise InvalidOptimizationRequest("The optimization snapshot exceeds the allowed size.")
