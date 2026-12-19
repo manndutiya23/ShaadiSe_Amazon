@@ -1,7 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 
+export type ApiGatewayEvent = {
+  requestContext?: {
+    authorizer?: {
+      jwt?: {
+        claims?: Record<string, unknown>;
+      };
+    };
+  };
+};
+
 export type AppEnv = {
+  Bindings: {
+    // Present only in the AWS Lambda adapter. Local Hono requests can omit it.
+    event?: unknown;
+  };
   Variables: {
     requestId: string;
   };

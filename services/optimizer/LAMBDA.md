@@ -1,33 +1,42 @@
 # Optimizer Lambda: handoff for Mann
 
-Owner of this file: Gandharva. It says how to call, deploy and watch the optimizer function, and what is **not** done.
+Owner of this file: Gandharva. It documents the optimizer's invocation contract, deployment and operational status.
 Contracts stay in `packages/contracts/schemas/`; if this file and a schema disagree, the schema wins.
 
-## 1. Status (2026-12-18)
+## 1. Status (2026-12-19)
 
 | | |
 |---|---|
-| Deployed | Yes, by hand in the console (ap-south-1). Four console invocations checked with logs, one of them with 450 synthetic guests (`PROGRESS.md`, Step 13). |
-| Not done | Step Functions, API Gateway, any caller, scripted deploy, a run of the invoke script, alarms, load test. |
-| **Blocking for the workflow** | The function does **not** read `OptimizationExecutionInput` (S3 reference) yet. See section 2. |
+| Optimizer deployed | Yes, manually in `ap-south-1`. Real Lambda evidence includes a synthetic 450-guest request (441 assigned; result about 83 KiB; see `PROGRESS.md`). |
+| S3-reference loader | Implemented, deployed and independently exercised through a Step Functions execution using a synthetic S3 snapshot. |
+| Step Functions | Standard state machine `shaadise-optimization-workflow` is deployed. Manual execution `manual-synthetic-smoke-test-3` reached `SUCCEEDED`; it was started directly, not by Node. |
+| Node caller / proposal persistence | Implemented in the deployed `shaadise-api` Lambda. Node writes the S3 snapshot/run record, starts the state machine, then validates and persists the proposal when the status endpoint observes success. The authenticated Node-started path has not yet been verified end-to-end. |
 
-## 2. Decide first: how the workflow hands over the snapshot
+### Current ownership for Phase 1 closeout
 
-`optimization-execution-input.schema.json` gives a Step Functions execution only a **reference**
-(`snapshot: {bucket, key, versionId?, sha256}`), and `docs/ARCHITECTURE.md` says to pass references, not guest datasets,
-through the workflow. Today the function accepts the `OptimizationRequest` itself. Sending it the execution input fails
-with `InvalidOptimizationRequest`.
+- **Gandharva (optimizer/workflow):** verify S3-reference compatibility, run 400–500 guest cases through Step Functions, validate the canonical result schema and assignment/lock/capacity invariants, inspect CloudWatch logs, fix optimizer/workflow issues and record a known-good execution. Gandharva has a working scoped IAM role.
+- **Mann (application API):** verify real Cognito sign-in, protected event creation/read, Node-owned DynamoDB persistence, Node-triggered S3 snapshot/Step Functions execution and proposal readback.
+- **Joint:** complete and record one real Cognito → Node → S3 → Step Functions → optimizer → Node/DynamoDB acceptance run.
 
-| Option | How it works | Optimizer change | IAM |
-|---|---|---|---|
-| **A** | A Node task reads the snapshot, calls the optimizer with the AWS SDK (`Invoke`, synchronous, up to 6 MB each way), stores the proposal. | None, works today. | Node task: `s3:GetObject`, `lambda:InvokeFunction`. |
-| **B** (my recommendation) | The function accepts `OptimizationExecutionInput`, reads the snapshot from S3, checks `sha256`, validates it as an `OptimizationRequest`, returns the result inline. | A small loader, not built. | Add `s3:GetObject` on the snapshot prefix to the optimizer role. Still no write, no DynamoDB. |
+## 2. S3 snapshot handoff
 
-B matches the existing contract and keeps guest data out of the execution history. A keeps the optimizer with no AWS
-permissions at all. **Tell me which one.**
+The canonical `OptimizationExecutionInput` schema gives the state machine a reference rather than a full guest list:
 
-Why it cannot stay inline in the state machine: Step Functions limits a state's input/output to 256 KiB. Measured with
-seeded synthetic data (compact JSON):
+`snapshot: {bucket, key, versionId?, sha256}`
+
+The optimizer now supports that envelope as well as the existing inline `OptimizationRequest` invocation. For an S3 reference, it:
+
+1. Validates the envelope against `optimization-execution-input.schema.json`.
+2. Requires the object key to be under `events/<eventId>/snapshots/`.
+3. Reads the object using `GetObject` (and `VersionId` when supplied), with an 8 MiB maximum.
+4. Verifies the SHA-256 digest using a constant-time comparison.
+5. Parses the JSON, checks `eventId` and `optimizationRunId` against the envelope, then validates the request and runs the existing optimizer pipeline.
+
+The Terraform-managed optimizer role receives only `s3:GetObject` and `s3:GetObjectVersion` for `<application-bucket>/events/*/snapshots/*`. It cannot list, write, overwrite or delete application objects. The S3 reference bucket must therefore be the ShaadiSe application bucket covered by that role policy.
+
+The input snapshot is read-only. The optimizer returns a proposal and never writes to DynamoDB, writes a result file, or publishes assignments. The workflow returns the result inline; a future Node API integration must validate and persist it as a proposal.
+
+Why pass a reference: Step Functions limits a state's input/output to 256 KiB. Measured with seeded synthetic data (compact JSON):
 
 | Guests | Request | Result | Re-optimization request (with existing seats) | Request + result |
 |---|---|---|---|---|
@@ -36,7 +45,25 @@ seeded synthetic data (compact JSON):
 | 450 | 132 KiB | 79 KiB | 191 KiB | 211 KiB |
 | 500 | 145 KiB | 87 KiB | 210 KiB | 232 KiB |
 
-Real data with more constraints or longer strings will be larger. The result alone stays well under the limit.
+Real data with more constraints or longer strings can be larger. Keeping the guest snapshot out of Step Functions input and execution history is still the desired boundary.
+
+## 2.1 Execution input example
+
+<!-- example:execution-input -->
+```json
+{
+  "schemaVersion": "1.0",
+  "optimizationRunId": "80000000-0000-4000-8000-000000000101",
+  "eventId": "20000000-0000-4000-8000-000000000101",
+  "snapshot": {
+    "bucket": "shaadise-app-example-ap-south-1",
+    "key": "events/20000000-0000-4000-8000-000000000101/snapshots/80000000-0000-4000-8000-000000000101.json",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
+```
+
+The example bucket and digest are placeholders. Replace them with the real application bucket, uploaded object key and SHA-256 digest. The object content must be a canonical `OptimizationRequest` with matching event and run IDs.
 
 ## 3. The function
 
@@ -47,7 +74,7 @@ Real data with more constraints or longer strings will be larger. The result alo
 | Handler | `app.handler.handler` |
 | Memory / timeout | 1024 MB / 30 s (first proposal, not tuned) |
 | Package | zip, about 3.7 MB, built by `scripts/build_lambda_zip.py` |
-| Role | `shaadise-optimizer-lambda-role`: `AWSLambdaBasicExecutionRole` only |
+| Role | `shaadise-optimizer-lambda-role`: basic logging plus read-only access to the event snapshot prefix |
 | Log group | `/aws/lambda/shaadise-optimizer`, 14 days |
 | Environment variables | none needed |
 | Not configured | VPC, Function URL, API Gateway, triggers, versions/aliases, reserved concurrency, alarms |
@@ -56,11 +83,16 @@ It only computes a proposal. It reads no database, writes nothing and publishes 
 
 ## 4. Calling it
 
-### 4.1 Raw invoke (SDK or Step Functions)
+### 4.1 S3-reference invoke (Step Functions)
+
+The event is the `OptimizationExecutionInput` example in section 2.1. The return value is the `OptimizationResult`.
+The S3 object is fetched, verified and schema-validated before the existing optimizer pipeline runs.
+
+### 4.2 Inline invoke (backwards compatible)
 
 The event **is** the `OptimizationRequest`; the return value **is** the `OptimizationResult`. Do not wrap it (for
-example `{"request": {...}}` is rejected). An event with `requestContext`, `httpMethod` or `rawPath` is treated as an HTTP
-event instead.
+example `{"request": {...}}` is rejected). This inline path remains available for current tests and direct invocation.
+An event with `requestContext`, `httpMethod` or `rawPath` is treated as an HTTP event instead.
 
 A complete, small, synthetic request (tested by `tests/test_lambda_doc.py`):
 
@@ -112,10 +144,10 @@ The answer has `status`, `assignments`, `violations`, `explanations`, `changedGu
 
 Codes and meanings: `VIOLATION_CODES.md`.
 
-### 4.2 HTTP-style events (only if an API route is added later)
+### 4.3 HTTP-style events (only if an API route is added later)
 
 API Gateway (REST or HTTP API) and Function URL events go to the same FastAPI app: `POST /v1/optimize`, `GET /health`.
-Only `GET /health` has been tried on real Lambda, with a hand-written event. No API Gateway has been connected.
+The Python optimizer is invoked by the deployed Step Functions workflow; it is not directly connected to API Gateway. API Gateway invokes the separate Node application Lambda, which starts and polls the workflow.
 
 ## 5. Errors
 
@@ -124,43 +156,75 @@ file paths and source lines of this service, no guest data, and will appear in a
 
 | `errorType` | Meaning | Retry? |
 |---|---|---|
-| `InvalidOptimizationRequest` | The request breaks the schema or has duplicate ids. The message lists JSON pointers and rule names only. | No. |
-| `OptimizerFailure` | A bug on our side. Generic message; details in the log under the same request id. | Once. |
+| `InvalidOptimizationRequest` | Invalid envelope, missing snapshot, checksum mismatch, identity mismatch or invalid request schema. | No. |
+| `SnapshotLoadFailure` | A known transient S3 timeout, throttling or service-side 5xx response. | Up to 3 retries (4 total attempts), with backoff. |
+| `OptimizerFailure` | A non-retryable S3 configuration/permission error or optimizer-side failure. | Up to 1 retry, then terminal failure. |
 
-Through HTTP the same cases are `400 VALIDATION_ERROR` and `500 INTERNAL_SERVER_ERROR` in the `docs/API_CONTRACT.md`
-envelope.
+Through HTTP the same optimizer request-validation and solver failures are `400 VALIDATION_ERROR` and
+`500 INTERNAL_SERVER_ERROR` in the `docs/API_CONTRACT.md` envelope. The S3-reference path is for Lambda invocation.
 
-A starting point for the optimizer state (option A or B changes `Payload.$`). **Not yet run in Step Functions:**
+A representative task from the Terraform-managed workflow is shown below. The full state machine adds terminal
+invalid-input and generic-failure states. **Not yet deployed or run in Step Functions:**
 
 <!-- example:state -->
 ```json
 {
   "Type": "Task",
   "Resource": "arn:aws:states:::lambda:invoke",
-  "Parameters": {"FunctionName": "shaadise-optimizer", "Payload.$": "$"},
-  "ResultSelector": {"result.$": "$.Payload"},
-  "TimeoutSeconds": 40,
+  "Parameters": {
+    "FunctionName": "shaadise-optimizer",
+    "Payload.$": "$"
+  },
+  "ResultSelector": {
+    "result.$": "$.Payload"
+  },
+  "ResultPath": "$.optimizer",
+  "TimeoutSeconds": 60,
   "Retry": [
-    {"ErrorEquals": ["Lambda.ServiceException", "Lambda.AWSLambdaException", "Lambda.SdkClientException", "Lambda.TooManyRequestsException"],
-     "IntervalSeconds": 1, "MaxAttempts": 3, "BackoffRate": 2},
-    {"ErrorEquals": ["OptimizerFailure"], "IntervalSeconds": 1, "MaxAttempts": 1}
+    {
+      "ErrorEquals": [
+        "Lambda.ServiceException",
+        "Lambda.AWSLambdaException",
+        "Lambda.SdkClientException",
+        "Lambda.TooManyRequestsException",
+        "Lambda.Unknown",
+        "Sandbox.Timedout",
+        "States.Timeout",
+        "SnapshotLoadFailure"
+      ],
+      "IntervalSeconds": 2,
+      "MaxAttempts": 3,
+      "BackoffRate": 2
+    },
+    {
+      "ErrorEquals": ["OptimizerFailure"],
+      "IntervalSeconds": 2,
+      "MaxAttempts": 1,
+      "BackoffRate": 2
+    }
   ],
   "Catch": [
-    {"ErrorEquals": ["InvalidOptimizationRequest"], "ResultPath": "$.error", "Next": "MarkRunInvalid"},
-    {"ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "MarkRunFailed"}
+    {
+      "ErrorEquals": ["InvalidOptimizationRequest"],
+      "ResultPath": "$.error",
+      "Next": "InvalidInput"
+    },
+    {
+      "ErrorEquals": ["States.ALL"],
+      "ResultPath": "$.error",
+      "Next": "Failed"
+    }
   ],
-  "Next": "ValidateProposal"
+  "Next": "ReturnResult"
 }
 ```
-
-`MarkRunInvalid`, `MarkRunFailed` and `ValidateProposal` are placeholders for your states.
 
 ## 6. What the caller (Node) is responsible for
 
 - Build the request from **approved** data only: the `OptimizerGuest` projection (no names, `ageGroup` never a numeric age),
   the venue, only user-approved constraints, and `existingAssignments` (with `locked`) when re-optimizing.
 - Authorization and event ownership. The function trusts whoever may invoke it, so grant `lambda:InvokeFunction` on this
-  one function to the workflow role only.
+  one function to the Step Functions role only. Node must validate ownership before starting an execution.
 - Validate the result against `optimization-result.schema.json`, then persist it as a proposal. Publishing stays a
   separate, human-approved action.
 - The same request gives the same plan (only `generatedAt` differs), so a retry is safe.
@@ -168,21 +232,35 @@ A starting point for the optimizer state (option A or B changes `Payload.$`). **
 
 ## 7. Build, deploy, check, roll back
 
-Build (Docker needed, no AWS access), from `services/optimizer`:
+**Deployment status (19 Dec 2026):** The optimizer ZIP and Step Functions state machine have been deployed. The manual S3-reference smoke execution `manual-synthetic-smoke-test-3` succeeded. Node orchestration is implemented and deployed in `shaadise-api`; its authenticated caller path remains to be verified. The optimizer owner remains responsible for building and updating the Python ZIP. Terraform reads the optimizer function as an existing Lambda data source, so Terraform apply does not upload Python code.
 
-```powershell
-.\.venv\Scripts\python.exe scripts\build_lambda_zip.py build
+The current hackathon deployment used AWS Console for the Node Lambda package/configuration and API role policy. Keep `infrastructure/aws/` aligned with those changes, refresh state and inspect a fresh plan before the next apply. Do not apply a stale saved plan.
+
+## 7.1 Build and deploy the optimizer ZIP from WSL2
+
+Build and smoke-test (Docker required; neither command changes AWS):
+
+```bash
+cd services/optimizer
+python scripts/build_lambda_zip.py build
+python scripts/smoke_lambda_rie.py
 ```
 
-```powershell
-.\.venv\Scripts\python.exe scripts\smoke_lambda_rie.py
+Deploy the updated ZIP to the existing optimizer function and wait for the update to finish:
+
+```bash
+aws lambda update-function-code \
+  --region ap-south-1 \
+  --function-name shaadise-optimizer \
+  --zip-file fileb://dist/optimizer-lambda-x86_64.zip
+
+aws lambda wait function-updated-v2 \
+  --region ap-south-1 \
+  --function-name shaadise-optimizer
 ```
 
-Deploy: console, function, **Code → Update → .zip file**. With the AWS CLI instead (**not tried**, this laptop has none):
+The state machine and its IAM/logging resources are already deployed in the target account. Do not re-apply an old plan. If infrastructure changes are needed, refresh Terraform state and review a new plan first; console changes must be reconciled with the code.
 
-```powershell
-aws lambda update-function-code --region ap-south-1 --function-name shaadise-optimizer --zip-file fileb://dist/optimizer-lambda-x86_64.zip
-```
 
 Check that the deployed code is the zip you built: this must equal the **Code SHA-256** the console shows.
 

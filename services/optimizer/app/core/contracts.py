@@ -28,6 +28,7 @@ from referencing import Registry, Resource
 
 REQUEST_SCHEMA_ID = "https://shaadise.dev/schemas/optimization-request.schema.json"
 RESULT_SCHEMA_ID = "https://shaadise.dev/schemas/optimization-result.schema.json"
+EXECUTION_INPUT_SCHEMA_ID = "https://shaadise.dev/schemas/optimization-execution-input.schema.json"
 
 _APP_DIR = Path(__file__).resolve().parents[1]
 _REPO_SCHEMA_DIR = _APP_DIR.parents[2] / "packages" / "contracts" / "schemas"
@@ -137,6 +138,11 @@ def validate_request(payload: Any) -> None:
 def validate_result(payload: Any) -> None:
     """Validate an OptimizationResult. Raises ContractValidationError."""
     _validate(RESULT_SCHEMA_ID, payload)
+
+
+def validate_execution_input(payload: Any) -> None:
+    """Validate an OptimizationExecutionInput S3 reference. Raises ContractValidationError."""
+    _validate(EXECUTION_INPUT_SCHEMA_ID, payload)
 
 
 @dataclass(frozen=True)

@@ -32,6 +32,8 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 | Method | Path | Authorization | Purpose |
 |---|---|---|---|
 | GET | `/health` | Minimal public | Health |
+| PUT | `/events/{eventId}` | Owner | Create an event record using the authenticated Cognito subject |
+| GET | `/events/{eventId}` | Owner/coordinator | Read event metadata |
 | POST | `/events/{eventId}/coordinator-invitations` | Owner | Invite coordinator |
 | GET | `/events/{eventId}/members` | Owner | Memberships |
 | DELETE | `/events/{eventId}/members/{membershipId}` | Owner | Revoke |
@@ -52,7 +54,7 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 | POST | `/guest-lookup` | Public/rate-limited | Invitation secret lookup |
 | POST/GET | `/events/{eventId}/exports[/{exportId}]` | Authorized | Create/download export |
 
-The method/path families above are the frozen product API surface. Exact request/response fields are governed by canonical schemas and examples/fixtures added during implementation; do not invent payloads where no fixture/schema exists yet.
+The event creation route is an implementation addition: the caller supplies a UUID and venue ID, while Node derives `ownerCognitoSub` from the API Gateway-validated Cognito JWT. The method/path families above are the frozen product API surface. Exact request/response fields are governed by canonical schemas and examples/fixtures added during implementation; do not invent payloads where no fixture/schema exists yet.
 
 ## Authorization
 

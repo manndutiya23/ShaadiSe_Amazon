@@ -5,7 +5,7 @@
 **Project:** ShaadiSe  
 **Team:** Mann, Laksh, Gandharva  
 **Hackathon window:** 17-20 December 2026 (72 hours)  
-**Status:** Implementation phase active (C1). The team-approved product scope, architecture, technology baseline, canonical contracts, venue coordinates and file ownership are frozen. Local application scaffolds are being established; product features and AWS integrations will be implemented and verified incrementally.  
+**Status:** C1 foundations and the C3 local seating flow are implemented. The AWS Phase 1 orchestration slice is implemented and deployed as of 19 December 2026. API Gateway → Node Lambda health and the independent S3 → Step Functions → optimizer path have AWS evidence; the real Cognito-authenticated Node → workflow → proposal-persistence path remains pending end-to-end verification.  
 **Document purpose:** Maintain the frozen product and engineering baseline, canonical schema interpretation, access boundaries, workstream ownership, integration checkpoints, demo, acceptance criteria, risks and implementation operating rules.
 
 > **Product ambition:** Build an experience that feels like a coherent, polished wedding-seating product—not a production-scale wedding SaaS platform. The hackathon implementation should make the central product promise real and demonstrable. Do not spend scarce time on edge cases that do not materially improve user value, judging evidence, or reliability of the core demo.
@@ -1400,7 +1400,8 @@ The following choices were reviewed by the team and are frozen directions, not o
 - **Coordinates:** metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X; Three.js maps `(x,y)` to `(x,0,y)`.
 - **Deployment architecture:** Architecture A — Amplify Hosting → API Gateway HTTP API → Node.js Lambda; Step Functions Standard orchestrates optimizer Lambda tasks.
 - **Persistence boundary:** Python optimizer returns proposals only. Node-owned workflow logic validates and persists; Python has no DynamoDB write access.
-- **Team ownership:** Laksh owns `apps/web/**`; Mann owns `apps/api/**`, `infrastructure/**`, root tooling and contract stewardship; Gandharva owns `services/optimizer/**`.
+- **Path ownership:** Laksh owns `apps/web/**`; Mann owns `apps/api/**`, `infrastructure/**`, root tooling and contract stewardship; Gandharva owns `services/optimizer/**`.
+- **AWS Phase 1 closeout ownership (19 Dec 2026):** Mann owns Cognito/API Gateway/Node route verification and Node-side event, snapshot, run and proposal persistence. Gandharva owns Python optimizer and Step Functions verification, including S3 snapshot compatibility, 400–500 guest workflow tests, result-schema/constraint checks and CloudWatch evidence. They jointly run the full Node → S3 → Step Functions → optimizer → DynamoDB acceptance test. Laksh continues frontend delivery and coordinates the production API handoff. Gandharva has a working scoped AWS IAM role; do not share root credentials or access keys.
 
 ### Implementation work under the frozen baseline
 
@@ -1448,4 +1449,4 @@ Do not silently change scope, shared schemas, service responsibilities or owners
 14. Integrate continuously; no final-night mega-merge.
 15. Treat this document as the source of truth and update the decisions log when material decisions change.
 
-**Immediate next step:** Open `ShaadiSe.code-workspace`, run `npm install` once to generate the root lockfile, set up the Python 3.14 virtual environment, then run the local web/API/optimizer health checks. Parallel C1 implementation proceeds inside the assigned workstream paths; AWS resources are added and verified incrementally.
+**Immediate next step:** Close the AWS Phase 1 acceptance gate described in `docs/AWS_PHASE1_HANDOFF.md`: Mann verifies real Cognito-authenticated event creation, Node-triggered workflow execution and proposal persistence; Gandharva verifies the deployed S3/Step Functions/optimizer workflow at 400–500 guests and documents result/CloudWatch evidence. The team then runs one joint end-to-end acceptance test. Do not claim Phase 1 fully integrated until that test passes.

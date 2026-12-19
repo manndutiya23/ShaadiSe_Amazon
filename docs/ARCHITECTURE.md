@@ -1,6 +1,12 @@
 # ShaadiSe — Architecture
 
-**Status:** Implementation phase active (C1). Architecture A and the local technology baseline are frozen. The local web/API/optimizer health scaffolds do not prove AWS deployment; AWS account verification and deployed paths remain pending.
+**Status (19 Dec 2026):** Architecture A is frozen. The Node AWS routes and adapters, Python S3 snapshot loader and Standard Step Functions workflow are implemented and deployed. API Gateway `GET /health` returned HTTP 200. A separate manual S3 → Step Functions → optimizer execution succeeded. The authenticated Node-started workflow and DynamoDB proposal readback have not yet passed the joint end-to-end acceptance test.
+
+## Implemented AWS optimization slice (19 December 2026)
+
+The deployed Node Lambda uses the AWS application adapter and exposes owner/coordinator-protected event and optimization routes: `PUT /events/{eventId}`, `GET /events/{eventId}`, `POST /events/{eventId}/optimizations` and `GET /events/{eventId}/optimizations/{runId}`. Node takes owner identity from the API Gateway-verified Cognito `sub` claim, writes immutable versioned request snapshots to S3, records event/run metadata in DynamoDB, starts Step Functions and validates/persists the returned proposal. The Python optimizer remains read-only with respect to application state.
+
+The Node Lambda package was built and uploaded on 19 December 2026; 22 API tests, typecheck and production build passed. The public API health route is AWS-verified. The protected API path and proposal persistence are implemented but await a real Cognito-authenticated end-to-end run. See `docs/AWS_PHASE1_HANDOFF.md` for the evidence and owner split.
 
 ## System boundary
 
@@ -10,7 +16,7 @@ The browser calls the Node application API through API Gateway HTTP API in AWS. 
 
 Node.js 26 + TypeScript remains the application backend and authorization boundary. Hono 5 defines the HTTP API; `@hono/node-server` serves it locally and `@hono/aws-lambda` adapts the same Hono app for AWS Lambda.
 
-The deterministic Python 3.14 + FastAPI optimizer runs as a Python Lambda function through Mangum. It receives a versioned optimization request, computes a proposal and returns structured results. It never writes application state directly and has no DynamoDB write credentials.
+The deterministic Python 3.14 + FastAPI optimizer runs as a Python Lambda function through Mangum. In the AWS workflow it receives a versioned S3 snapshot reference, loads and validates the canonical optimization request, computes a proposal and returns structured results. Its backwards-compatible inline request path remains available for direct invocation and local testing. It never writes application state directly and has no DynamoDB write credentials.
 
 ## Architecture A — serverless deployment
 
@@ -44,15 +50,21 @@ Hono 5 — Node.js 26 application API (AWS Lambda)
                             natural-language → candidate constraints
 
 AWS Step Functions Standard — optimization workflow
-  ├── Validate request (Lambda task)
-  ├── Invoke Python optimizer Lambda
-  ├── Validate optimizer output (Lambda task)
-  ├── Persist proposal through Node-owned application logic
-  └── Complete/fail with structured status
+  ├── Invoke Python optimizer Lambda with S3 reference
+  ├── Retry transient invocation / snapshot-load errors
+  └── Return proposal or fail with a structured error
           │
           ▼
 Python 3.14 + FastAPI optimizer (AWS Lambda + Mangum)
-  └── deterministic constraint + spatial optimization
+  ├── Load + verify the event-scoped S3 snapshot
+  ├── Validate request and result against canonical schemas
+  └── Deterministic constraint + spatial optimization
+
+Node API (caller / proposal owner)
+  ├── Authenticate and authorize event membership
+  ├── Persist immutable request snapshot in S3
+  ├── Start and inspect Step Functions execution
+  └── Validate + persist returned proposal in DynamoDB / S3
 
 S3 ObjectCreated → CSV ingestion Lambda → DynamoDB
 CloudWatch → logs, metrics and execution visibility
@@ -60,11 +72,11 @@ CloudWatch → logs, metrics and execution visibility
 
 ## Request and execution boundaries
 
-1. Node authenticates and authorizes the caller, validates event/snapshot context, creates an optimization run and starts Step Functions.
-2. The workflow validates the request and invokes the Python optimizer Lambda.
-3. The optimizer returns a proposal, violations, explanations and changed guest IDs. It does not persist or publish anything.
-4. Workflow tasks validate the output and persist the proposal through Node-owned application logic.
-5. Node exposes status and results. The frontend polls while the workflow runs; publication remains a separate human-approved action.
+1. Node must authenticate and authorize the caller, build the request from approved event data, create an immutable S3 snapshot, and start Step Functions with an `OptimizationExecutionInput` reference.
+2. Step Functions invokes the Python optimizer Lambda with that reference. The Lambda loads the event-scoped S3 object, verifies its digest and event/run identity, validates the request, runs the solver, and validates the result.
+3. Step Functions returns the proposal result or a terminal error; it does not persist application state.
+4. Node validates and persists the result as a proposal in DynamoDB/S3 and exposes run status/results to the frontend.
+5. Publication remains a separate human-approved action.
 
 Optimization is asynchronous: the API returns `202 Accepted` with an optimization run ID/status reference rather than holding an HTTP request open. Store large request/result snapshots in S3 and pass object references through the workflow rather than moving full guest datasets through every state transition.
 
@@ -79,8 +91,8 @@ Optimization is asynchronous: the API returns `202 Accepted` with an optimizatio
 | DynamoDB | Event-scoped application state |
 | S3 | CSV uploads, exports, assets and larger workflow snapshots |
 | Python 3.14 Lambda (FastAPI/Mangum) | Run the deterministic optimizer |
-| Other Lambda tasks | CSV ingestion, request/result validation and workflow task handling |
-| Step Functions Standard | Orchestrate validation → optimizer → validation → proposal persistence |
+| Other Lambda tasks | CSV ingestion and any future independently deployed application tasks |
+| Step Functions Standard | Invoke optimizer from an S3 reference, retry transient failures, return proposal result |
 | Bedrock | Natural-language instruction → pending structured constraint preview |
 | CloudWatch | Logs, metrics and operational visibility |
 
@@ -111,6 +123,13 @@ Node sends constrained context and schema instructions to Bedrock, validates the
 - Hono 5.0.3 + `@hono/node-server` 2.1.13 + `@hono/aws-lambda` 1.0.3.
 - Python 3.14 + FastAPI 0.168.1 + Uvicorn 0.58.0 + Mangum 0.22.0.
 - JSON Schema Draft 2020-12 in `packages/contracts/schemas/` is canonical.
+
+## Current AWS implementation boundary
+
+- The existing AWS API health endpoint is verified. The deployed Node Lambda code currently exposes only `GET /health`; protected application routes, DynamoDB persistence and event membership authorization are not yet implemented in the deployed path.
+- The existing Python optimizer Lambda is deployed independently. The S3 `OptimizationExecutionInput` loader and Terraform-managed Step Functions Standard workflow are introduced in the optimizer workflow implementation. Deploy the updated Python ZIP before starting workflow executions.
+- The optimizer reads event-scoped S3 snapshots and returns a proposal only. It has no DynamoDB write access. Node must start the workflow only after authorization, validate its result and persist the proposal. Publishing remains a separate user-approved action.
+- The workflow currently has no Node API caller. Direct/manual Step Functions executions can test the optimizer handoff after the Lambda code and Terraform resources are deployed.
 
 ## Implementation-time checks
 

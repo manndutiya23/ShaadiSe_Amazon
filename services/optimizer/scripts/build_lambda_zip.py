@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import subprocess
 import sys
 import tempfile
@@ -166,8 +167,13 @@ def build(out: Path) -> None:
 
     with tempfile.TemporaryDirectory() as tmp:
         site = Path(tmp)
+        build_user = (
+            f"{os.getuid()}:{os.getgid()}"
+            if hasattr(os, "getuid") and hasattr(os, "getgid")
+            else "0:0"
+        )
         docker(
-            "run", "--rm", "--platform", PLATFORM, "--entrypoint", "python",
+            "run", "--rm", "--platform", PLATFORM, "--user", build_user, "--entrypoint", "python",
             *bind(site, "/out", readonly=False), *bind(LOCK, "/work/lock.txt"),
             IMAGE, "-m", "pip", "install", "--no-compile", "--no-cache-dir", "--no-deps", "--only-binary=:all:",
             "--require-hashes", "--disable-pip-version-check", "--quiet", "--target", "/out", "-r", "/work/lock.txt",

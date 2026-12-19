@@ -1,82 +1,96 @@
 # ShaadiSe — Integration Plan
 
-**Current focus:** C3 local optimizer integration is wired across the Node API, Python optimizer and React seating planner; local verification remains outstanding. Remaining C2 components continue independently. C0 is complete; C1 foundations are committed. Product, architecture, technology and contract baselines are frozen in `docs/PROJECT_BRIEF.md`, `docs/DECISIONS.md` and `packages/contracts/schemas/`.
+**Last updated:** 19 December 2026. **Current focus:** close out the deployed AWS Phase 1 path with one real Cognito-authenticated end-to-end optimization. The Node AWS routes, optimizer snapshot loader and Step Functions workflow are implemented and deployed; only the independent component paths and API health path have AWS execution evidence so far. See `docs/AWS_PHASE1_HANDOFF.md` and `docs/PROTOTYPE_STATUS.md`.
 
 ## C0 — Product, architecture and contract baseline (complete)
 
-- Product promise, scope, three-tier sequence and demo story reviewed.
+- Product scope, three-tier delivery sequence and demo story reviewed.
 - Architecture A selected and frozen.
-- File ownership and shared-contract stewardship committed.
-- JSON Schema Draft 2020-12 in `packages/contracts/schemas/` set as canonical.
-- Guest age input restricted to `ageGroup` only.
-- Venue coordinates frozen: metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X; Three.js mapping is `(x,y) → (x,0,y)` with rotation `-rotationDegrees` about +Y (changed 18 Dec, see `DECISIONS.md`).
-- npm workspaces, Node 26, React/Vite, Hono and Python 3.14/FastAPI/Mangum baseline selected.
+- Workstream path ownership and shared-contract stewardship committed.
+- JSON Schema Draft 2020-12 under `packages/contracts/schemas/` is canonical.
+- Guest age input is `ageGroup` only.
+- Venue coordinates and npm/Node/React/Hono/Python baselines are frozen.
 
-**Exit:** complete. C0 is the approved product, architecture and contract baseline.
+## C1 — Runnable local workspace and independent foundations (complete enough to build on)
 
-## C1 — Runnable local workspace and independent foundations (substantially committed)
-
-- Mann owns root npm workspace, root scripts/lockfile, Hono API scaffold, infrastructure boundary and shared-contract stewardship.
-- Laksh owns React/Vite frontend in `apps/web/**`; the app shell, dashboard and venue workspace/2D/3D components are committed.
-- Gandharva owns Python 3.14/FastAPI optimizer in `services/optimizer/**`; deterministic optimizer, shared-schema validation and Lambda adapter are committed.
-- A clean clone installs all JavaScript workspaces with one root lockfile.
-- Local combined startup and service health checks still need a fresh verification run in the integrated branch.
-
-**Exit:** record clean setup and runtime health evidence for the three services.
+- Mann owns the root workspace/tooling, Node API, AWS application integration and shared-contract stewardship.
+- Laksh owns `apps/web/**`.
+- Gandharva owns `services/optimizer/**`.
+- Root npm lockfile is committed. A clean WSL install, typecheck and production build passed on 19 Dec 2026.
+- C3 browser/frontend work is merged; see the frontend PR evidence and current status table.
 
 ## C2 — Independently testable product components (partially complete)
 
-- Mann: event persistence, S3 upload path/adapter, role checks and complete API contract tests remain future tasks.
-- Laksh: venue editing and 2D/3D components exist. Guest CSV import and the first seating planner/results UI are committed; manual assignment editing, custom constraints and a full publish/review workflow remain incomplete.
-- Gandharva: capacity, family/couple/guardian, dietary, lock and spatial behavior has substantial deterministic test coverage; see `services/optimizer/PROGRESS.md`.
+- **Mann:** deployed application resources, Node AWS adapters and the first event/optimization orchestration routes are implemented. Protected-route live verification is the immediate API task.
+- **Laksh:** 2D/3D venue components, guest import UI and the first seating planner are implemented. Manual seating edits/locks, complete guest CRUD, publication/revisions, lookup and exports remain.
+- **Gandharva:** deterministic optimizer, canonical request/result validation, S3-reference execution support and Lambda packaging are implemented. Continue validating the deployed workflow against the current canonical contracts and representative guest counts.
 
-**Exit:** each owner demonstrates a reproducible artifact with known limitations.
+## C3 — Local optimizer integration (implemented; local evidence recorded)
 
-## C3 — Local optimizer integration (in progress)
+- Local Node routes call the Python FastAPI optimizer and expose asynchronous POST/GET run endpoints.
+- Frontend submits a schema-shaped guest/venue snapshot, polls the local Node endpoint and renders the proposal in the seating planner and 3D venue.
+- The local route validates result identity, assignment uniqueness, references, capacity and lock preservation.
+- The Phase 1 branch's API test run passed 22 tests on 19 Dec 2026. Web/API typecheck and production build also passed.
+- The local in-memory run store is a development adapter; production Lambda uses the AWS implementation.
 
-- The local server composes the local-only optimization router through `apps/api/src/local-app.ts`.
-- `POST /events/{eventId}/optimizations` accepts the optimization request and starts a local run.
-- Node calls FastAPI `POST /v1/optimize`, checks the response envelope/run identity and stores the proposal in process memory.
-- `GET /events/{eventId}/optimizations/{runId}` exposes status and the optimizer proposal for polling.
-- The Lambda entrypoint imports the plain `app`; it does not mount the process-local route or store.
-- API tests cover request acceptance, optimizer response/failure, malformed input, duplicate run IDs and the Lambda route boundary.
+## C4 — AWS-backed optimization slice (implemented and deployed; end-to-end acceptance pending)
 
-**Frontend wiring now committed:** the Seating planner builds a schema-shaped guest projection, submits through Vite's `/api` proxy, polls the run status and renders assignments, unseated guests, violations and explanations. The current proposal also feeds the shared 3D figurines and selected-table guest list. The request sends `mode: mixed` because the schema requires it; the current optimizer's solver does not branch on that field. Explicit custom constraints are currently sent as an empty array.
+### Deployed components and verified evidence
 
-**Not yet verified:** the API tests and web/API typecheck/build still need to run in a clean checkout; a real Node → FastAPI process run and browser walkthrough are pending. Guest and venue persistence remain browser-local mocks, and this workflow is not AWS-backed.
+- API Gateway HTTP API → `shaadise-api` Node.js 26 Lambda is deployed. Public `GET /health` returned HTTP 200 on 19 Dec 2026 at 14:06 IST.
+- Cognito User Pool and JWT authorizer are provisioned. Node production routes read the verified Cognito `sub` claim and enforce event ownership/coordinator membership.
+- DynamoDB event/run/proposal access patterns and S3 immutable snapshot adapters are implemented.
+- Node `POST /events/{eventId}/optimizations` persists a snapshot/run and starts the Step Functions state machine; `GET /events/{eventId}/optimizations/{runId}` inspects execution status, validates successful output and persists a proposal.
+- The deployed Python optimizer accepts the canonical S3-reference envelope, reads only the event snapshot prefix, verifies SHA-256 and event/run identity, and returns a proposal.
+- The Standard Step Functions state machine is deployed. A manual synthetic S3 snapshot execution `manual-synthetic-smoke-test-3` succeeded independently of Node.
+- A separate real Lambda test with 450 synthetic guests produced 441 assignments and an approximately 83 KiB result.
+- Node API package was uploaded to the existing Lambda. Root npm install/typecheck/build and all 22 API tests passed. The ZIP was 4,801,182 bytes; SHA-256 is recorded in `docs/AWS_PHASE1_HANDOFF.md`.
 
-**Exit:** clean local install; all three services start; local guest/venue request → Python optimizer → Node proposal endpoint → visible frontend result; assignment uniqueness, table/chair references, lock preservation and table-capacity invariants are checked.
+### Remaining C4 work and ownership
 
-## C4 — AWS-backed end-to-end slice
+**Mann — Node API, Cognito and application persistence**
+1. Use a real Cognito test user to obtain a JWT.
+2. Call protected `PUT /events/{eventId}` and `GET /events/{eventId}`; verify event ownership and DynamoDB persistence.
+3. Call protected `POST /events/{eventId}/optimizations`; verify S3 snapshot upload, run record and Step Functions execution start.
+4. Poll `GET /events/{eventId}/optimizations/{runId}`; verify result validation and proposal persistence/readback in DynamoDB.
+5. Capture the request IDs, execution ARN/status and persisted proposal evidence.
 
-- Cognito owner path; S3 upload → Lambda ingestion → DynamoDB.
-- API Gateway invokes Hono Node Lambda; Node starts Step Functions.
-- **Gandharva** supplies and tests the Python 3.14 Lambda-ready optimizer artifact/handler through Mangum, preserving the local FastAPI path and canonical optimizer contracts.
-- **Mann** owns provisioning/deployment configuration and least-privilege IAM for the optimizer function, Step Functions workflow and Node-side integration.
-- Mann and Gandharva jointly verify a real optimizer Lambda invocation and inspect CloudWatch evidence. The optimizer returns a proposal only; Node-owned workflow logic validates and persists it.
-- UI shows workflow status/result; CloudWatch captures useful logs.
+**Gandharva — Python optimizer and Step Functions**
+1. Verify the deployed S3-reference loader and workflow still match the canonical `OptimizationExecutionInput` and `OptimizationResult` schemas.
+2. Run representative 400–500 guest cases through Step Functions, not only direct Lambda invocation.
+3. Check assigned/unassigned counts, capacity, duplicate guests/chairs, locked table/chair/guest assignments and all hard-constraint violations.
+4. Inspect Step Functions and optimizer CloudWatch logs; resolve workflow/optimizer failures and document one known-good input/output.
+5. Gandharva has a working scoped IAM role; use that role for optimizer/workflow operations. Do not exchange root credentials or access keys.
 
-**Existing evidence:** the optimizer Lambda itself was deployed and invoked manually in `ap-south-1`; this is not the C4 workflow. API Gateway, Step Functions, Node Lambda, DynamoDB and S3 ingestion remain unconnected/unverified.
+**Joint acceptance**
+- Run the complete authenticated browser/API → S3 → Step Functions → Python optimizer → Node validation/persistence flow.
+- Confirm the final proposal can be read back through the Node API and the result is tied to the correct event/run IDs.
+- Save reproducible evidence and update `docs/PROTOTYPE_STATUS.md`.
 
-**Exit:** repeatable deployed workflow from a clean browser, with no manual database edits.
+**C4 exit:** one repeatable real Cognito-authenticated request completes the workflow with a representative 400–500 guest request, validated output, persisted proposal and traceable logs. Console-started Step Functions executions and unauthenticated health checks do not satisfy this exit.
 
 ## C5 — Differentiators
 
-Bedrock preview/approval; approved constraint feeds optimizer; 2D/3D sync; coordinator permissions; published guest lookup; exports.
+- Bedrock interprets instructions into a pending structured constraint preview; user approval is required before optimization.
+- Coordinator permissions are enforced across the complete API.
+- Complete the published guest lookup, QR/share flow and exports.
+- Complete manual seating edits, locks, review/publish/revision flows and 2D/3D synchronization.
 
-**Exit:** Tier 2 demonstrable and truthful.
+**Exit:** Tier 2 capabilities work in the integrated product and are demonstrated truthfully.
 
 ## C6 — Release and demo freeze
 
-No new features; release blockers/high-ROI polish only. Clean-browser demo; synthetic data repeatable; test invalid CSV, optimizer failure, duplicate start, capacity/assignment, revoked coordinator, invalid guest token and stale revision. Verify AWS claims/logs; prepare backup recording and clearly labelled fallback.
+- No new features unless they close a high-impact release blocker.
+- Verify the clean-browser product path and realistic synthetic 400–500 guest dataset.
+- Test optimizer failure, invalid requests, duplicate starts, capacity/assignment invariants, ownership denial and failed workflow status.
+- Capture AWS evidence, prepare a clearly labelled fallback recording and confirm demo/video readiness.
 
-**Exit:** stable release, repeatable demo, all three owners sign off.
+**Exit:** repeatable release/demo; all three workstream owners sign off.
 
 ## Integration rules
 
 - Integrate early; do not wait for a final mega-merge.
-- Use shared fixtures and canonical schemas.
-- No silent interface/schema changes.
-- A contract change updates schema, types/validators, fixtures, tests and docs together.
-- If an upstream component is late, use the committed fixture and label it as a mock.
-- Reserve deployment, end-to-end QA and demo/video time.
+- Use the canonical schemas and shared fixtures.
+- No silent contract changes; schema, types/validators, fixtures, tests and docs move together.
+- Keep Node as the owner of application authorization and persistence. The Python optimizer returns proposals only and never writes application state.
+- Mark component, local and AWS verification separately; never upgrade a status based only on committed source code.

@@ -30,10 +30,10 @@ done
 
 rm -rf "$STAGE_ROOT"
 mkdir -p "$STAGE_ROOT" "$ZIP_ROOT"
-cp "${API_DIST}"/*.js "$STAGE_ROOT/"
+cp -R "${API_DIST}/." "$STAGE_ROOT/"
 
-# The Lambda entry imports Hono and @hono/aws-lambda only.
-# Exclude the local server and development dependencies.
+# The production Lambda entry imports Hono, the AWS Lambda adapter and AWS SDK clients.
+# Exclude the local server adapter and development dependencies.
 node --input-type=module - "$API_ROOT/package.json" "$STAGE_ROOT/package.json" <<'NODE'
 import fs from "node:fs";
 
@@ -44,10 +44,11 @@ const runtimeManifest = {
   version: manifest.version,
   private: true,
   type: "module",
-  dependencies: {
-    "@hono/aws-lambda": manifest.dependencies["@hono/aws-lambda"],
-    hono: manifest.dependencies.hono
-  }
+  // Package every production dependency used by the Lambda entrypoint.
+  // Keep the local-only Node server adapter out of the deployment zip.
+  dependencies: Object.fromEntries(
+    Object.entries(manifest.dependencies).filter(([name]) => name !== "@hono/node-server")
+  )
 };
 fs.writeFileSync(targetPath, JSON.stringify(runtimeManifest, null, 2) + "\n");
 NODE
