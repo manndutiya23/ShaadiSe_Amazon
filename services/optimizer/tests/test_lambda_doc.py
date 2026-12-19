@@ -33,21 +33,10 @@ def test_wrapping_the_request_is_rejected_as_the_doc_says():
         handler({"request": example("request")}, FakeContext())
 
 
-def test_the_execution_input_reference_matches_the_shared_schema():
+def test_the_documented_execution_input_matches_the_shared_schema():
     from app.core.contracts import validate_execution_input
 
-    reference = {
-        "schemaVersion": "1.0",
-        "optimizationRunId": "80000000-0000-4000-8000-000000000101",
-        "eventId": "20000000-0000-4000-8000-000000000101",
-        "snapshot": {
-            "bucket": "synthetic-bucket",
-            "key": "events/20000000-0000-4000-8000-000000000101/snapshots/run.json",
-            "sha256": "a" * 64,
-        },
-    }
-
-    validate_execution_input(reference)
+    validate_execution_input(example("execution-input"))
 
 
 def test_the_state_example_names_the_errors_the_handler_really_raises():
