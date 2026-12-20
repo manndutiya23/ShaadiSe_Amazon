@@ -44,6 +44,9 @@ All ordinary event data uses `PK = EVENT#<eventId>`.
 | Revision metadata | `EVENT#<eventId>` | `REVISION#<zero-padded-number>#<revisionId>` | `data` is canonical PlanRevision; status moves draft → review → publishing → published → superseded; replaced drafts/rollback predecessors become abandoned |
 | Revision assignment | `EVENT#<eventId>` | `ASSIGNMENT#<revisionId>#<guestId>` | Immutable published assignment snapshot; old revision rows are never overwritten |
 | Import (new envelope) | `EVENT#<eventId>` | `IMPORT#<importId>` | `entityType=IMPORT`; `data` holds status, declared size, upload/result keys, counts, version and processing metadata |
+| Guest lookup pointer | `EVENT#<eventId>` | `GUEST_LOOKUP#<guestId>` | Current token hash, active/revoked status, expiry and version; one pointer per guest |
+| Guest lookup settings | `EVENT#<eventId>` | `GUEST_LOOKUP#SETTINGS` | Owner-controlled `showTableCompanions`, default false |
+| Guest lookup secret | `LOOKUP#<sha256(secret)>` | `RECORD` | `entityType=GUEST_LOOKUP_TOKEN`; secret hash partition; top-level `expiresAt` TTL |
 | Export | `EVENT#<eventId>` | `EXPORT#<exportId>` | Status and file S3 key |
 | Idempotency | `EVENT#<eventId>` | `IDEMPOTENCY#<scope>#<key>` | TTL-backed request deduplication |
 
@@ -70,7 +73,7 @@ Guest invitation lookup is a separate partition:
 |---|---|---|---|
 | Guest lookup secret | `LOOKUP#<sha256-of-random-secret>` | `RECORD` | Store only hash, event/revision/guest reference and expiry |
 
-Never store the raw guest lookup secret. Generate a high-entropy random secret, store its SHA-256 hash, and compare expiry in application code. DynamoDB TTL deletion is asynchronous; TTL is cleanup, not an authorization check.
+Never store the raw guest lookup secret. Generate a 256-bit random secret, store only its SHA-256 hash under `PK=LOOKUP#<hash>, SK=RECORD`, and compare expiry in application code. The event-scoped `GUEST_LOOKUP#<guestId>` pointer stores the current hash; public lookup requires an active pointer with an exact hash match. Reissue transactionally inserts the new token item and compare-and-swaps the pointer, which immediately invalidates the previous token without storing recoverable secrets. Revocation version-checks the pointer and marks it revoked. The top-level token-item `expiresAt` is the Unix epoch TTL attribute; DynamoDB TTL deletion is asynchronous, so TTL is cleanup, not an authorization check. Default lifetime is 365 days (30–730 day configuration bound).
 
 ## GSI1 — canonical memberships (planned)
 
@@ -92,7 +95,8 @@ This supports "which events can this signed-in user access?" by querying GSI1, t
 7. Load seating state: `GetItem(EVENT#id, SEATING#STATE)`; resolve the active draft/current published revision.
 8. Load draft assignments: `Query(PK=EVENT#id, begins_with(SK, ASSIGNMENT#DRAFT#revisionId#))`.
 9. Load optimization run/proposal and import/export/revision metadata with direct `GetItem` calls or revision-prefix queries.
-9. Guest lookup: `GetItem(LOOKUP#hash, RECORD)`; return only minimum published seat fields, never dietary, accessibility or private notes.
+10. Guest lookup: `GetItem(LOOKUP#sha256(secret), RECORD)`, then `GetItem(EVENT#id, GUEST_LOOKUP#guestId)` to check active pointer equality, `GetItem(EVENT#id, SEATING#STATE)`, current published revision, published assignment, guest and venue. Return only minimum published seat fields, never dietary, accessibility or private notes.
+11. Owner invitation listing: `Query(PK=EVENT#id, begins_with(SK, GUEST_LOOKUP#))`; the settings record shares this prefix and is filtered by sort key.
 
 ## Implementation rules
 
@@ -100,7 +104,7 @@ This supports "which events can this signed-in user access?" by querying GSI1, t
 - Derive event ID and Cognito subject from verified server context, never caller-supplied ownership or role values.
 - Preserve the legacy `META`, `MEMBER#`, `OPTIMIZATION#` and `PROPOSAL#` item formats; do not silently migrate them as part of new event-data features.
 - Query and paginate; do not use table scans for normal application paths.
-- Use `TransactWriteItems` with optimistic `data.version` conditions for draft edits and seating-state pointer changes. Publication uses a `ConditionCheck` on the venue geometry version in the same final transaction. The API Lambda role must include the underlying `dynamodb:PutItem`/`dynamodb:DeleteItem` permissions plus `dynamodb:ConditionCheckItem`. DynamoDB authorizes each action inside `TransactWriteItems` through these item-level IAM actions.
+- Use `TransactWriteItems` with optimistic `data.version` conditions for draft edits, seating-state pointer changes and invitation issue/reissue (token record plus current guest pointer). Publication uses a `ConditionCheck` on the venue geometry version in the same final transaction. The API Lambda role must include the underlying `dynamodb:PutItem`/`dynamodb:DeleteItem` permissions plus `dynamodb:ConditionCheckItem`. DynamoDB authorizes each action inside `TransactWriteItems` through these item-level IAM actions.
 - Draft assignment rows are revision-scoped. Publication stages a separate immutable assignment snapshot before atomically switching `SEATING#STATE.currentPublishedRevisionId`. Rollback creates a fresh draft from a published snapshot; it never mutates historical assignment rows.
 - The optimizer adapter reads the active draft or current published revision and its assignments/locks directly from DynamoDB. Do not trust client-supplied lock flags to replace persisted seating state.
 - Do not TTL events, guests, venues, assignments or published revisions.

@@ -54,7 +54,10 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 | GET | `/events/{eventId}/revisions` | Owner | List revision history |
 | GET | `/events/{eventId}/revisions/{revisionId}` | Owner | Read immutable revision snapshot |
 | POST | `/events/{eventId}/revisions/{revisionId}/rollback` | Owner | Create revision from snapshot |
-| POST | `/guest-lookup` | Public/rate-limited | Invitation secret lookup |
+| GET/POST | `/guest-lookup[/{lookupToken}]` | Public/rate-limited | Resolve an invitation secret against the current published seating plan |
+| GET/POST | `/events/{eventId}/guest-invitations` | Owner | List or issue one-time QR-ready guest links |
+| DELETE | `/events/{eventId}/guests/{guestId}/guest-invitation` | Owner | Revoke a guest's current link |
+| GET/PUT | `/events/{eventId}/guest-lookup/settings` | Owner | Read/update table-companion visibility |
 | POST/GET | `/events/{eventId}/exports[/{exportId}]` | Authorized | Create/download export |
 
 The event creation route is an implementation addition: the caller supplies a UUID and venue ID, while Node derives `ownerCognitoSub` from the API Gateway-validated Cognito JWT. The method/path families above are the frozen product API surface. Exact request/response fields are governed by canonical schemas and examples/fixtures added during implementation; do not invent payloads where no fixture/schema exists yet.
@@ -116,6 +119,18 @@ Draft assignments are stored under revision-scoped keys: `ASSIGNMENT#DRAFT#<revi
 `POST /events/{eventId}/revisions/{revisionId}/rollback` is owner-only. It requires a previously published or superseded revision and creates a new active draft with a new revision ID/number, copied assignments and applicable family/table locks. It never rewrites the source revision or its assignment snapshot. If an active draft exists, the request must explicitly supply `replaceDraftRevisionId` and `expectedDraftVersion`; the displaced draft becomes `abandoned`. The rollback draft uses the current venue geometry version and must pass review again before it can be published.
 
 `GET /events/{eventId}/revisions` and `GET /events/{eventId}/revisions/{revisionId}` are owner-only. The detail route returns assignment snapshots only for published or superseded revisions; draft rows are not exposed as historical immutable snapshots.
+
+## Guest lookup and QR invitation contract
+
+`POST /events/{eventId}/guest-invitations` is owner-only. Omit `guestIds` to issue links for all active guests (up to 500); otherwise provide 1–500 unique guest IDs. `reissue: true` explicitly rotates already-active links. Existing, unexpired links are not rotated by default. The response includes each guest's display name and a one-time `guestLinkPath` (for example `/guest?token=gst_…`), suitable as the payload for a QR code or shareable link. The web app must render the QR locally from this path; do not send invitation secrets to an external QR service. The raw secret is returned only at issuance/reissue time and cannot be recovered later.
+
+Invitation secrets contain 256 bits of random entropy. DynamoDB stores only SHA-256(secret), never the raw secret. Tokens expire after 365 days by default (configurable from 30–730 days with `SHAADISE_GUEST_LOOKUP_TTL_DAYS`); the top-level DynamoDB `expiresAt` attribute enables TTL cleanup, while API code always checks expiry because TTL deletion is asynchronous. Each guest has a current invitation pointer. Reissue atomically writes the new token record and moves the pointer; the previous token immediately stops resolving. The owner can revoke the current link with `DELETE /events/{eventId}/guests/{guestId}/guest-invitation`. Cancelled guests cannot resolve a link even if an invitation record remains.
+
+`GET /events/{eventId}/guest-invitations` lists invitation status and expiry only; it never returns token hashes or raw secrets. `GET/PUT /events/{eventId}/guest-lookup/settings` controls `showTableCompanions`, which defaults to `false`. When enabled, the guest response may include the names of people at the same table; no dietary, accessibility, relationship or private notes are returned.
+
+Guests open the QR/share link in the web app. The page submits the invitation token to `POST /guest-lookup` in a JSON body; `GET /guest-lookup/{lookupToken}` is also available for direct API clients. Both resolve only the current published revision via `SEATING#STATE.currentPublishedRevisionId`. Draft and review assignments are never guest-visible. The response contains only the guest's display name, table label, optional seat number, a simplified venue map payload and an approximate straight-line distance to the nearest entrance (when an entrance exists). That distance is not a walking route or accessibility guarantee; guests must follow venue signage. Table companions are omitted unless the owner explicitly enables them.
+
+Invalid, expired, revoked, cancelled-guest, unpublished and missing-assignment lookups return the same generic not-found response. Public routes are the only API Gateway routes without Cognito JWT authorization and are throttled at 5 requests/second with a burst of 20 per route. Responses are `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Never log the token or return a guest ID, token hash, dietary preference, accessibility detail or private note.
 
 ## Authorization
 

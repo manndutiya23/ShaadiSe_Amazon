@@ -86,6 +86,20 @@ The backend is append-only in this slice. It does not implement the frontend's c
 
 Terraform on this branch adds S3 CORS for local development, the ingestion Lambda execution role/function, the S3 ObjectCreated notification, and narrowly scoped S3/DynamoDB permissions. It does not create another bucket or table. Do not apply Terraform or deploy until the consolidated validation stage after all AWS work is complete.
 
+### Guest lookup and QR invitations
+
+The production AWS API mounts `src/routes/aws-guest-lookup.ts` with `src/aws/aws-guest-lookup-adapters.ts`:
+
+- `POST /events/{eventId}/guest-invitations` — owner issues one-time links for 1–500 active guests (or all active guests when `guestIds` is omitted). The response contains a QR-ready `guestLinkPath`; render the QR locally in the web app. Use `reissue: true` to rotate links that were already issued.
+- `GET /events/{eventId}/guest-invitations` — owner lists link status/expiry without retrieving secrets.
+- `DELETE /events/{eventId}/guests/{guestId}/guest-invitation` — owner revokes the current link.
+- `GET/PUT /events/{eventId}/guest-lookup/settings` — owner controls table-companion visibility; disabled by default.
+- `POST /guest-lookup` and `GET /guest-lookup/{lookupToken}` — public, rate-limited resolution against the current published seating revision only.
+
+Each invitation uses a 256-bit random secret. Only its SHA-256 hash is stored in DynamoDB. A per-guest pointer enables atomic reissue and immediate revocation; secrets expire after 365 days by default. Public responses contain the guest's own name, table/seat, simplified venue map and approximate straight-line distance to the nearest entrance when available. Table companions are included only when the owner enables them. Private guest fields are never returned.
+
+The API Gateway configuration gives Cognito-free access only to the two exact lookup routes; all other application routes remain JWT-protected. Public lookup routes are throttled at 5 requests/second with burst 20. The QR should encode the returned `guestLinkPath` with the current web origin. Do not send invitation tokens to third-party QR services.
+
 ### AWS seating lifecycle
 
 The feature-branch AWS API includes a persistent seating lifecycle in `src/routes/aws-seating.ts` and `src/aws/aws-seating-adapters.ts`:
@@ -120,6 +134,7 @@ Required Lambda environment variables remain:
 - `SHAADISE_BUCKET_NAME`
 - `SHAADISE_OPTIMIZATION_STATE_MACHINE_ARN`
 - `SHAADISE_IMPORT_UPLOAD_URL_TTL_SECONDS` — optional; defaults to 600 seconds and is clamped to 60–900 seconds.
+- `SHAADISE_GUEST_LOOKUP_TTL_DAYS` — optional; defaults to 365 days and is accepted only from 30–730 days.
 
 S3 optimization snapshots use `events/{eventId}/snapshots/{runId}.json`. The API records the S3 VersionId and SHA-256 so the optimizer reads the exact immutable snapshot version.
 
