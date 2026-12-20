@@ -41,6 +41,12 @@ test("owner discovers owned events from the server-side user index",async()=>{
  assert.equal(mine.body.events[0].name,"Test event");
  assert.equal(mine.body.hasMembershipHistory,false);
 });
+test("another signed-in user cannot discover an owner event",async()=>{
+ const {app}=setup();
+ const mine=await req(app,"/me/events","GET",undefined,otherEnv);
+ assert.equal(mine.body.events.length,0);
+ assert.equal(mine.body.hasMembershipHistory,false);
+});
 test("coordinator discovers the event and owner can list members",async()=>{
  const {app}=setup();await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coordinator@example.com"});
  const mine=await req(app,"/me/events","GET",undefined,coordEnv);assert.equal(mine.body.events.length,1);assert.equal(mine.body.events[0].eventId,EVENT);assert.equal(mine.body.hasMembershipHistory,true);
