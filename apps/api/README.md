@@ -49,6 +49,9 @@ These routes are deployed to `shaadise-api` from the Phase 1 release:
 
 A real 10-guest Cognito → API Gateway → Node API → DynamoDB/S3 → Step Functions → Python optimizer flow completed on 19 Dec 2026. The proposal contained 10 assigned guests, 0 unassigned guests and 0 violations. This acceptance evidence applies to the event/optimization slice; it does not mean the new guest, venue or constraint routes have been deployed.
 
+### Coordinator authentication on this feature branch
+
+The feature branch adds owner-only `POST /events/{eventId}/coordinator-invitations`, `GET /events/{eventId}/members` and `DELETE /events/{eventId}/members/{membershipId}`, plus authenticated `GET /me/events`. New invitations use Cognito `AdminCreateUser`; the API role's admin permissions are scoped to the existing user pool. Membership and its strongly consistent user lookup mirror are written/revoked in one DynamoDB transaction. These changes are committed to the feature branch only and have not been applied to the deployed Lambda or IAM role.
 ### Persistent event-data routes on this feature branch
 
 This feature branch adds the following AWS-backed routes. They are not deployed to AWS by this change:
