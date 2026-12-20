@@ -219,6 +219,25 @@ resource "aws_apigatewayv2_route" "application" {
   target             = "integrations/${aws_apigatewayv2_integration.api.id}"
 }
 
+# CORS preflight. Browsers send OPTIONS without the Authorization header, so the
+# JWT-protected ANY routes above answered every preflight with 401 and the
+# browser blocked the real request. These more specific OPTIONS routes carry no
+# authorizer; the API's cors_configuration answers the preflight, and every
+# non-OPTIONS request still needs a valid Cognito JWT.
+resource "aws_apigatewayv2_route" "preflight_root" {
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "OPTIONS /"
+  authorization_type = "NONE"
+  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+
+resource "aws_apigatewayv2_route" "preflight_proxy" {
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "OPTIONS /{proxy+}"
+  authorization_type = "NONE"
+  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+
 resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.http.id
   name        = "$default"
