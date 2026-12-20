@@ -222,7 +222,7 @@ export function registerAwsExportRoutes(api: Hono<AppEnv>, deps: AwsExportDepend
       !["published", "review", "draft"].includes(String(body.sourceType)) || !isUuid(body.revisionId) ||
       !Number.isInteger(body.revisionVersion) || !allowedExportType(body.exportType) || !allowedFormat(body.format) ||
       (body.exportType === "venue_chart" && body.format !== "pdf") ||
-      !Number.isInteger(body.fileSizeBytes) || Number(body.fileSizeBytes) < 100 || Number(body.fileSizeBytes) > MAX_BYTES ||
+      !Number.isInteger(body.fileSizeBytes) || Number(body.fileSizeBytes) < 1 || Number(body.fileSizeBytes) > MAX_BYTES ||
       typeof body.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(body.sha256)) {
       return fail(c, 400, "VALIDATION_ERROR", "Provide a valid source revision/version, export type/format, size up to 20 MiB and SHA-256 checksum.");
     }
@@ -350,7 +350,7 @@ export function registerAwsExportRoutes(api: Hono<AppEnv>, deps: AwsExportDepend
     if (!item || item.entityType !== "EXPORT" || !record || record.id !== exportId || record.eventId !== eventId) {
       return fail(c, 404, "NOT_FOUND", "The requested export was not found.");
     }
-    if (record.status !== "ready" || record.expiresAt <= Math.floor(now().getTime() / 1000)) {
+    if (record.status !== "ready" || record.expiresAt <= Math.floor(now().getTime() / 1000) || !record.s3VersionId) {
       return fail(c, 409, "EXPORT_NOT_READY", "This export is not ready to download or has expired.");
     }
     const url = await deps.createDownloadUrl(record.objectKey, record.contentType, record.fileName, record.s3VersionId);

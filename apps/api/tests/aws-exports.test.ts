@@ -33,6 +33,7 @@ function setup() {
   const records = new Map<string, Stored>();
   const uploaded = new Map<string, AwsExportHead>();
   let idCalls = 0;
+  let lastDownloadVersionId: string | undefined;
   const deps: AwsExportDependencies = {
     tableName: "shaadise-test-table",
     bucketName: "shaadise-test-bucket",
@@ -59,8 +60,10 @@ function setup() {
     },
     createUploadUrl: async (args) => "https://uploads.example/" + args.key + "?signed=1",
     headObject: async (objectKey) => uploaded.get(objectKey) ?? null,
-    createDownloadUrl: async (objectKey, mime, fileName) =>
-      "https://downloads.example/" + encodeURIComponent(objectKey) + "?type=" + encodeURIComponent(mime) + "&name=" + encodeURIComponent(fileName),
+    createDownloadUrl: async (objectKey, mime, fileName, versionId) => {
+      lastDownloadVersionId = versionId;
+      return "https://downloads.example/" + encodeURIComponent(objectKey) + "?type=" + encodeURIComponent(mime) + "&name=" + encodeURIComponent(fileName);
+    },
     now: () => new Date("2026-12-20T10:00:00.000Z"),
     newId: () => {
       idCalls += 1;
@@ -140,7 +143,7 @@ function setup() {
     }
   }
   const app = createApp((api) => registerAwsExportRoutes(api, deps));
-  return { app, records, uploaded };
+  return { app, records, uploaded, getLastDownloadVersionId: () => lastDownloadVersionId };
 }
 
 async function requestJson(app: ReturnType<typeof createApp>, path: string, method: string, body?: unknown, env = ownerEnv) {
@@ -187,12 +190,13 @@ test("draft export source is explicitly stamped and tied to the active revision"
 });
 
 test("export upload is verified in S3 before the manifest becomes downloadable", async () => {
-  const { app, uploaded } = setup();
+  const { app, uploaded, getLastDownloadVersionId } = setup();
   const created = await requestJson(app, "/events/" + EVENT_ID + "/exports", "POST", createBody);
   assert.equal(created.response.status, 201);
   const exportId = created.body.export.id as string;
   assert.equal(created.body.export.status, "pending_upload");
   assert.equal(created.body.upload.method, "PUT");
+  assert.equal(created.body.upload.headers["x-amz-checksum-sha256"], Buffer.from("a".repeat(64), "hex").toString("base64"));
   assert.equal(created.body.export.fileName, "shaadise-guest-list-a-z-published-r1.csv");
 
   const before = await requestJson(app, "/events/" + EVENT_ID + "/exports/" + exportId, "GET");
@@ -220,6 +224,7 @@ test("export upload is verified in S3 before the manifest becomes downloadable",
   assert.equal(download.response.status, 200);
   assert.match(download.body.download.url, /^https://downloads.example//);
   assert.equal(download.body.download.expiresInSeconds, 300);
+  assert.equal(getLastDownloadVersionId(), "s3-version-001");
 
   const repeatedComplete = await requestJson(app, "/events/" + EVENT_ID + "/exports/" + exportId, "POST", { action: "complete" });
   assert.equal(repeatedComplete.response.status, 200);
@@ -249,6 +254,39 @@ test("export completion rejects absent or mismatched S3 objects", async () => {
   assert.equal(mismatch.body.error.code, "EXPORT_UPLOAD_MISMATCH");
 });
 
+
+test("export completion rejects a native S3 checksum mismatch even when custom metadata matches", async () => {
+  const { app, uploaded } = setup();
+  const created = await requestJson(app, "/events/" + EVENT_ID + "/exports", "POST", createBody);
+  const exportId = created.body.export.id as string;
+  const objectKey = "events/" + EVENT_ID + "/exports/" + exportId + "/" + created.body.export.fileName;
+  uploaded.set(objectKey, {
+    contentLength: 512,
+    contentType: "text/csv",
+    metadata: { sha256: "a".repeat(64), "export-id": exportId, "event-id": EVENT_ID },
+    checksumSha256: Buffer.from("b".repeat(64), "hex").toString("base64"),
+    versionId: "s3-version-bad",
+  });
+  const mismatch = await requestJson(app, "/events/" + EVENT_ID + "/exports/" + exportId, "POST", { action: "complete" });
+  assert.equal(mismatch.response.status, 422);
+  assert.equal(mismatch.body.error.code, "EXPORT_UPLOAD_MISMATCH");
+});
+
+test("export completion refuses an S3 object without an immutable version ID", async () => {
+  const { app, uploaded } = setup();
+  const created = await requestJson(app, "/events/" + EVENT_ID + "/exports", "POST", createBody);
+  const exportId = created.body.export.id as string;
+  const objectKey = "events/" + EVENT_ID + "/exports/" + exportId + "/" + created.body.export.fileName;
+  uploaded.set(objectKey, {
+    contentLength: 512,
+    contentType: "text/csv",
+    metadata: { sha256: "a".repeat(64), "export-id": exportId, "event-id": EVENT_ID },
+    checksumSha256: Buffer.from("a".repeat(64), "hex").toString("base64"),
+  });
+  const missingVersion = await requestJson(app, "/events/" + EVENT_ID + "/exports/" + exportId, "POST", { action: "complete" });
+  assert.equal(missingVersion.response.status, 422);
+});
+
 test("coordinators can create/download exports but unrelated users cannot access event exports", async () => {
   const { app } = setup();
   const deniedSource = await requestJson(app, "/events/" + EVENT_ID + "/exports/source" + sourceQuery, "GET", undefined, otherEnv);
@@ -267,6 +305,8 @@ test("invalid formats, oversized files, and archived-event export creation are r
   assert.equal(badFormat.response.status, 400);
   const tooLarge = await requestJson(app, "/events/" + EVENT_ID + "/exports", "POST", { ...createBody, fileSizeBytes: 21 * 1024 * 1024 });
   assert.equal(tooLarge.response.status, 400);
+  const smallCsv = await requestJson(app, "/events/" + EVENT_ID + "/exports", "POST", { ...createBody, fileSizeBytes: 1 });
+  assert.equal(smallCsv.response.status, 201);
   records.get(key("EVENT#" + EVENT_ID, "META"))!.status = "archived";
   const archived = await requestJson(app, "/events/" + EVENT_ID + "/exports", "POST", createBody);
   assert.equal(archived.response.status, 409);

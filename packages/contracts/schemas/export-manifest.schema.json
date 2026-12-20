@@ -22,7 +22,9 @@
     "createdAt",
     "updatedAt",
     "expiresAt",
-    "version"
+    "version",
+    "objectKey",
+    "fileTag"
   ],
   "properties": {
     "id": {
@@ -65,7 +67,7 @@
     },
     "fileSizeBytes": {
       "type": "integer",
-      "minimum": 100,
+      "minimum": 1,
       "maximum": 20971520
     },
     "sha256": {
@@ -118,6 +120,17 @@
     },
     "s3VersionId": {
       "type": "string"
+    },
+    "objectKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^events/[0-9a-f-]+/exports/[0-9a-f-]+/"
+    },
+    "fileTag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
     }
   }
 }
