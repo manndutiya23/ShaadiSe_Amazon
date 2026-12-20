@@ -55,11 +55,12 @@ From `services/optimizer` with the virtual environment active:
 python -m pytest -q
 ```
 
-270 tests pass locally. They use synthetic data only. Extra local tools:
+273 tests pass locally. They use synthetic data only. Extra local tools:
 
 ```powershell
 python tools/smoke_local.py      # calls the Lambda handler in-process with 6 sample events
 python tools/benchmark.py        # timing on seeded synthetic 400-500 guest requests (local laptop numbers only)
+python -m tools.scale_report     # 400-500 guest invariants, repeatability, runtime; see SCALE_REPORT.md
 ```
 
 ## What it exposes

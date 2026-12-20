@@ -420,6 +420,14 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
     passed; `verify_workflow --csv` passed with 380 synthetic guests (venue now 596 seats).
   - **Not redeployed.** The deployed function is the 2026-12-19 build. A new build differs because it carries the added
     schemas; `app/` is unchanged, so no redeploy is needed.
+- **400-500 guest scale report** (2026-12-20, `59ba29a`): `tools/scale_report.py` and `SCALE_REPORT.md`. Seven cases,
+  5 runs each in separate processes: same answer every time and the independent checker passed. The web app's 450-guest
+  sample CSV also passed the Node importer's row checks. `pytest` 273 passed. Local only; no AWS calls.
+- **Local end-to-end check** (2026-12-20): web client code from `feat/web-event-context`, Node app code with PR #22
+  and the real handler, AWS replaced by memory: 450-guest import, optimize, locked re-optimize and seating draft passed.
+  Details and limits in `SCALE_REPORT.md`.
+- **Node-started 450-guest AWS run** (2026-12-20, run `b3ea30ff`, started by Laksh): Step Functions succeeded and the
+  optimizer logged 450 assigned, 0 unassigned, 0 violations. Details and what was not checked in `SCALE_REPORT.md`.
 
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
@@ -448,9 +456,8 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Joint end-to-end run with Mann at 400-500 guests (Cognito, Node API, workflow, proposal). It needs a venue with
-   enough usable seats.
-2. Steps 15-16: constraint validator for Bedrock candidates (offline).
+1. Check the 2026-12-20 AWS run's snapshot and result with `tools/verify_workflow.py --check`.
+2. Stale venue geometry: agree the draft lifecycle with Mann.
 
 ## Open questions (to Mann / Laksh)
 
