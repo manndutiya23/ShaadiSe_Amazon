@@ -105,7 +105,7 @@ resource "aws_lambda_function" "api" {
   source_code_hash = filebase64sha256("${path.module}/dist/shaadise-api.zip")
 
   memory_size   = 512
-  timeout       = 15
+  timeout       = 25
   architectures = ["x86_64"]
 
   environment {
