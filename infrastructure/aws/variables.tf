@@ -20,13 +20,15 @@ variable "web_allowed_origins" {
   default     = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
   validation {
-    condition = length(var.web_allowed_origins) > 0 &&
+    condition = (
+      length(var.web_allowed_origins) > 0 &&
       length(distinct(var.web_allowed_origins)) == length(var.web_allowed_origins) &&
       alltrue([
         for origin in var.web_allowed_origins :
         can(regex("^https://[^/]+$", origin)) ||
         can(regex("^http://(localhost|127[.]0[.]0[.]1)(:[0-9]+)?$", origin))
       ])
+    )
     error_message = "web_allowed_origins must contain unique exact HTTPS origins (or localhost HTTP origins for development), without paths or wildcards."
   }
 }
