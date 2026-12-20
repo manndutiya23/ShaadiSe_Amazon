@@ -1,41 +1,58 @@
 # Workstream — Laksh: Frontend, UX, 2D and 3D
 
-**Ownership:** `apps/web/**`. Shared schema changes are coordinated through Mann and `packages/contracts/`.
+**Ownership:** `apps/web/**`, including browser service clients and feature stores. Shared API/schema changes are coordinated with Mann and `packages/contracts/`.
 
-## Frozen stack
+## Current implementation
 
-React 19.3.1, TypeScript 7.0.2, Vite 8.4.4, React Konva 19.3.2/Konva 10.14.0, Three.js 0.187.0, React Three Fiber 9.8.2 and Drei 10.7.9.
+- React app shell, dashboard and navigation.
+- React Konva 2D venue editor and React Three Fiber 3D walkthrough use the same canonical venue model; 2D edits are reflected in 3D.
+- Guest CSV parsing, column mapping, validation and review UI.
+- Seating planner, assignment board, manual edit/lock interactions and optimization status UI.
+- Constraint editor, presets and AI interpretation preview/approval UI.
+- Guest invitation manager and public guest lookup token flow.
+- Export generation UI with an AWS presigned-upload, completion, history and download path.
+- Coordinator/team page calls live coordinator APIs.
 
-## Responsibilities
-- React + TypeScript app shell and main journey.
-- React Konva 2D editor: selection/drag/transform, templates, zoom/pan, tables/chairs and seating visualization.
-- Three.js + React Three Fiber walkthrough reading the same canonical venue model.
-- Guest import/mapping/error review and manual guest editing.
-- Seating result, assignment, locks, changed-assignment view and constraint conflicts.
-- AI interpret/preview/confirm UX; draft/review/publish; guest lookup/directions.
-- Responsive layout, empty/loading/error states and visual quality.
+## Current integration truth
 
-## Active implementation
+The frontend has a local/AWS API target and Cognito sign-in foundation, but several stores intentionally remain mock-backed:
+- `apps/web/src/lib/guestService.ts` exports `guestService = mockGuestService`.
+- `apps/web/src/lib/venueService.ts` exports `venueService = mockVenueService`.
+- Guest, venue, constraint, seating and revision state still uses browser-local stores in important paths.
+- `GuestProvider` resolves an AWS event while `VenueProvider` still loads `DEMO_EVENT_ID`; central event identity must be corrected before enabling live persistence.
+- AWS `PublishPage` currently renders `GuestInvitationManager` in place of the normal review/publish page; combine the persistent review/publish flow and invitation controls.
+- The optimizer client can call AWS optimization endpoints, but the inputs originate from browser-side data and the returned proposal is not yet applied to a persistent seating draft.
+- `GuestLookup` already posts invitation tokens to the public AWS endpoint; validate it with a token issued for a real published AWS revision.
+- `ExportsPage` already has the AWS persisted-source and private S3 flow; verify it after the AWS revision lifecycle is connected.
 
-- Keep all frontend feature files inside `apps/web/**`.
-- Use canonical schemas and fixtures from `packages/contracts/`; do not invent fields.
-- Frontend runs without Node API, AWS or optimizer availability.
-- Keep API calls behind a typed client boundary.
-- Canonical geometry is metres, top-left origin, +X right, +Y down, clockwise `rotationDegrees` from +X. Three.js maps `(x,y)` to `(x,0,y)`, with rotation `-rotationDegrees` about +Y (changed 18 Dec, see `docs/DECISIONS.md`).
-- Do not persist renderer camera/selection/zoom as venue domain data.
+## Final-sprint ownership
 
-## First proofs
-1. App shell starts locally.
-2. Venue canvas loads the shared fixture and edits canonical geometry.
-3. 3D view loads the same fixture and reflects edits.
-4. Guest/seating UI renders synthetic fixtures.
-5. API client switches from mock to live API without domain-shape changes.
+Laksh owns the frontend integration work described in [Final Sprint — Integration, Acceptance and Release](../FINAL_SPRINT_PLAN.md), particularly:
 
-## Handoff
-- PR/commit: branch `feat/web-c1-shell-venue` (not yet merged).
-- Screens/flows: app shell and dashboard; venue workspace with React Konva 2D editor, R3F 3D overview and walk modes, side-by-side live sync, properties panel, templates (demo hall, shared contract fixture, blank). Guests, seating, guest experience and exports show honest "coming in" panels.
-- Schema/fixture versions: venue/venue-object/seating-table/chair schemas as committed 17 Dec; `fixtures/venue.valid.json` loads unchanged.
-- Tests/build/lint: `npm run build --workspace @shaadise/web` (tsc + Vite) passes. Manually checked in a browser: 2D drag shows in 3D, panel rotation shows in 3D, 3D click selects, lock blocks editing, mock save survives reload. No automated tests or linter in `apps/web` yet.
-- Known gaps: no guest/seating UI yet; no undo/redo; venue persistence is a localStorage mock; types mirror the schemas by hand until `packages/contracts` exports them. The 3D mapping change to `(x,0,y)` is recorded in `docs/DECISIONS.md` (18 Dec), with Mann's approval of the API/data-model wording pending on PR #3.
-- Required integrations: `GET/PUT /events/{eventId}/venue` from Mann to replace `mockVenueService`; TypeScript types from `packages/contracts`.
-- Demo proof: open Venue → Side by side, drag a table in 2D and watch it move in 3D.
+1. Wire guest CRUD and the browser-to-S3 CSV upload/import-status flow; refresh the persisted guest list. Respect append/import semantics and soft cancellation in AWS mode.
+2. Replace mock venue load/save with the event-scoped GET/PUT API and preserve 2D/3D synchronization and geometry-version handling.
+3. Load, create and update constraints through the AWS APIs. Persist user-approved AI candidates; never activate an unapproved model suggestion.
+4. Connect optimizer results to persistent AWS seating drafts; connect manual assignments/locks, validation, review, publication, revision history and rollback.
+5. Refactor the AWS guest-experience page so review/publish and invitation management are both accessible.
+6. Verify guest QR lookup, exports and team UI against the same persisted event.
+7. Keep loading, empty, stale, permission-denied and failure states honest; local mode must remain clearly local.
+
+## Acceptance / handoff
+
+- Guest and venue state survives refresh and is read from the same AWS event.
+- CSV import displays row-level results; manual create/update/cancel persists.
+- 2D and 3D show the same saved geometry after reload.
+- Approved constraints are persisted and are the only AI-derived constraints sent as active.
+- Generated assignments become a persistent draft; manual edits and locks survive refresh.
+- Owner can validate and publish a revision; published history remains immutable.
+- An issued guest token resolves a permitted published seat.
+- At least one PDF and one CSV are downloaded from the persisted revision.
+- Handoff records changed paths, tests, screenshots/recording, API gaps and any known limitation.
+
+## Frontend quality rules
+
+- Use `packages/contracts/schemas/` and fixtures; do not invent request fields.
+- Keep API calls behind typed service boundaries.
+- Never treat localStorage as AWS persistence.
+- Do not expose private guest fields in public lookup or exports.
+- Do not add secondary features while the core import-to-publish flow is incomplete.

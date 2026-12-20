@@ -1,55 +1,39 @@
 # Workstream — Gandharva: Seating Optimizer and Constraint Intelligence
 
-**Ownership:** `services/optimizer/**`. Shared schema changes go through Mann and `packages/contracts/`.
+**Ownership:** `services/optimizer/**`, optimizer tests, synthetic fixtures and performance/quality evidence. Shared schema changes go through Mann and `packages/contracts/`.
 
-## Frozen stack
+## Implemented foundation
 
-Python 3.14, FastAPI 0.168.1, Uvicorn 0.58.0 and Mangum 0.22.0. AWS Lambda runtime: `python3.14`.
+- Deterministic Python/FastAPI optimizer deployed through the Python 3.14 Lambda handler.
+- Family, couple/guardian and guest grouping logic.
+- Hard/soft constraint evaluation, priority handling, spatial scoring and infeasibility reporting.
+- Capacity, unique assignment and lock-preservation logic with canonical request/result validation.
+- S3-reference execution support and Step Functions orchestration are deployed.
+- A Cognito-authenticated Node-started 10-guest optimization completed with 10 assigned, 0 unassigned and 0 violations.
+- A separate direct 450-guest optimizer Lambda run returned 441 assignments. It is a standalone scale datapoint, not full-stack acceptance.
 
-## Responsibilities
-- Python + FastAPI deterministic optimizer; deployed as a Python Lambda function through Mangum.
-- Guest grouping, family/couple/guardian preservation and oversized family splitting.
-- Hard/soft constraints, priorities and conflict detection.
-- Table capacity, unique assignment, lock preservation and targeted re-optimization.
-- Spatial scoring based on canonical venue geometry.
-- Structured result: assignments, violations, explanations and changed guest IDs.
-- Work with Mann on Step Functions input/output contract and service invocation.
-- Work with Mann on Bedrock candidate-constraint contracts; the LLM proposes constraints, deterministic optimizer assigns.
+## Final-sprint ownership
 
-## AWS Lambda workstream (Gandharva)
+1. Verify the deployed S3-reference loader and execution envelope against `optimization-execution-input.schema.json` / the current canonical execution contract and `optimization-result.schema.json`.
+2. Prepare a reproducible synthetic dataset around 400–500 guests, including family groups, couple/guardian links, dietary preferences, VIPs, spatial landmarks and representative hard/soft constraints. Commit only synthetic data.
+3. Test result invariants: guest/chair uniqueness, table capacity, valid guest/table/chair references, cancelled guests, locked assignments and hard-constraint outcomes.
+4. Test infeasible requests and soft compromises. Explanations must distinguish unmet hard requirements from compromised preferences.
+5. Record repeatability and runtime with the dataset size and test conditions. Do not claim a benchmark from a single unrecorded run.
+6. Pair with Mann to run the large scenario through the Node-started AWS route: Cognito → API Gateway → Node → S3 snapshot → Step Functions → Python optimizer → Node validation/proposal persistence.
+7. Confirm the completed proposal is retrievable through Node for the correct event/run and can be applied by the frontend to a persistent seating draft.
+8. Capture execution and CloudWatch evidence; provide a concise explanation of why assignments were chosen and which preferences were compromised.
 
-Gandharva owns the **optimizer-side Lambda implementation** within `services/optimizer/**`:
-- Keep the FastAPI application runnable locally and adapt that same ASGI app with Mangum for Lambda.
-- Provide a reproducible Python 3.14 Lambda package/artifact and document its handler/entry point and required runtime dependencies.
-- Check that local and Lambda execution use the same canonical request/response schemas and deterministic optimizer behavior.
-- Add a reproducible handler/package smoke test using committed synthetic fixtures.
-- Once Mann has provisioned the function and execution role, collaborate on a real AWS invocation; capture the invocation result and relevant CloudWatch log evidence.
+## Ownership boundary
 
-**Boundary:** Mann owns `infrastructure/**`, AWS resource provisioning/deployment configuration, IAM roles and policies, Step Functions and Node API orchestration. Gandharva must coordinate required runtime settings and permissions with Mann; do not independently change infrastructure, IAM, workflow definitions or shared contracts. The optimizer returns a proposal only and must not write to DynamoDB or publish a plan.
+Mann owns `infrastructure/**`, IAM, AWS provisioning, API Gateway, Node application authorization/persistence and Step Functions definitions. Gandharva must coordinate required runtime settings but must not independently change IAM, Terraform, workflow definitions or Node-owned data persistence. The optimizer returns proposals only.
 
-## Active implementation
+## Acceptance / handoff
 
-Keep FastAPI runnable locally for deterministic tests; the deployed handler adapts the same ASGI app through Mangum. Validate requests/results against canonical JSON Schema. Use synthetic fixtures and reproducible deterministic behavior. No DynamoDB access or side effects.
+- The integrated 400–500 guest run is started through Node, not solely by invoking the Lambda directly.
+- Result is schema-valid and tied to the expected event/run IDs.
+- Guest/chair uniqueness, capacity, references and hard constraints are checked and recorded.
+- Locked assignments remain fixed or the run reports a clear infeasible/error result.
+- Assigned/unassigned counts, violation counts, runtime, dataset characteristics and limitations are documented.
+- Handoff includes test commands, fixture reference, execution/run ID, CloudWatch evidence and known gaps.
 
-## First proofs
-1. FastAPI health and versioned optimize endpoint locally.
-2. Deterministic result for shared fixture.
-3. Capacity and unique-assignment tests.
-4. Family splitting and couple/guardian preservation tests.
-5. Lock preservation and targeted re-optimization tests.
-6. Spatial placement affects output for representative venue fixture.
-7. Infeasible/soft-compromise outputs match shared result schema.
-8. Python 3.14 Lambda package/handler smoke test using a committed fixture.
-9. Real AWS Lambda invocation and CloudWatch log evidence, after Mann provisions the function and least-privilege execution role.
-10. Step Functions invocation proof, coordinated with Mann; this is an integration proof, not permission to own the workflow or its infrastructure.
-
-## Handoff
-- PR/commit:
-- Schema/fixture versions:
-- Tests/repeatability:
-- Lambda artifact/handler and runtime settings:
-- AWS invocation/log evidence (no secrets):
-- Performance measured (dataset/conditions):
-- Known gaps:
-- Required integrations:
-- Demo proof:
+See [Final Sprint — Integration, Acceptance and Release](../FINAL_SPRINT_PLAN.md) for the shared sequence and release gates.
