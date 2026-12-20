@@ -23,8 +23,24 @@ const OWNER_SUB = "export-owner";
 const COORDINATOR_SUB = "export-coordinator";
 const OTHER_SUB = "not-an-export-member";
 const ownerEnv = { event: { requestContext: { authorizer: { jwt: { claims: { sub: OWNER_SUB } } } } } };
-const coordinatorEnv = { event: { requestContext: { authorizer: { jwt: { claims: { sub: COORDINATOR_SUB } } } } };
-const otherEnv = { event: { requestContext: { authorizer: { jwt: { claims: { sub: OTHER_SUB } } } } };
+const coordinatorEnv = {
+  event: {
+    requestContext: {
+      authorizer: {
+        jwt: { claims: { sub: COORDINATOR_SUB } },
+      },
+    },
+  },
+};
+const otherEnv = {
+  event: {
+    requestContext: {
+      authorizer: {
+        jwt: { claims: { sub: OTHER_SUB } },
+      },
+    },
+  },
+};
 
 type Stored = Record<string, unknown> & { PK: string; SK: string; entityType: string; data?: Record<string, any> };
 const key = (PK: string, SK: string) => PK + "|" + SK;
