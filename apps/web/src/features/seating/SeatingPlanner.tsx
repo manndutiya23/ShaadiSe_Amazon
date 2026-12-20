@@ -64,7 +64,7 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
           </strong>
           <p className="muted small">
             {target.mode === "aws"
-              ? "Guests and venue come from the AWS API for this event. Seating runs through API Gateway, Step Functions and the optimizer Lambda; seating rules and the proposal are still kept in this browser."
+              ? "Guests, venue, seating rules and the seating draft are saved on the AWS API for this event. Seating runs through API Gateway, Step Functions and the optimizer Lambda."
               : "Guest and venue records stay in browser storage. Seating is calculated by the local Node API and Python optimizer; this is not the deployed AWS workflow."}
           </p>
         </div>
@@ -72,6 +72,18 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
           {status === "submitting" ? "Starting…" : status === "running" ? "Optimising…" : result ? "Re-optimise (keeps locked seats)" : "Generate seating"}
         </button>
       </section>
+
+      {target.mode === "aws" && (optimizer.draft || optimizer.publishedRevisionNumber !== null || optimizer.syncing) && (
+        <p className="muted small" role="status">
+          {optimizer.draft
+            ? `Saved on the AWS API as draft revision ${optimizer.draft.revisionNumber} (${optimizer.draft.status === "review" ? "in review: send it back to draft to edit" : optimizer.draft.status}).`
+            : optimizer.publishedRevisionNumber !== null
+              ? `Showing published revision ${optimizer.publishedRevisionNumber}. Your first change starts a new draft from it.`
+              : ""}
+          {optimizer.syncing ? " Saving to the AWS API…" : ""}
+        </p>
+      )}
+      {optimizer.syncError && <p className="notice notice-error" role="alert">{optimizer.syncError}</p>}
 
       <ConstraintsPanel />
 
@@ -173,7 +185,7 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
           <div className="seating-footer">
             <span className="muted small">This is the working draft. Guests see only a published revision.</span>
             <div className="seating-actions">
-              <button type="button" className="btn btn-ghost btn-small" onClick={clearResult}>Clear proposal</button>
+              {target.mode !== "aws" && <button type="button" className="btn btn-ghost btn-small" onClick={clearResult}>Clear proposal</button>}
               <button type="button" className="btn btn-primary btn-small" onClick={() => onNavigate("guest-experience")}>Review and publish</button>
             </div>
           </div>

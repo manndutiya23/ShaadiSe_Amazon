@@ -1,6 +1,19 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Guest } from "../../domain/guest";
 import type { Venue } from "../../domain/venue";
+import { useApiTarget } from "../../lib/apiTarget";
+import type { ApiSend } from "../../lib/awsEventApi";
+import {
+  getPublishedSeating,
+  getRevisionAssignments,
+  listRevisions,
+  publishDraft,
+  reopenDraft,
+  rollbackToRevision,
+  validateDraft,
+  type ServerRevision,
+  type ValidationReport,
+} from "../../lib/awsSeatingApi";
 import { useEventContext } from "../../lib/eventContext";
 import { useGuestStore } from "../guests/guestStore";
 import type { SeatingAssignment } from "../seating/optimizerClient";
@@ -13,7 +26,8 @@ export interface PlanRevision {
   id: string;
   eventId: string;
   revisionNumber: number;
-  status: "draft" | "review" | "published" | "superseded";
+  /** "publishing" and "abandoned" only come from the AWS API. */
+  status: "draft" | "review" | "publishing" | "published" | "superseded" | "abandoned";
   venueGeometryVersion: number;
   createdByCognitoSub: string;
   createdAt: string;
@@ -126,11 +140,22 @@ interface RevisionStore {
   showCompanions: boolean;
   accessCodes: Record<string, string>;
   snapshotOf: (revisionId: string) => RevisionSnapshot | undefined;
-  submitForReview: () => string | null;
-  returnToDraft: (revisionId: string) => void;
-  publish: (revisionId: string) => string | null;
-  rollbackTo: (revisionId: string) => string | null;
+  /** Each returns null when it worked, otherwise a sentence to show the user. */
+  submitForReview: () => Promise<string | null>;
+  returnToDraft: (revisionId: string) => Promise<string | null>;
+  /** AWS mode: warnings in the API review must be acknowledged explicitly by the owner. */
+  publish: (revisionId: string, acknowledgeWarnings?: boolean) => Promise<string | null>;
+  rollbackTo: (revisionId: string) => Promise<string | null>;
+  canRollback: (revisionId: string) => boolean;
   setShowCompanions: (show: boolean) => void;
+  /** AWS mode: the API's last review report for the active draft. */
+  reviewReport: ValidationReport | null;
+  /** AWS mode: the active draft on the API (draft, review or publishing). */
+  activeDraft: PlanRevision | null;
+  /** AWS mode: a review, publish or history request is in progress. */
+  busy: boolean;
+  /** AWS mode: the revision history could not be loaded. */
+  historyError: string | null;
 }
 
 const RevisionContext = createContext<RevisionStore | null>(null);
@@ -138,13 +163,17 @@ const RevisionContext = createContext<RevisionStore | null>(null);
 export function RevisionProvider({ children }: { children: ReactNode }) {
   const { venue } = useVenueStore();
   const { guests } = useGuestStore();
-  const eventId = useEventContext().event?.eventId ?? "";
-  const { result, isStale, constraintsChanged, manualGuestIds, restoreAssignments } = useSeatingOptimization();
+  const { event, source } = useEventContext();
+  const eventId = event?.eventId ?? "";
+  const aws = source === "aws";
+  const isOwner = event?.role === "owner";
+  const seating = useSeatingOptimization();
+  const { result, isStale, constraintsChanged, manualGuestIds, restoreAssignments } = seating;
   const [state, setState] = useState<StoredState>(load);
 
   useEffect(() => {
-    localStorage.setItem(REVISIONS_KEY, JSON.stringify(state));
-  }, [state]);
+    if (!aws) localStorage.setItem(REVISIONS_KEY, JSON.stringify(state));
+  }, [aws, state]);
 
   const checks = useMemo(
     () => publishChecks({
@@ -241,11 +270,156 @@ export function RevisionProvider({ children }: { children: ReactNode }) {
 
   const setShowCompanions = useCallback((show: boolean) => setState((prev) => ({ ...prev, showCompanions: show })), []);
 
-  const value: RevisionStore = {
+  const aws_ = useAwsRevisions({ enabled: aws, isOwner, eventId, venue, guests, seating });
+
+  const localValue: RevisionStore = {
     revisions: eventRevisions, published, inReview, checks, canSubmit, showCompanions: state.showCompanions, accessCodes: state.accessCodes,
-    snapshotOf, submitForReview, returnToDraft, publish, rollbackTo, setShowCompanions,
+    snapshotOf,
+    submitForReview: async () => submitForReview(),
+    returnToDraft: async (id) => { returnToDraft(id); return null; },
+    publish: async (id) => publish(id),
+    rollbackTo: async (id) => rollbackTo(id),
+    canRollback: (id) => { const r = eventRevisions.find((x) => x.id === id); return Boolean(r && r.status === "superseded" && r.publishedAt && snapshotOf(id)); },
+    setShowCompanions, reviewReport: null, activeDraft: null, busy: false, historyError: null,
   };
+  const value: RevisionStore = aws ? { ...localValue, ...aws_, checks: aws_.checks ?? checks, accessCodes: {}, snapshotOf: () => undefined } : localValue;
   return <RevisionContext.Provider value={value}>{children}</RevisionContext.Provider>;
+}
+
+// ---- AWS mode: the API holds the draft, its review, publication and history. ----
+
+function toPlanRevision(r: ServerRevision): PlanRevision {
+  return {
+    id: r.id, eventId: r.eventId, revisionNumber: r.revisionNumber, status: r.status, venueGeometryVersion: r.venueGeometryVersion,
+    createdByCognitoSub: r.createdByCognitoSub, createdAt: r.createdAt, assignmentCount: r.assignmentCount,
+    ...(r.publishedAt ? { publishedAt: r.publishedAt } : {}), ...(r.basedOnRevisionId ? { basedOnRevisionId: r.basedOnRevisionId } : {}),
+  };
+}
+
+/** The API review as checks: one line per kind of issue, blockers first. */
+function reportChecks(report: ValidationReport): PublishCheck[] {
+  if (report.issues.length === 0) return [{ id: "api-review", ok: true, severity: "block", message: "The API review found no blockers and no warnings." }];
+  const grouped = new Map<string, { message: string; severity: "block" | "warn"; count: number }>();
+  for (const issue of report.issues) {
+    const key = `${issue.severity}:${issue.code}`;
+    const entry = grouped.get(key);
+    if (entry) entry.count += 1;
+    else grouped.set(key, { message: issue.message, severity: issue.severity === "error" ? "block" : "warn", count: 1 });
+  }
+  return [...grouped.entries()]
+    .sort(([, a], [, b]) => (a.severity === b.severity ? 0 : a.severity === "block" ? -1 : 1))
+    .map(([id, g]) => ({ id, ok: false, severity: g.severity, message: g.count > 1 ? `${g.message} (${g.count} times)` : g.message }));
+}
+
+type AwsRevisionParts = Pick<RevisionStore,
+  "revisions" | "published" | "inReview" | "canSubmit" | "submitForReview" | "returnToDraft" | "publish" | "rollbackTo" | "canRollback" |
+  "reviewReport" | "activeDraft" | "busy" | "historyError"> & { checks: PublishCheck[] | null };
+
+function useAwsRevisions({ enabled, isOwner, eventId, venue, guests, seating }: {
+  enabled: boolean; isOwner: boolean; eventId: string; venue: Venue | null; guests: Guest[]; seating: ReturnType<typeof useSeatingOptimization>;
+}): AwsRevisionParts {
+  const api = useApiTarget();
+  const requestRef = useRef(api.request);
+  requestRef.current = api.request;
+  const send: ApiSend = useCallback((path, init) => requestRef.current(path, init), []);
+  const [history, setHistory] = useState<ServerRevision[]>([]);
+  const [publishedPlan, setPublishedPlan] = useState<{ revision: PlanRevision; assignments: SeatingAssignment[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  /** The draft version the API's review report belongs to. Any later edit makes that report out of date. */
+  const [reviewedVersion, setReviewedVersion] = useState<number | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!enabled || !eventId) return;
+    try {
+      if (isOwner) {
+        const list = await listRevisions(send, eventId);
+        setHistory(list.revisions);
+        const current = list.revisions.find((r) => r.id === list.currentPublishedRevisionId);
+        setPublishedPlan(current ? { revision: toPlanRevision(current), assignments: await getRevisionAssignments(send, eventId, current.id) } : null);
+      } else {
+        // Revision history is owner-only; coordinators can still read the published plan.
+        const plan = await getPublishedSeating(send, eventId);
+        setPublishedPlan(plan ? {
+          revision: { id: plan.revisionId, eventId, revisionNumber: plan.revisionNumber, status: "published", venueGeometryVersion: venue?.geometryVersion ?? 0, createdByCognitoSub: "", createdAt: "" },
+          assignments: plan.assignments,
+        } : null);
+      }
+      setHistoryError(null);
+    } catch (caught) {
+      setHistoryError(caught instanceof Error ? caught.message : "Could not load the revision history.");
+    }
+  }, [enabled, isOwner, send, eventId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const lookupGuests = useMemo(
+    () => guests.filter((g) => g.status === "active").map((g) => ({ id: g.id, fullName: g.fullName, familyGroupId: g.familyGroupId, accessCode: "" })),
+    [guests],
+  );
+  const draft = seating.draft;
+  const activeDraft = draft ? toPlanRevision(draft) : null;
+  const published = publishedPlan && venue
+    ? { revision: publishedPlan.revision, snapshot: { revisionId: publishedPlan.revision.id, assignments: publishedPlan.assignments, venue, guests: lookupGuests } }
+    : null;
+  const inReview = draft && activeDraft && draft.status === "review" && venue && seating.result
+    ? { revision: activeDraft, snapshot: { revisionId: draft.id, assignments: seating.result.assignments, venue, guests: lookupGuests } }
+    : null;
+  // A reviewed plan cannot be edited, so its report is current; a failed review counts only until the next edit.
+  const report = draft?.validationReport && (draft.status !== "draft" || reviewedVersion === draft.version) ? draft.validationReport : null;
+
+  const run = async (work: () => Promise<string | null>): Promise<string | null> => {
+    setBusy(true);
+    try {
+      return await work();
+    } catch (caught) {
+      return caught instanceof Error ? caught.message : "The AWS API could not complete this step.";
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return {
+    revisions: history.filter((r) => r.status !== "abandoned").map(toPlanRevision),
+    published,
+    inReview,
+    checks: report ? reportChecks(report) : null,
+    canSubmit: Boolean(draft && draft.status === "draft") && !seating.syncing && !busy,
+    reviewReport: report,
+    activeDraft,
+    busy,
+    historyError,
+    submitForReview: () => run(async () => {
+      if (!draft) return seating.result ? "Change a seat or generate again to start a new draft from the published plan." : "Generate a seating proposal first.";
+      if (draft.status !== "draft") return "This plan is already in review.";
+      if (seating.syncing) return "Wait for the last seating change to save, then try again.";
+      const { revision, report: next } = await validateDraft(send, eventId, draft);
+      seating.setDraftRevision(revision);
+      setReviewedVersion(revision.version);
+      return next.valid ? null : `The API review found ${next.blockers} blocker(s)${next.warnings ? ` and ${next.warnings} warning(s)` : ""}. Fix the items marked ✕ in the planner, then submit again.`;
+    }),
+    returnToDraft: () => run(async () => {
+      if (!draft || (draft.status !== "review" && draft.status !== "publishing")) return "Only a plan in review can be sent back to draft.";
+      seating.setDraftRevision(await reopenDraft(send, eventId, draft));
+      return null;
+    }),
+    publish: (revisionId, acknowledgeWarnings) => run(async () => {
+      if (!isOwner) return "Only the event owner can publish.";
+      if (!draft || draft.id !== revisionId || draft.status !== "review") return "Only the plan in review can be published.";
+      if ((draft.validationReport?.warnings ?? 0) > 0 && !acknowledgeWarnings) return "Tick the box to confirm you have read the review warnings, then publish.";
+      await publishDraft(send, eventId, draft, Boolean(acknowledgeWarnings));
+      await Promise.all([seating.reload(), refresh()]);
+      return null;
+    }),
+    rollbackTo: (revisionId) => run(async () => {
+      if (!isOwner) return "Only the event owner can roll back.";
+      const replace = draft && (draft.status === "draft" || draft.status === "review") ? draft : null;
+      seating.adoptDraft(await rollbackToRevision(send, eventId, revisionId, replace));
+      await refresh();
+      return null;
+    }),
+    canRollback: (revisionId) => isOwner && history.some((r) => r.id === revisionId && r.status === "superseded" && Boolean(r.publishedAt)),
+  };
 }
 
 export function useRevisions(): RevisionStore {
