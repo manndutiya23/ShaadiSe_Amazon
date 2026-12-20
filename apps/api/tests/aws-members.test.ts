@@ -72,3 +72,25 @@ test("duplicate invitations are idempotent and revoked access can be restored",a
  const restored=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coord@example.com"});
  assert.equal(restored.body.reactivated,true);assert.equal(invitations.length,1);
 });
+
+
+test("an owner who also coordinates another event discovers both roles",async()=>{
+ const {app,rows}=setup();
+ const secondEvent="20000000-0000-4000-8000-000000000702";
+ const secondVenue="30000000-0000-4000-8000-000000000702";
+ const secondPk="EVENT#"+secondEvent;
+ rows.set(secondPk+"|META",{id:secondEvent,ownerCognitoSub:"another-owner-sub",venueId:secondVenue,name:"Coordinated event",status:"active"});
+ rows.set(secondPk+"|MEMBER#"+OWNER,{PK:secondPk,SK:"MEMBER#"+OWNER,cognitoSub:OWNER,role:"coordinator",status:"active"});
+ rows.set("USER#"+OWNER+"|EVENT#"+secondEvent,{PK:"USER#"+OWNER,SK:"EVENT#"+secondEvent,entityType:"USER_MEMBERSHIP",cognitoSub:OWNER,eventId:secondEvent,role:"coordinator",status:"active",membershipPK:secondPk,membershipSK:"MEMBER#"+OWNER});
+ const mine=await req(app,"/me/events","GET",undefined,ownerEnv);
+ assert.deepEqual(mine.body.events.map((event:Record<string,unknown>)=>[event.eventId,event.role]).sort((a:string[],b:string[])=>a[0].localeCompare(b[0])),[[EVENT,"owner"],[secondEvent,"coordinator"]]);
+ assert.equal(mine.body.hasMembershipHistory,true);
+});
+
+test("a forged owner index cannot expose another user's event",async()=>{
+ const {app,rows}=setup();
+ rows.set("USER#other-sub|EVENT#"+EVENT,{PK:"USER#other-sub",SK:"EVENT#"+EVENT,entityType:"USER_EVENT",cognitoSub:"other-sub",eventId:EVENT,role:"owner",status:"active",membershipPK:"EVENT#"+EVENT,membershipSK:"META"});
+ const mine=await req(app,"/me/events","GET",undefined,otherEnv);
+ assert.equal(mine.body.events.length,0);
+ assert.equal(mine.body.hasMembershipHistory,false);
+});
