@@ -6,17 +6,21 @@ import { createAwsImportDependencies } from "./aws/aws-import-adapters.js";
 import { createAwsOptimizationDependencies } from "./aws/aws-optimization-adapters.js";
 import { createAwsSeatingDependencies } from "./aws/aws-seating-adapters.js";
 import { registerAwsEventDataRoutes } from "./routes/aws-event-data.js";
+import { registerAiInterpretationRoutes, createAwsAiEventAuthorizer } from "./routes/ai-interpretation.js";
 import { registerAwsExportRoutes } from "./routes/aws-exports.js";
 import { registerAwsGuestLookupRoutes } from "./routes/aws-guest-lookup.js";
 import { registerAwsImportRoutes } from "./routes/aws-imports.js";
 import { registerAwsOptimizationRoutes } from "./routes/aws-optimizations.js";
 import { registerAwsSeatingRoutes } from "./routes/aws-seating.js";
+import { createGroqConstraintInterpreter } from "./services/groq-constraint-interpreter.js";
 
-// Production API composition. API Gateway verifies Cognito JWTs; each router
-// uses the validated claims to enforce event ownership and coordinator access.
-// The local C3 app remains separate and continues to use in-memory adapters.
 export const awsApp = createApp((api) => {
-  registerAwsEventDataRoutes(api, createAwsEventDataDependencies());
+  const eventData = createAwsEventDataDependencies();
+  registerAwsEventDataRoutes(api, eventData);
+  registerAiInterpretationRoutes(api, {
+    interpreter: createGroqConstraintInterpreter(),
+    authorize: createAwsAiEventAuthorizer(eventData),
+  });
   registerAwsExportRoutes(api, createAwsExportDependencies());
   registerAwsGuestLookupRoutes(api, createAwsGuestLookupDependencies());
   registerAwsImportRoutes(api, createAwsImportDependencies());
