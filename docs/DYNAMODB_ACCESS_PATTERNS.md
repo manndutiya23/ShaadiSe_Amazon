@@ -33,7 +33,7 @@ All ordinary event data uses `PK = EVENT#<eventId>`.
 | Record | PK | SK | Notes |
 |---|---|---|---|
 | Event metadata (legacy, in use) | `EVENT#<eventId>` | `META` | Flattened EventRecord fields; do not migrate in this feature |
-| Coordinator membership (legacy, in use) | `EVENT#<eventId>` | `MEMBER#<cognitoSub>` | Flattened membership record; current authorization reads its `role` field |
+| Coordinator membership | `EVENT#<eventId>` | `MEMBER#<cognitoSub>` | Flattened membership record with `role=coordinator`, `status=active|revoked`, email, inviter and timestamps. GSI1 keys support signed-in user event discovery; legacy rows with no status remain active until explicitly revoked. |
 | Guest (new envelope) | `EVENT#<eventId>` | `GUEST#<guestId>` | `entityType=GUEST`; `data` is canonical Guest; `ageGroup` only |
 | Venue (new envelope) | `EVENT#<eventId>` | `VENUE#<venueId>` | `entityType=VENUE`; `data` is canonical Venue |
 | Constraint (new envelope) | `EVENT#<eventId>` | `CONSTRAINT#<constraintId>` | `entityType=SEATING_CONSTRAINT`; `data` is canonical SeatingConstraint |
@@ -75,14 +75,14 @@ Guest invitation lookup is a separate partition:
 
 Never store the raw guest lookup secret. Generate a 256-bit random secret, store only its SHA-256 hash under `PK=LOOKUP#<hash>, SK=RECORD`, and compare expiry in application code. The event-scoped `GUEST_LOOKUP#<guestId>` pointer stores the current hash; public lookup requires an active pointer with an exact hash match. Reissue transactionally inserts the new token item and compare-and-swaps the pointer, which immediately invalidates the previous token without storing recoverable secrets. Revocation version-checks the pointer and marks it revoked. The top-level token-item `expiresAt` is the Unix epoch TTL attribute; DynamoDB TTL deletion is asynchronous, so TTL is cleanup, not an authorization check. Default lifetime is 365 days (30–730 day configuration bound).
 
-## GSI1 — canonical memberships (planned)
+## GSI1 — coordinator event discovery (implemented)
 
-When the canonical membership-envelope model is implemented, membership items will also carry:
+Coordinator membership items carry:
 
 - `GSI1PK = USER#<cognitoSub>`
 - `GSI1SK = EVENT#<eventId>`
 
-This supports "which events can this signed-in user access?" by querying GSI1, then batch-getting base membership records because the index uses `KEYS_ONLY` projection. This GSI membership-listing pattern is not used by the current production coordinator authorization route, which reads the legacy `MEMBER#<cognitoSub>` item directly. A future membership migration must be separately reviewed and should store an owner membership row as well as coordinator memberships.
+This supports "which events can this signed-in user access?" by querying GSI1, then strongly reading base membership records because the index uses `KEYS_ONLY` projection. The API filters for active status. Revocation sets `status=revoked` on the base record and does not disable the Cognito identity, because membership is event scoped.
 
 ## Required queries
 

@@ -80,8 +80,8 @@ Remaining:
 
 ## C5 — Differentiators
 
-- Bedrock interprets instructions into a pending structured constraint preview; user approval is required before optimization.
-- Coordinator permissions are enforced across the complete API.
+- Groq interprets instructions into a pending structured constraint preview; user approval is required before optimization.
+- Owners can invite, list and revoke coordinators through Cognito and event-scoped DynamoDB membership records. Node enforces active membership on every coordinator-authorized operation; publishing and team management remain owner-only.
 - Complete the published guest lookup, QR/share flow and exports.
 - Complete manual seating edits, locks, review/publish/revision flows and 2D/3D synchronization.
 

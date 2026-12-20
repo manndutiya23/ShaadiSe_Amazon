@@ -163,6 +163,8 @@ Unknown routes return the standard 404 error envelope. Unhandled errors return a
 Node owns application authorization and canonical application data access. The Python optimizer returns a proposal only and never writes application state or DynamoDB.
 
 
+Coordinator invitations use the existing `COGNITO_USER_POOL_ID`; new users receive Cognito's standard invitation and first-password flow. Existing Cognito accounts are linked only when their email is already verified. The API does not mark an invitee's address as verified. Membership is stored at `EVENT#{eventId}/MEMBER#{cognitoSub}` with `role`, `status`, inviter and timestamps plus `GSI1PK=USER#{cognitoSub}` / `GSI1SK=EVENT#{eventId}`. Revocation writes `status=revoked` and does not disable the Cognito identity.
+
 ## AI constraint interpretation through Groq
 
 The API exposes POST /events/{eventId}/ai/interpret-constraint in both local and AWS compositions. It calls Groq's OpenAI-compatible Chat Completions endpoint with strict JSON Schema output using openai/gpt-oss-20b by default. Set GROQ_MODEL_ID to override the model.

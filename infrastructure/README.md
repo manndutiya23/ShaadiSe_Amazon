@@ -47,7 +47,8 @@ Preserve existing Lambda environment variables, including runtime-provided varia
 
 The `shaadise-api-lambda-role` requires the following narrowly scoped actions for the deployed event/optimization routes:
 
-- DynamoDB: `GetItem`, `PutItem` on the application table only.
+- DynamoDB: `GetItem`, `PutItem`, `Query`, `DeleteItem` and `ConditionCheckItem` on the application table only.
+- Cognito: `AdminCreateUser` and `AdminGetUser` on the existing ShaadiSe User Pool only, for owner-issued coordinator invitations. The API role cannot delete or disable Cognito accounts.
 - S3: `PutObject`, `GetObject`, `GetObjectVersion` under `events/*/snapshots/*` only.
 - Step Functions: `StartExecution` on `shaadise-optimization-workflow`; `DescribeExecution` on executions of that state machine.
 

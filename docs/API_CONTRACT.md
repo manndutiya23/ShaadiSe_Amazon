@@ -8,7 +8,7 @@
 - Local API uses `@hono/node-server`; Lambda uses `@hono/aws-lambda`.
 - IDs are UUID strings wherever canonical schemas declare `format: "uuid"`.
 - Timestamps are ISO 8601 date-time strings.
-- Every protected resource is event-scoped; verify membership and role.
+- Every protected resource is event-scoped; verify membership and role on every request. Coordinator membership with `status=revoked` is denied immediately; legacy role-only membership rows remain active until an explicit revocation writes `status=revoked`.
 - Venue geometry uses metres, top-left origin, +X right, +Y down; `rotationDegrees` is clockwise from +X.
 - The Three.js floor-plane adapter maps canonical `(x,y)` to world `(x,0,y)`, with rotation about world +Y of `-rotationDegrees` (renderer-only; payloads are unchanged).
 - Version optimizer and API payloads where compatibility matters.
@@ -35,7 +35,8 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 | PUT | `/events/{eventId}` | Owner | Create an event record using the authenticated Cognito subject |
 | GET | `/events/{eventId}` | Owner/coordinator | Read event metadata |
 | POST | `/events/{eventId}/coordinator-invitations` | Owner | Invite coordinator |
-| GET | `/events/{eventId}/members` | Owner | Memberships |
+| GET | `/me/events` | Cognito user | List active coordinator events; includes a membership-history marker to distinguish revoked coordinators from new owners |
+| GET | `/events/{eventId}/members` | Owner | List coordinator memberships |
 | DELETE | `/events/{eventId}/members/{membershipId}` | Owner | Revoke |
 | GET | `/events/{eventId}/guests` | Owner/coordinator | Guest list |
 | POST/PATCH/DELETE | `/events/{eventId}/guests[/{guestId}]` | Owner | Guest management |
@@ -148,7 +149,19 @@ Invalid, expired, revoked, cancelled-guest, unpublished and missing-assignment l
 
 ## Authorization
 
-Cognito authenticates owner/coordinator. Node verifies JWT signature, issuer, audience/client, expiry and token use; resolves Cognito `sub` to event membership/role; checks role on every protected operation. Never trust client-supplied role/owner/event membership. Guest routes are separate and return minimal permitted data only. Accessibility/dietary/private notes never appear in guest lookup.
+Cognito authenticates owner/coordinator. Node verifies JWT signature, issuer, audience/client, expiry and token use; derives the subject only from the verified API Gateway JWT; reads event ownership or the event-scoped membership row on every protected request. Explicitly revoked membership is denied immediately. A Cognito account can remain enabled after one event is revoked because it may still belong to other events.
+
+| Capability | Owner | Coordinator |
+|---|---|---|
+| View event and guests | Yes | Yes |
+| Create, edit or cancel guests; CSV import | Yes | No (existing API tests preserve owner-only mutations/import) |
+| Edit venue | Yes | Yes |
+| Edit constraints and seating drafts/assignments/locks | Yes | Yes |
+| Run optimization and read exports | Yes | Yes |
+| Publish, revisions and rollback | Yes | No |
+| Invite/list/revoke coordinators | Yes | No |
+
+Never trust client-supplied role/owner/event membership. Guest routes are separate and return minimal permitted data only. Accessibility/dietary/private notes never appear in guest lookup.
 
 ## Optimizer boundary
 
