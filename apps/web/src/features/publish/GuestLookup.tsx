@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Venue } from "../../domain/venue";
 import { AWS_CONFIG } from "../../lib/apiTarget";
 import { chairPosition, findRoute } from "./directions";
@@ -177,6 +177,9 @@ export function GuestLookup({ onExit }: { onExit?: () => void }) {
       }
     })();
   }, []);
+  const resultRef = useRef<HTMLElement>(null);
+  // On a phone the result sits below the form: bring it into view after a successful lookup.
+  useEffect(() => { if (found) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [found]);
 
   const route = useMemo(() => (plan && found ? findRoute(plan.snapshot.venue, found.tableId, found.chairId) : null), [plan, found]);
   const goal = useMemo(() => {
@@ -306,7 +309,7 @@ export function GuestLookup({ onExit }: { onExit?: () => void }) {
           </form>
 
           {found && (
-            <section className="panel lookup-result" aria-live="polite">
+            <section ref={resultRef} className="panel lookup-result" aria-live="polite">
               <p className="eyebrow">Welcome, {found.guest.fullName.split(" ")[0]}</p>
               <h2>{found.tableLabel}{found.seatNumber ? ` · seat ${found.seatNumber}` : ""}</h2>
               {route ? (

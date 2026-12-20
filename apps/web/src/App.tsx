@@ -16,6 +16,8 @@ import { ApiTargetProvider } from "./lib/apiTarget";
 
 /** `#/find` is the guest-facing seat lookup (the shared link and QR code); everything else is the owner app. */
 const isLookupRoute = () => window.location.hash.startsWith("#/find");
+/** Set when the organiser opens the guest view from the app; guests arriving by link or QR code never have it. */
+const OWNER_PREVIEW_KEY = "shaadise.web.ownerLookupPreview";
 
 export default function App() {
   const [section, setSection] = useState<SectionId>("overview");
@@ -29,7 +31,8 @@ export default function App() {
 
   if (lookup) {
     // Guests never load the owner stores: the lookup page reads only the published revision.
-    return <GuestLookup onExit={() => { window.location.hash = ""; }} />;
+    const fromPlanner = sessionStorage.getItem(OWNER_PREVIEW_KEY) === "1";
+    return <GuestLookup onExit={fromPlanner ? () => { sessionStorage.removeItem(OWNER_PREVIEW_KEY); window.location.hash = ""; } : undefined} />;
   }
 
   return (
@@ -44,7 +47,7 @@ export default function App() {
               {section === "venue" && <VenueWorkspace />}
               {section === "guests" && <GuestsPage />}
               {section === "seating" && <SeatingPlanner onNavigate={setSection} />}
-              {section === "guest-experience" && <PublishPage onNavigate={setSection} onOpenLookup={() => { window.location.hash = "#/find"; }} />}
+              {section === "guest-experience" && <PublishPage onNavigate={setSection} onOpenLookup={() => { sessionStorage.setItem(OWNER_PREVIEW_KEY, "1"); window.location.hash = "#/find"; }} />}
               {section === "exports" && <ExportsPage onNavigate={setSection} />}
               {section === "team" && <TeamPage />}
             </AppShell>
