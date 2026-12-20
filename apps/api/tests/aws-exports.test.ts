@@ -203,6 +203,7 @@ test("export upload is verified in S3 before the manifest becomes downloadable",
     contentLength: 512,
     contentType: "text/csv",
     metadata: { sha256: "a".repeat(64), "export-id": exportId, "event-id": EVENT_ID },
+    checksumSha256: Buffer.from("a".repeat(64), "hex").toString("base64"),
     versionId: "s3-version-001",
   });
   const completed = await requestJson(app, "/events/" + EVENT_ID + "/exports/" + exportId, "POST", { action: "complete" });
@@ -240,6 +241,8 @@ test("export completion rejects absent or mismatched S3 objects", async () => {
   second.uploaded.set(objectKey, {
     contentLength: 513, contentType: "text/csv",
     metadata: { sha256: "a".repeat(64), "export-id": id2, "event-id": EVENT_ID },
+    checksumSha256: Buffer.from("a".repeat(64), "hex").toString("base64"),
+    versionId: "s3-version-002",
   });
   const mismatch = await requestJson(second.app, "/events/" + EVENT_ID + "/exports/" + id2, "POST", { action: "complete" });
   assert.equal(mismatch.response.status, 422);

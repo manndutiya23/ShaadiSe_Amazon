@@ -98,7 +98,7 @@ The AWS API mounts `src/routes/aws-exports.ts` and `src/aws/aws-export-adapters.
 
 The browser creates the visual PDF/CSV bytes from the API's persisted source: venue seating chart PDF, alphabetical guest list PDF/CSV and table-wise guest list PDF/CSV. Draft/review files carry an explicit DRAFT stamp; the API pins the source revision ID/version and rejects mismatched venue geometry or stale draft sources. Export payloads omit dietary/accessibility details and private notes.
 
-Generated files are uploaded directly to the existing private, encrypted, versioned application bucket under `events/{eventId}/exports/{exportId}/`. The API verifies the declared size, content type and SHA-256/export/event metadata before the DynamoDB `EXPORT#{exportId}` manifest becomes downloadable. S3 current objects expire after 90 days; noncurrent versions after 30 days. The existing DynamoDB `expiresAt` TTL cleans up expired manifests. No public bucket policy or extra bucket is created.
+Generated files are uploaded directly to the existing private, encrypted, versioned application bucket under `events/{eventId}/exports/{exportId}/`. The API verifies the declared size, content type, native S3 SHA-256 checksum and export/event metadata with `HeadObject`, then pins the ready manifest to the exact S3 VersionId before it becomes downloadable. S3 current objects expire after 90 days; noncurrent versions after 30 days. The existing DynamoDB `expiresAt` TTL cleans up expired manifests. No public bucket policy or extra bucket is created.
 
 ### Guest lookup and QR invitations
 

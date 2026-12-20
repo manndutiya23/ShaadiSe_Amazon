@@ -264,7 +264,9 @@ export function registerAwsExportRoutes(api: Hono<AppEnv>, deps: AwsExportDepend
       upload: {
         method: "PUT", url: uploadUrl, expiresInSeconds: deps.uploadUrlTtlSeconds,
         headers: {
-          "Content-Type": mime, "x-amz-tagging": "shaadise-kind=generated-export",
+          "Content-Type": mime,
+          "x-amz-checksum-sha256": Buffer.from(record.sha256, "hex").toString("base64"),
+          "x-amz-tagging": "shaadise-kind=generated-export",
           "x-amz-meta-sha256": record.sha256, "x-amz-meta-export-id": id, "x-amz-meta-event-id": eventId,
         },
       },
@@ -297,7 +299,9 @@ export function registerAwsExportRoutes(api: Hono<AppEnv>, deps: AwsExportDepend
     if (!uploaded) return fail(c, 409, "EXPORT_UPLOAD_MISSING", "The export file has not reached S3 yet.");
     if (uploaded.contentLength !== record.fileSizeBytes || uploaded.contentType !== record.contentType ||
       uploaded.metadata.sha256 !== record.sha256 || uploaded.metadata["export-id"] !== record.id ||
-      uploaded.metadata["event-id"] !== eventId) {
+      uploaded.metadata["event-id"] !== eventId ||
+      uploaded.checksumSha256 !== Buffer.from(record.sha256, "hex").toString("base64") ||
+      !uploaded.versionId) {
       return fail(c, 422, "EXPORT_UPLOAD_MISMATCH", "The stored file does not match the declared size, type or checksum.");
     }
     const timestamp = now();
@@ -349,7 +353,7 @@ export function registerAwsExportRoutes(api: Hono<AppEnv>, deps: AwsExportDepend
     if (record.status !== "ready" || record.expiresAt <= Math.floor(now().getTime() / 1000)) {
       return fail(c, 409, "EXPORT_NOT_READY", "This export is not ready to download or has expired.");
     }
-    const url = await deps.createDownloadUrl(record.objectKey, record.contentType, record.fileName);
+    const url = await deps.createDownloadUrl(record.objectKey, record.contentType, record.fileName, record.s3VersionId);
     return c.json({
       export: { id: record.id, status: record.status, exportType: record.exportType, format: record.format,
         fileName: record.fileName, fileSizeBytes: record.fileSizeBytes, sourceStamp: record.sourceStamp,

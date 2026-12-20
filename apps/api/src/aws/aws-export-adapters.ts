@@ -22,6 +22,7 @@ export type AwsExportHead = {
   contentLength: number;
   contentType?: string;
   metadata: Record<string, string | undefined>;
+  checksumSha256?: string;
   versionId?: string;
 };
 
@@ -47,7 +48,7 @@ export type AwsExportDependencies = {
     eventId: string;
   }): Promise<string>;
   headObject(key: string): Promise<AwsExportHead | null>;
-  createDownloadUrl(key: string, contentType: string, fileName: string): Promise<string>;
+  createDownloadUrl(key: string, contentType: string, fileName: string, versionId?: string): Promise<string>;
   now?: () => Date;
   newId?: () => string;
 };
@@ -145,6 +146,7 @@ export function createAwsExportDependencies(): AwsExportDependencies {
         Key: key,
         ContentType: contentType,
         ContentLength: contentLength,
+        ChecksumSHA256: Buffer.from(sha256, "hex").toString("base64"),
         Tagging: "shaadise-kind=generated-export",
         Metadata: {
           sha256,
@@ -155,22 +157,23 @@ export function createAwsExportDependencies(): AwsExportDependencies {
       return getSignedUrl(s3, command, {
         expiresIn: uploadUrlTtlSeconds,
         signableHeaders: new Set([
-          "content-type", "content-length", "x-amz-tagging",
+          "content-type", "content-length", "x-amz-checksum-sha256", "x-amz-tagging",
           "x-amz-meta-sha256", "x-amz-meta-export-id", "x-amz-meta-event-id",
         ]),
         unhoistableHeaders: new Set([
-          "x-amz-tagging", "x-amz-meta-sha256", "x-amz-meta-export-id", "x-amz-meta-event-id",
+          "x-amz-checksum-sha256", "x-amz-tagging", "x-amz-meta-sha256", "x-amz-meta-export-id", "x-amz-meta-event-id",
         ]),
       });
     },
     headObject: async (key) => {
       try {
-        const result = await s3.send(new HeadObjectCommand({ Bucket: requireBucket(), Key: key }));
+        const result = await s3.send(new HeadObjectCommand({ Bucket: requireBucket(), Key: key, ChecksumMode: "ENABLED" }));
         if (typeof result.ContentLength !== "number") return null;
         return {
           contentLength: result.ContentLength,
           contentType: result.ContentType,
           metadata: result.Metadata ?? {},
+          ...(result.ChecksumSHA256 ? { checksumSha256: result.ChecksumSHA256 } : {}),
           ...(result.VersionId ? { versionId: result.VersionId } : {}),
         };
       } catch (caught) {
@@ -178,11 +181,12 @@ export function createAwsExportDependencies(): AwsExportDependencies {
         throw caught;
       }
     },
-    createDownloadUrl: async (key, contentType, fileName) => getSignedUrl(
+    createDownloadUrl: async (key, contentType, fileName, versionId) => getSignedUrl(
       s3,
       new GetObjectCommand({
         Bucket: requireBucket(),
         Key: key,
+        ...(versionId ? { VersionId: versionId } : {}),
         ResponseContentType: contentType,
         ResponseContentDisposition: `attachment; filename="${fileName}"`,
         ResponseCacheControl: "private, no-store",
