@@ -144,7 +144,7 @@ function normaliseHeader(value: string): string {
   return value.trim().toLowerCase().replace(/[_\-.]+/g, " ").replace(/\s+/g, " ");
 }
 
-function normaliseValue(value: string): string {
+export function normaliseGuestValue(value: string): string {
   // Keep Unicode letters and combining marks so Indian-language names do not
   // collapse to an empty key during duplicate detection or relationship lookup.
   return value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
@@ -238,7 +238,7 @@ export function parseGuestCsv(source: string): string[][] {
 }
 
 function parseAgeGroup(raw: string): Guest["ageGroup"] | string {
-  const value = normaliseValue(raw);
+  const value = normaliseGuestValue(raw);
   if (/^\d+(\s\d+)?$/.test(value)) {
     return "Numeric ages are not imported. Use child, adult or elderly.";
   }
@@ -249,7 +249,7 @@ function parseAgeGroup(raw: string): Guest["ageGroup"] | string {
 }
 
 function parseDiet(raw: string): Guest["dietaryPreference"] | string {
-  const value = normaliseValue(raw);
+  const value = normaliseGuestValue(raw);
   if (["vegetarian", "veg", "v"].includes(value)) return "vegetarian";
   if (["non vegetarian", "non veg", "nonveg", "nonvegetarian", "nv"].includes(value)) return "non_vegetarian";
   if (value === "jain") return "jain";
@@ -258,14 +258,14 @@ function parseDiet(raw: string): Guest["dietaryPreference"] | string {
 }
 
 function parseBoolean(raw: string, label: string): boolean | string {
-  const value = normaliseValue(raw);
+  const value = normaliseGuestValue(raw);
   if (["", "no", "n", "false", "0", "none"].includes(value)) return false;
   if (["yes", "y", "true", "1", "required"].includes(value)) return true;
   return label + " must be yes or no.";
 }
 
 function parseStatus(raw: string): Guest["status"] | string {
-  const value = normaliseValue(raw);
+  const value = normaliseGuestValue(raw);
   if (["", "active", "confirmed", "attending", "yes"].includes(value)) return "active";
   if (["cancelled", "canceled", "declined", "not attending", "no"].includes(value)) return "cancelled";
   return "Status must be active or cancelled.";
@@ -339,7 +339,7 @@ function buildCandidates(
   const seen = new Map<string, { kind: "existing_guest" } | { kind: "row"; rowNumber: number }>();
 
   for (const guest of existingGuests) {
-    const key = normaliseValue(guest.fullName) + "|" + normaliseValue(guest.familyGroupId);
+    const key = normaliseGuestValue(guest.fullName) + "|" + normaliseGuestValue(guest.familyGroupId);
     if (!seen.has(key)) seen.set(key, { kind: "existing_guest" });
   }
 
@@ -446,7 +446,7 @@ function buildCandidates(
     };
 
     if (fullName && familyGroupId) {
-      const duplicateKey = normaliseValue(fullName) + "|" + normaliseValue(familyGroupId);
+      const duplicateKey = normaliseGuestValue(fullName) + "|" + normaliseGuestValue(familyGroupId);
       const duplicate = seen.get(duplicateKey);
       if (duplicate) {
         row.duplicateOf = duplicate;
@@ -460,13 +460,13 @@ function buildCandidates(
 
   const existingByName = new Map<string, Guest[]>();
   for (const guest of existingGuests) {
-    const key = normaliseValue(guest.fullName);
+    const key = normaliseGuestValue(guest.fullName);
     existingByName.set(key, [...(existingByName.get(key) ?? []), guest]);
   }
   const incomingByName = new Map<string, Guest[]>();
   for (const candidate of candidates) {
     if (!candidate.guest) continue;
-    const key = normaliseValue(candidate.guest.fullName);
+    const key = normaliseGuestValue(candidate.guest.fullName);
     incomingByName.set(key, [...(incomingByName.get(key) ?? []), candidate.guest]);
   }
 
@@ -480,7 +480,7 @@ function buildCandidates(
         candidate.errors.push("A guest relationship label is longer than 80 characters.");
         continue;
       }
-      const key = normaliseValue(reference.fullName);
+      const key = normaliseGuestValue(reference.fullName);
       const existingMatches = existingByName.get(key) ?? [];
       const incomingMatches = (incomingByName.get(key) ?? []).filter((guest) => guest.id !== candidate.guest?.id);
       const possibleMatches = [...existingMatches, ...incomingMatches];
