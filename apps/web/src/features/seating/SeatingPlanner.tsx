@@ -63,8 +63,9 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
             {venue?.tables.reduce((sum, table) => sum + table.capacity, 0) ?? 0} seats
           </strong>
           <p className="muted small">
-            Guest and venue records stay in browser storage. Seating is calculated by the local Node API and
-            Python optimizer; this is not the deployed AWS workflow.
+            {target.mode === "aws"
+              ? "Guests and venue come from the AWS API for this event. Seating runs through API Gateway, Step Functions and the optimizer Lambda; seating rules and the proposal are still kept in this browser."
+              : "Guest and venue records stay in browser storage. Seating is calculated by the local Node API and Python optimizer; this is not the deployed AWS workflow."}
           </p>
         </div>
         <button type="button" className="btn btn-primary" disabled={!canGenerate} onClick={() => void generate()}>
