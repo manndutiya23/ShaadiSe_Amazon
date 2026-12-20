@@ -12,7 +12,7 @@ function isUuid(v:unknown):v is string{return typeof v==="string"&&/^[0-9a-f]{8}
 function principal(c:Context<AppEnv>):Principal|null{const event=c.env?.event as import("../app.js").ApiGatewayEvent|undefined;const sub=event?.requestContext?.authorizer?.jwt?.claims?.sub;return typeof sub==="string"&&sub.length>0?{sub}:null;}
 function fail(c:Context<AppEnv>,status:400|401|403|404|409|413|503,code:string,message:string){const requestId=c.get("requestId");return c.json({error:{code,message,details:[]},requestId},status,{"X-Request-Id":requestId});}
 function isResponse(v:{principal:Principal;event:EventMeta}|Response):v is Response{return v instanceof Response;}
-function publicMember(m:Membership){return{id:m.id,cognitoSub:m.cognitoSub,email:m.email,role:m.role,status:m.status,invitedAt:m.createdAt,updatedAt:m.updatedAt};}
+function publicMember(m:Membership){return{id:m.id,email:m.email,role:m.role,status:m.status,invitedAt:m.createdAt,updatedAt:m.updatedAt};}
 async function requireOwner(c:Context<AppEnv>,eventId:string,deps:AwsMemberDependencies):Promise<{principal:Principal;event:EventMeta}|Response>{
  const user=principal(c);if(!user)return fail(c,401,"UNAUTHENTICATED","Sign in before managing coordinators.");
  const event=await deps.getItem<Json>("EVENT#"+eventId,"META");
