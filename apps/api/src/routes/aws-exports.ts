@@ -60,7 +60,7 @@ async function authorize(context: Context<AppEnv>, eventId: string, deps: AwsExp
   };
   if (record.ownerCognitoSub === user.sub) return { principal: user, event: record, role: "owner" };
   const membership = await deps.getItem<Json>("EVENT#" + eventId, "MEMBER#" + user.sub);
-  if (membership?.role === "coordinator" && membership.status !== "revoked") return { principal: user, event: record, role: "coordinator" };
+  if (membership?.role === "coordinator" && (membership.status === undefined || membership.status === "active")) return { principal: user, event: record, role: "coordinator" };
   return fail(context, 403, "FORBIDDEN", "You do not have access to this event.");
 }
 async function queryAll<T extends Record<string, unknown>>(deps: AwsExportDependencies, eventId: string, prefix: string, max: number): Promise<T[] | null> {

@@ -71,7 +71,7 @@ async function authorize(context: Context<AppEnv>, eventId: string, deps: AwsSea
   if (event.ownerCognitoSub === user.sub) return { principal: user, event: authorizedEvent, role: "owner" };
   if (ownerOnly) return error(context, 403, "FORBIDDEN", "Only the event owner can perform this operation.");
   const membership = await deps.getItem<JsonRecord>(`EVENT#${eventId}`, `MEMBER#${user.sub}`);
-  if (membership?.role === "coordinator" && membership.status !== "revoked") return { principal: user, event: authorizedEvent, role: "coordinator" };
+  if (membership?.role === "coordinator" && (membership.status === undefined || membership.status === "active")) return { principal: user, event: authorizedEvent, role: "coordinator" };
   return error(context, 403, "FORBIDDEN", "You do not have access to this event.");
 }
 function stateItem(eventId: string, state: SeatingState) {

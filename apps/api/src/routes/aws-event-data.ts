@@ -375,7 +375,7 @@ async function authorizeEvent(
     "EVENT#" + eventId,
     "MEMBER#" + principal.sub,
   );
-  if (membership?.role === "coordinator" && membership.status !== "revoked") {
+  if (membership?.role === "coordinator" && (membership.status === undefined || membership.status === "active")) {
     return {
       principal,
       event: {
