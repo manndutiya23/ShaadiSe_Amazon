@@ -141,8 +141,8 @@ export function createAwsMemberDependencies(): AwsMemberDependencies {
       try {
         await documentClient.send(new TransactWriteCommand({
           TransactItems: [
-            { Put: { TableName: tableName, Item: item, ...condition } },
-            { Put: { TableName: tableName, Item: indexItem, ...condition } },
+            { Put: { TableName: tableName, Item: item as never, ...condition } },
+            { Put: { TableName: tableName, Item: indexItem as never, ...condition } },
           ],
         }));
         return true;
