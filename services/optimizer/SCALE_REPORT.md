@@ -86,6 +86,27 @@ The same file passed the row checks of `apps/api/src/csv-ingestion.ts` (run loca
 upload or database write was tested): 450 rows, 450 importable, 0 invalid, 0 duplicates, 450 warnings. Every warning is
 "Gender is not part of the canonical Guest schema and was not imported."
 
+## Local end-to-end check with the pending web and API branches
+
+2026-12-20, one-off harness (not committed). Merged `main` `59ba29a`, `feat/web-event-context` `56e7a04` and
+`feat/api-owner-event-discovery` `e2712ca` (clean merge, typecheck passed). The web client functions called the
+deployed-app code (`apps/api/src/aws-app.ts`) with a fixed test identity; DynamoDB, S3 and Step Functions were replaced
+by memory, and the workflow step ran the real `app.handler` on the input and snapshot Node wrote.
+
+| Step | Result |
+|---|---|
+| Create event, list it in `/me/events` | owner role |
+| Save and read back the demo venue | ok |
+| Import the 450-guest sample CSV (web column mapping, import handler) | 450 imported, 0 invalid |
+| Read guests back through the paged route | 450 |
+| Optimize through Node, no rules | 450 seated, 0 violations, snapshot about 180 KiB |
+| Optimize again with 50 locked guests | 450 seated, no locked guest moved |
+| Optimize with "elderly near entrance" (`prefer`) | 450 seated, 1 `compromise`: 12 of 46 more than 15 m away |
+| Apply the first run to a seating draft and read it | 450 assignments |
+
+The checker passed on all three optimizer results. **Not covered:** Cognito sign-in, IAM permissions, S3 CORS, the
+deployed Step Functions definition and Lambda versions, and the browser screens.
+
 ## How seats are chosen (for the demo)
 
 1. Hard limits first: a table never exceeds its capacity and a guest is seated once. Locked guests do not move.

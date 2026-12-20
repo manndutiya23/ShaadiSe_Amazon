@@ -423,6 +423,9 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 - **400-500 guest scale report** (2026-12-20, `59ba29a`): `tools/scale_report.py` and `SCALE_REPORT.md`. Seven cases,
   5 runs each in separate processes: same answer every time and the independent checker passed. The web app's 450-guest
   sample CSV also passed the Node importer's row checks. `pytest` 273 passed. Local only; no AWS calls.
+- **Local end-to-end check** (2026-12-20): web client code from `feat/web-event-context`, Node app code with PR #22
+  and the real handler, AWS replaced by memory: 450-guest import, optimize, locked re-optimize and seating draft passed.
+  Details and limits in `SCALE_REPORT.md`.
 
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
