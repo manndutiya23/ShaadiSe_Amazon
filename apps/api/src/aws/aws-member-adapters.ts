@@ -118,8 +118,9 @@ export function createAwsMemberDependencies(): AwsMemberDependencies {
     getItem,
     queryEventMembers: (eventId) => queryPrefix("EVENT#" + eventId, "MEMBER#"),
     queryUserMembershipKeys: async (cognitoSub) => {
-      // This is a base-table query, not a GSI query: ConsistentRead guarantees
-      // an invitation is visible to the new coordinator immediately.
+      // This is a base-table query, not a GSI query. USER# partitions contain
+      // owner-event references and coordinator-membership references; ConsistentRead
+      // makes a new invitation/event discoverable immediately.
       const items = await queryPrefix("USER#" + cognitoSub, "EVENT#");
       return items
         .filter((item) => typeof item.membershipPK === "string" && typeof item.membershipSK === "string")
