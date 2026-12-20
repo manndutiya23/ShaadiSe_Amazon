@@ -79,7 +79,7 @@ export type AwsOptimizationDependencies = {
   store: {
     getEvent(eventId: string): Promise<EventRecord | null>;
     putEvent(event: EventRecord): Promise<boolean>;
-    getMembership(eventId: string, cognitoSub: string): Promise<{ role?: string } | null>;
+    getMembership(eventId: string, cognitoSub: string): Promise<{ role?: string; status?: string } | null>;
     getRun(eventId: string, runId: string): Promise<OptimizationRunRecord | null>;
     putRun(run: OptimizationRunRecord): Promise<boolean>;
     saveRun(run: OptimizationRunRecord): Promise<void>;
@@ -170,7 +170,7 @@ async function authorizeEvent(
   }
 
   const membership = await dependencies.store.getMembership(eventId, principal.sub);
-  if (membership?.role === "coordinator") {
+  if (membership?.role === "coordinator" && membership.status !== "revoked") {
     return { principal, event };
   }
 

@@ -82,11 +82,11 @@ export function createAwsOptimizationDependencies(): AwsOptimizationDependencies
       getEvent: (eventId) => getItem<EventRecord>(`EVENT#${eventId}`, "META"),
       putEvent: (event) => putItem(event as unknown as Record<string, unknown>, true),
       getMembership: async (eventId, cognitoSub) => {
-        const member = await getItem<{ role?: string }>(
+        const member = await getItem<{ role?: string; status?: string }>(
           `EVENT#${eventId}`,
           `MEMBER#${cognitoSub}`,
         );
-        return member ? { role: member.role } : null;
+        return member ? { role: member.role, status: member.status } : null;
       },
       getRun: (eventId, runId) =>
         getItem<OptimizationRunRecord>(`EVENT#${eventId}`, `OPTIMIZATION#${runId}`),
