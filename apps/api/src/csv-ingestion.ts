@@ -145,7 +145,9 @@ function normaliseHeader(value: string): string {
 }
 
 function normaliseValue(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  // Keep Unicode letters and combining marks so Indian-language names do not
+  // collapse to an empty key during duplicate detection or relationship lookup.
+  return value.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 }
 
 function clean(value: string | undefined): string {
