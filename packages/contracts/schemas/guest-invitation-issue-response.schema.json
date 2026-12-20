@@ -50,7 +50,7 @@
           },
           "guestLinkPath": {
             "type": "string",
-            "pattern": "^/guest#token=gst_[A-Za-z0-9_-]{43}$"
+            "pattern": "^/#/find\\\\?token=gst_[A-Za-z0-9_-]{43}$"
           },
           "expiresAt": {
             "type": "string",

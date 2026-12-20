@@ -160,9 +160,19 @@ async function issuedToken(app: ReturnType<typeof createApp>, guestId = GUEST_A)
   const issued = await requestJson(app, `/events/${EVENT_ID}/guest-invitations`, "POST", { guestIds: [guestId] });
   assert.equal(issued.response.status, 201);
   const path = String(issued.body.invitations[0].guestLinkPath);
-  return new URLSearchParams(new URL(path, "https://shaadise.example").hash.slice(1)).get("token")!;
+  return invitationToken(path);
 }
 
+
+
+function invitationToken(path: string): string {
+  const hash = new URL(path, "https://shaadise.example").hash;
+  const queryStart = hash.indexOf("?");
+  assert.ok(queryStart >= 0, "invitation links carry their token in the SPA hash query");
+  const token = new URLSearchParams(hash.slice(queryStart + 1)).get("token");
+  assert.ok(token);
+  return token;
+}
 
 async function requestJson(app: ReturnType<typeof createApp>, path: string, method: string, body?: unknown, env = ownerEnv) {
   const response = await app.request(`http://localhost${path}`, {
@@ -185,8 +195,8 @@ test("owner can issue one-time QR-ready links for active guests without storing 
   assert.equal(issued.body.skipped[0].reason, "GUEST_CANCELLED");
 
   const guestLinkPath = String(issued.body.invitations[0].guestLinkPath);
-  assert.match(guestLinkPath, /^\/guest#token=gst_[A-Za-z0-9_-]{43}$/);
-  const token = new URLSearchParams(new URL(guestLinkPath, "https://shaadise.example").hash.slice(1)).get("token");
+  assert.match(guestLinkPath, /^\/#\/find\?token=gst_[A-Za-z0-9_-]{43}$/);
+  const token = invitationToken(guestLinkPath);
   assert.ok(token);
   const hash = createHash("sha256").update(token!, "utf8").digest("hex");
   const lookupRecord = records.get(key(`LOOKUP#${hash}`, "RECORD"));
@@ -214,7 +224,7 @@ test("reissuing an invitation rotates the token and the old secret no longer mat
   seedPublished(records);
   const first = await requestJson(app, `/events/${EVENT_ID}/guest-invitations`, "POST", { guestIds: [GUEST_A] });
   const firstPath = first.body.invitations[0].guestLinkPath as string;
-  const firstToken = new URLSearchParams(new URL(firstPath, "https://shaadise.example").hash.slice(1)).get("token")!;
+  const firstToken = invitationToken(firstPath);
   const firstHash = createHash("sha256").update(firstToken).digest("hex");
 
   const skipped = await requestJson(app, `/events/${EVENT_ID}/guest-invitations`, "POST", { guestIds: [GUEST_A] });
@@ -223,7 +233,7 @@ test("reissuing an invitation rotates the token and the old secret no longer mat
 
   const reissued = await requestJson(app, `/events/${EVENT_ID}/guest-invitations`, "POST", { guestIds: [GUEST_A], reissue: true });
   assert.equal(reissued.body.issuedCount, 1);
-  const secondToken = new URLSearchParams(new URL(reissued.body.invitations[0].guestLinkPath, "https://shaadise.example").hash.slice(1)).get("token")!;
+  const secondToken = invitationToken(reissued.body.invitations[0].guestLinkPath);
   const secondHash = createHash("sha256").update(secondToken).digest("hex");
   assert.notEqual(firstHash, secondHash);
   const current = records.get(key(`EVENT#${EVENT_ID}`, `GUEST_LOOKUP#${GUEST_A}`));
@@ -274,7 +284,13 @@ test("public guest lookup returns only the current published seat and a simplifi
   assert.equal(lookup.body.guest.name, "Aarav Sharma");
   assert.deepEqual(lookup.body.assignment, { tableLabel: "Table 1", seatNumber: 1 });
   assert.equal(lookup.body.venueMap.venueName, "Grand Hall");
-  assert.equal(lookup.body.venueMap.destination.tableLabel, "Table 1");
+  assert.deepEqual(lookup.body.venueMap.destination, { tableIndex: 0, seatIndex: 0 });
+  assert.equal(lookup.body.venueMap.tables.length, 1);
+  assert.equal(lookup.body.venueMap.tables[0].label, "Table 1");
+  assert.equal(lookup.body.venueMap.tables[0].chairs.length, 2);
+  assert.equal(lookup.body.venueMap.objects[0].label, "Main Entrance");
+  assert.equal(JSON.stringify(lookup.body).includes(TABLE_ID), false);
+  assert.equal(JSON.stringify(lookup.body).includes(CHAIR_A), false);
   assert.equal(lookup.body.directions.nearestEntrance, "Main Entrance");
   assert.equal(lookup.body.directions.approximateStraightLineDistanceMeters, 10);
   assert.match(lookup.body.directions.note, /not an indoor walking route/);
@@ -300,7 +316,7 @@ test("table companions remain private until the owner enables visibility", async
     showTableCompanions: true,
   });
   assert.equal(settings.response.status, 200);
-  const visible = await requestJson(app, `/guest-lookup/${token}`, "GET", undefined, {});
+  const visible = await requestJson(app, "/guest-lookup", "POST", { lookupToken: token }, {});
   assert.equal(visible.response.status, 200);
   assert.deepEqual(visible.body.tableCompanions, [{ name: "Dev Sharma", seatNumber: 2 }]);
 });

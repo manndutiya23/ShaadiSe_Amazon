@@ -84,7 +84,7 @@ Import status transitions are `pending_upload` → `processing` → `completed`,
 
 The backend is append-only in this slice. It does not implement the frontend's current mock-only "replace guest list" mode. `gender` is a frontend-proposed field and is not in the canonical Guest schema; the importer reports a warning and does not persist it. The React guest service remains mock/local until the final frontend integration work.
 
-Terraform on this branch adds S3 CORS for local development, the ingestion Lambda execution role/function, the S3 ObjectCreated notification, and narrowly scoped S3/DynamoDB permissions. It does not create another bucket or table. Do not apply Terraform or deploy until the consolidated validation stage after all AWS work is complete.
+Terraform on this branch adds S3 CORS for local development, the ingestion Lambda execution role/function, the S3 ObjectCreated notification, scoped DynamoDB permissions, a rate-limited public guest-lookup route, and a configurable exact-origin HTTP API CORS allowlist. It does not create another bucket or table. Do not apply Terraform or deploy until the consolidated validation stage after all AWS work is complete.
 
 ### Guest lookup and QR invitations
 
@@ -94,11 +94,11 @@ The production AWS API mounts `src/routes/aws-guest-lookup.ts` with `src/aws/aws
 - `GET /events/{eventId}/guest-invitations` — owner lists link status/expiry without retrieving secrets.
 - `DELETE /events/{eventId}/guests/{guestId}/guest-invitation` — owner revokes the current link.
 - `GET/PUT /events/{eventId}/guest-lookup/settings` — owner controls table-companion visibility; disabled by default.
-- `POST /guest-lookup` and `GET /guest-lookup/{lookupToken}` — public, rate-limited resolution against the current published seating revision only.
+- `POST /guest-lookup` — public, rate-limited resolution against the current published seating revision only. Invitation tokens are sent in the JSON body, never in an API path.
 
-Each invitation uses a 256-bit random secret. Only its SHA-256 hash is stored in DynamoDB. A per-guest pointer enables atomic reissue and immediate revocation; secrets expire after 365 days by default. Public responses contain the guest's own name, table/seat, simplified venue map and approximate straight-line distance to the nearest entrance when available. Table companions are included only when the owner enables them. Private guest fields are never returned.
+Each invitation uses a 256-bit random secret. Only its SHA-256 hash is stored in DynamoDB. A per-guest pointer enables atomic reissue and immediate revocation; secrets expire after 365 days by default. Public responses contain the guest's own name, table/seat, sanitized venue objects and table/chair geometry for a simple route map, and an approximate straight-line distance to the nearest entrance when available. Table companions are included only when the owner enables them. Private guest fields are never returned.
 
-The API Gateway configuration gives Cognito-free access only to the two exact lookup routes; all other application routes remain JWT-protected. Public lookup routes are throttled at 5 requests/second with burst 20. The QR should encode the returned `guestLinkPath` with the current web origin. The secret is carried in the URL fragment; the guest page should read it and immediately clear the fragment with `history.replaceState` before posting it to the API. Do not send invitation tokens to third-party QR services.
+The API Gateway configuration gives Cognito-free access only to the exact `POST /guest-lookup` route; all other application routes remain JWT-protected. Public lookup routes are throttled at 5 requests/second with burst 20. The QR should encode the returned `guestLinkPath` with the current web origin. The secret is carried in the URL fragment; the guest page should read it and immediately clear the fragment with `history.replaceState` before posting it to the API. Do not send invitation tokens to third-party QR services.
 
 ### AWS seating lifecycle
 
@@ -138,7 +138,7 @@ Required Lambda environment variables remain:
 
 S3 optimization snapshots use `events/{eventId}/snapshots/{runId}.json`. The API records the S3 VersionId and SHA-256 so the optimizer reads the exact immutable snapshot version.
 
-**Scope boundary:** persistent guests, venue geometry, seating constraints and the real S3 CSV-ingestion backend are implemented on this feature branch. Coordinator invitations/revocation, draft/manual seating edits, publish/revisions/rollback, QR lookup, exports and Bedrock routes remain later work.
+**Scope boundary:** persistent guests, venue geometry, seating constraints, the real S3 CSV-ingestion backend, and the guest invitation/QR lookup backend are implemented on this feature branch. The guest invitation manager and QR guest landing page are connected to those APIs. The owner guest editor and CSV review screen are still browser-local mocks and need their separate live-service integration. Coordinator invitations/revocation, exports and Bedrock routes remain later work.
 
 ## Request tracing and errors
 

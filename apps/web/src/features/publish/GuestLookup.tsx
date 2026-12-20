@@ -1,4 +1,6 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import type { Venue } from "../../domain/venue";
+import { AWS_CONFIG } from "../../lib/apiTarget";
 import { chairPosition, findRoute } from "./directions";
 import { REVISIONS_KEY, type LookupGuest, type PlanRevision, type RevisionSnapshot } from "./revisionStore";
 import { VenueMap } from "./VenueMap";
@@ -8,8 +10,54 @@ interface PublishedPlan {
   snapshot: RevisionSnapshot;
   showCompanions: boolean;
 }
+interface PublicGuestLookup {
+  event: { name: string };
+  guest: { name: string };
+  assignment: { tableLabel: string; seatNumber: number | null };
+  venueMap: {
+    venueName: string;
+    dimensions: { width: number; height: number; unit: "meters" };
+    objects: Array<{
+      type: "stage" | "mandap" | "dance_floor" | "entrance" | "exit" | "walkway" |
+        "pillar" | "buffet" | "service_area" | "no_placement_zone" | "decoration";
+      label: string;
+      position: { x: number; y: number };
+      dimensions: { width: number; height: number };
+      rotationDegrees: number;
+    }>;
+    tables: Array<{
+      label: string;
+      shape: "round" | "rectangular" | "long" | "custom";
+      position: { x: number; y: number };
+      dimensions: { width: number; height: number };
+      rotationDegrees: number;
+      chairs: Array<{ position: { x: number; y: number } }>;
+    }>;
+    destination: { tableIndex: number; seatIndex: number | null };
+    entrances: Array<{ label: string; position: { x: number; y: number } }>;
+  };
+  directions: {
+    nearestEntrance: string | null;
+    approximateStraightLineDistanceMeters: number | null;
+    note: string;
+  };
+  publishedRevision: { revisionNumber: number; publishedAt: string | null };
+  tableCompanions?: Array<{ name: string; seatNumber: number | null }>;
+}
 
-/** Reads only the published revision. Drafts and revisions in review are never visible here. */
+function parsePublicToken(hash: string): { provided: boolean; token: string | null } {
+  if (!hash.startsWith("#/find")) return { provided: false, token: null };
+  const queryStart = hash.indexOf("?");
+  if (queryStart < 0) return { provided: false, token: null };
+  const params = new URLSearchParams(hash.slice(queryStart + 1));
+  const token = params.get("token");
+  return {
+    provided: token !== null,
+    token: token && /^gst_[A-Za-z0-9_-]{43}$/.test(token) ? token : null,
+  };
+}
+
+/** Local preview only; the secure QR flow uses a one-time invitation token and the AWS API. */
 export function loadPublishedPlan(): PublishedPlan | null {
   try {
     const raw = localStorage.getItem(REVISIONS_KEY);
@@ -35,10 +83,49 @@ interface Found {
   chairId?: string;
 }
 
+function safePublicVenue(result: PublicGuestLookup): Venue {
+  const now = new Date().toISOString();
+  const objects: Venue["objects"] = result.venueMap.objects.map((object, index) => ({
+    id: `public-object-${index}`,
+    type: object.type,
+    label: object.label,
+    position: object.position,
+    dimensions: object.dimensions,
+    rotationDegrees: object.rotationDegrees,
+  }));
+  const tables: Venue["tables"] = result.venueMap.tables.map((table, tableIndex) => ({
+    id: `public-table-${tableIndex}`,
+    label: table.label,
+    shape: table.shape,
+    capacity: Math.max(1, table.chairs.length),
+    position: table.position,
+    dimensions: table.dimensions,
+    rotationDegrees: table.rotationDegrees,
+    locked: false,
+    chairs: table.chairs.map((chair, seatIndex) => ({
+      id: `public-chair-${tableIndex}-${seatIndex}`,
+      position: chair.position,
+      locked: false,
+    })),
+  }));
+  return {
+    id: "public-venue",
+    eventId: "public-event",
+    name: result.venueMap.venueName,
+    venueType: "indoor",
+    dimensions: result.venueMap.dimensions,
+    geometryVersion: 1,
+    objects,
+    tables,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 /**
- * Guest-facing seat lookup (Tier 1 #8, Tier 2 #3). Name plus the code printed on the invitation; no account.
- * Shows only the guest's own table and seat, and table companions only if the owner turned that on.
- * Demo limitation: the published plan is read from this browser's storage, not from the API.
+ * A QR invitation carries a one-time bearer token in the SPA URL fragment.
+ * The fragment is removed from browser history before the token is submitted.
+ * No owner stores or full guest list are loaded on this page.
  */
 export function GuestLookup({ onExit }: { onExit?: () => void }) {
   const plan = useMemo(loadPublishedPlan, []);
@@ -48,12 +135,63 @@ export function GuestLookup({ onExit }: { onExit?: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [failures, setFailures] = useState(0);
   const [lockedUntil, setLockedUntil] = useState(0);
+  const [tokenLookupStarted, setTokenLookupStarted] = useState(false);
+  const [publicResult, setPublicResult] = useState<PublicGuestLookup | null>(null);
+  const [publicError, setPublicError] = useState<string | null>(null);
+  const [publicLoading, setPublicLoading] = useState(false);
+
+  useEffect(() => {
+    const parsed = parsePublicToken(window.location.hash);
+    if (!parsed.provided) return;
+    // Keep the SPA route, but remove the bearer credential from the address bar.
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/find`);
+    setTokenLookupStarted(true);
+    if (!parsed.token) {
+      setPublicError("We couldn't find a published seat for this invitation. Check the link or ask the welcome desk.");
+      return;
+    }
+    const token = parsed.token;
+    setPublicLoading(true);
+    void (async () => {
+      try {
+        const response = await fetch(`${AWS_CONFIG.apiBaseUrl}/guest-lookup`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ lookupToken: token }),
+          cache: "no-store",
+          referrerPolicy: "no-referrer",
+          credentials: "omit",
+        });
+        const payload = await response.json().catch(() => null) as PublicGuestLookup | { error?: { message?: string } } | null;
+        if (!response.ok || !payload || "error" in payload) {
+          throw new Error("We couldn't find a published seat for this invitation. Check the link or ask the welcome desk.");
+        }
+        setPublicResult(payload as PublicGuestLookup);
+      } catch {
+        setPublicError("We couldn't find a published seat for this invitation. Check the link or ask the welcome desk.");
+      } finally {
+        setPublicLoading(false);
+      }
+    })();
+  }, []);
 
   const route = useMemo(() => (plan && found ? findRoute(plan.snapshot.venue, found.tableId, found.chairId) : null), [plan, found]);
   const goal = useMemo(() => {
     const table = plan && found ? plan.snapshot.venue.tables.find((t) => t.id === found.tableId) : undefined;
     return table ? chairPosition(table, found?.chairId) : undefined;
   }, [plan, found]);
+  const publicVenue = useMemo(() => publicResult ? safePublicVenue(publicResult) : null, [publicResult]);
+  const publicDestinationTableId = publicResult ? `public-table-${publicResult.venueMap.destination.tableIndex}` : "";
+  const publicDestinationChairId = publicResult?.venueMap.destination.seatIndex === null || publicResult?.venueMap.destination.seatIndex === undefined
+    ? undefined
+    : `public-chair-${publicResult.venueMap.destination.tableIndex}-${publicResult.venueMap.destination.seatIndex}`;
+  const publicRoute = useMemo(() => publicVenue && publicResult
+    ? findRoute(publicVenue, publicDestinationTableId, publicDestinationChairId)
+    : null, [publicVenue, publicResult, publicDestinationTableId, publicDestinationChairId]);
+  const publicGoal = useMemo(() => {
+    const table = publicVenue?.tables.find((item) => item.id === publicDestinationTableId);
+    return table ? chairPosition(table, publicDestinationChairId) : undefined;
+  }, [publicVenue, publicDestinationTableId, publicDestinationChairId]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -67,7 +205,6 @@ export function GuestLookup({ onExit }: { onExit?: () => void }) {
     const assignment = guest && plan.snapshot.assignments.find((a) => a.guestId === guest.id);
     const table = assignment && plan.snapshot.venue.tables.find((t) => t.id === assignment.tableId);
     if (!guest || !assignment || !table) {
-      // Same message whether the name or the code was wrong, so the form does not reveal who is invited.
       const next = failures + 1;
       setFailures(next);
       if (next % 5 === 0) setLockedUntil(Date.now() + 30_000);
@@ -90,12 +227,61 @@ export function GuestLookup({ onExit }: { onExit?: () => void }) {
         <span className="brand-mark" aria-hidden="true">S</span>
         <div>
           <p className="eyebrow">Find your seat</p>
-          <h1>Aarav &amp; Ananya Wedding</h1>
+          <h1>{publicResult?.event.name ?? "Wedding celebration"}</h1>
         </div>
-        {onExit && <button type="button" className="btn btn-ghost btn-small" onClick={onExit}>Back to planner</button>}
+        {onExit && !tokenLookupStarted && <button type="button" className="btn btn-ghost btn-small" onClick={onExit}>Back to planner</button>}
       </header>
 
-      {!plan ? (
+      {tokenLookupStarted ? (
+        publicLoading ? (
+          <section className="panel lookup-card" aria-live="polite">
+            <h2>Finding your seat…</h2>
+            <p className="muted">Checking the latest published seating plan.</p>
+          </section>
+        ) : publicError ? (
+          <section className="panel lookup-card" role="alert">
+            <h2>We couldn't find your seat</h2>
+            <p className="muted">{publicError}</p>
+          </section>
+        ) : publicResult && publicVenue ? (
+          <section className="panel lookup-result" aria-live="polite">
+            <p className="eyebrow">Welcome, {publicResult.guest.name.split(" ")[0]}</p>
+            <h2>{publicResult.assignment.tableLabel}{publicResult.assignment.seatNumber ? ` · seat ${publicResult.assignment.seatNumber}` : ""}</h2>
+            {publicRoute ? (
+              <p className="muted">
+                From {publicRoute.startLabel}, follow the dotted route to your table — about {Math.max(5, Math.round(publicRoute.lengthMeters / 5) * 5)} m on the simplified plan.
+              </p>
+            ) : publicResult.directions.nearestEntrance ? (
+              <p className="muted">
+                Your table is about {publicResult.directions.approximateStraightLineDistanceMeters ?? "—"} m in a straight line from {publicResult.directions.nearestEntrance}. Ask an usher to guide you around the room.
+              </p>
+            ) : (
+              <p className="muted">Your table is highlighted on the venue plan. Ask an usher at the entrance if you need help finding it.</p>
+            )}
+            <div className="lookup-map">
+              <VenueMap
+                venue={publicVenue}
+                highlightTableId={publicDestinationTableId}
+                route={publicRoute}
+                goal={publicGoal}
+                title={`Venue plan with the route to ${publicResult.assignment.tableLabel}`}
+              />
+            </div>
+            <p className="muted small">{publicResult.directions.note}</p>
+            {publicResult.tableCompanions && publicResult.tableCompanions.length > 0 && (
+              <div>
+                <h3>Sharing your table</h3>
+                <p className="muted">{publicResult.tableCompanions.map((item) => item.name).join(", ")}</p>
+              </div>
+            )}
+            <p className="muted small lookup-foot">
+              Seating revision {publicResult.publishedRevision.revisionNumber}{publicResult.publishedRevision.publishedAt
+                ? ` · published ${new Date(publicResult.publishedRevision.publishedAt).toLocaleString()}`
+                : ""}.
+            </p>
+          </section>
+        ) : null
+      ) : !plan ? (
         <section className="panel lookup-card">
           <h2>The seating plan is not published yet</h2>
           <p className="muted">Please check again closer to the event, or ask the welcome desk.</p>
@@ -103,6 +289,7 @@ export function GuestLookup({ onExit }: { onExit?: () => void }) {
       ) : (
         <>
           <form className="panel lookup-card" onSubmit={submit}>
+            <p className="notice notice-warning small">Local preview only. A secure QR invitation opens this page with a one-time link and does not ask for a name or code.</p>
             <label className="field">
               <span>Your full name, as on the invitation</span>
               <input type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} />
@@ -138,9 +325,7 @@ export function GuestLookup({ onExit }: { onExit?: () => void }) {
               )}
             </section>
           )}
-          <p className="muted small lookup-foot">
-            Plan revision {plan.revision.revisionNumber}, published {new Date(plan.revision.publishedAt ?? plan.revision.createdAt).toLocaleString()}. Demo: lookup reads the plan stored in this browser.
-          </p>
+          <p className="muted small lookup-foot">Local preview only. Live guest access uses an individual invitation link.</p>
         </>
       )}
     </div>

@@ -143,10 +143,26 @@ type PublishedRevision = JsonRecord & {
 };
 type PublishedAssignment = JsonRecord & { guestId: string; tableId: string; chairId?: string };
 type LookupVenue = JsonRecord & {
-  id: string; eventId: string; name: string;
+  id: string; eventId: string; name: string; geometryVersion: number;
   dimensions: { width: number; height: number; unit: "meters" };
   objects: JsonRecord[];
   tables: JsonRecord[];
+};
+type PublicMapObject = {
+  type: "stage" | "mandap" | "dance_floor" | "entrance" | "exit" | "walkway" |
+    "pillar" | "buffet" | "service_area" | "no_placement_zone" | "decoration";
+  label: string;
+  position: { x: number; y: number };
+  dimensions: { width: number; height: number };
+  rotationDegrees: number;
+};
+type PublicMapTable = {
+  label: string;
+  shape: "round" | "rectangular" | "long" | "custom";
+  position: { x: number; y: number };
+  dimensions: { width: number; height: number };
+  rotationDegrees: number;
+  chairs: Array<{ position: { x: number; y: number } }>;
 };
 function publicNotFound(context: Context<AppEnv>) {
   const requestId = context.get("requestId");
@@ -307,23 +323,78 @@ async function resolveGuestInvitation(
 
   // Fail closed if a publication was atomically switched while this lookup
   // was assembling the response; callers can simply retry against the new plan.
-  const [latestStateItem, latestPointerItem] = await Promise.all([
+  const [latestStateItem, latestPointerItem, latestGuestItem, latestVenueItem, latestEventItem, latestSettingsItem] = await Promise.all([
     deps.getItem<Stored<JsonRecord>>(PK, "SEATING#STATE"),
     deps.getItem<Stored<InvitationPointer>>(PK, `GUEST_LOOKUP#${guest.id}`),
+    deps.getItem<Stored<Guest>>(PK, `GUEST#${guest.id}`),
+    deps.getItem<Stored<LookupVenue>>(PK, `VENUE#${String(event.venueId)}`),
+    deps.getItem<JsonRecord>(PK, "META"),
+    deps.getItem<Stored<LookupSettings>>(PK, "GUEST_LOOKUP#SETTINGS"),
   ]);
   const latestState = getData(latestStateItem);
   const latestPointer = getData(latestPointerItem);
+  const latestGuest = getData(latestGuestItem);
+  const latestVenue = getData(latestVenueItem);
+  const latestSettings = lookupSettings(getData(latestSettingsItem));
   if (latestState?.currentPublishedRevisionId !== revision.id ||
     latestState.currentPublishedRevisionKey !== state.currentPublishedRevisionKey ||
     latestPointer?.status !== "active" ||
     latestPointer.tokenHash !== secretHash ||
     latestPointer.version !== lookup.pointerVersion ||
     latestPointer.expiresAt !== lookup.expiresAt ||
-    latestPointer.expiresAt <= currentSeconds) {
+    latestPointer.expiresAt <= currentSeconds ||
+    latestGuest?.status !== "active" ||
+    latestGuest.eventId !== lookup.eventId ||
+    latestVenue?.geometryVersion !== revision.venueGeometryVersion ||
+    latestEventItem?.status === "archived") {
     return publicNotFound(context);
   }
+  const includeTableCompanions = showCompanions && latestSettings?.showTableCompanions === true;
 
   const distance = nearestEntrance ? Math.round(nearestEntrance.distance * 10) / 10 : null;
+  const publicObjects: PublicMapObject[] = venue.objects
+    .filter((object) => isRecord(object) &&
+      ["stage", "mandap", "dance_floor", "entrance", "exit", "walkway", "pillar", "buffet", "service_area", "no_placement_zone", "decoration"].includes(String(object.type)))
+    .map((object) => {
+      const position = safePosition(object.position);
+      if (!position || !isRecord(object.dimensions) ||
+        typeof object.dimensions.width !== "number" || !Number.isFinite(object.dimensions.width) || object.dimensions.width <= 0 ||
+        typeof object.dimensions.height !== "number" || !Number.isFinite(object.dimensions.height) || object.dimensions.height <= 0) return null;
+      return {
+        type: object.type as PublicMapObject["type"],
+        label: typeof object.label === "string" && object.label.length > 0 ? object.label : String(object.type),
+        position,
+        dimensions: { width: object.dimensions.width, height: object.dimensions.height },
+        rotationDegrees: typeof object.rotationDegrees === "number" && Number.isFinite(object.rotationDegrees) ? object.rotationDegrees : 0,
+      };
+    })
+    .filter((object): object is PublicMapObject => object !== null);
+  const publicTables: PublicMapTable[] = venue.tables
+    .filter((item) => isRecord(item) && typeof item.label === "string" &&
+      ["round", "rectangular", "long", "custom"].includes(String(item.shape)))
+    .map((item) => {
+      const position = safePosition(item.position);
+      if (!position || !isRecord(item.dimensions) ||
+        typeof item.dimensions.width !== "number" || !Number.isFinite(item.dimensions.width) || item.dimensions.width <= 0 ||
+        typeof item.dimensions.height !== "number" || !Number.isFinite(item.dimensions.height) || item.dimensions.height <= 0 ||
+        !Array.isArray(item.chairs)) return null;
+      const chairs = item.chairs.map((chair) => isRecord(chair) ? safePosition(chair.position) : null);
+      if (chairs.some((chair) => chair === null)) return null;
+      return {
+        label: String(item.label),
+        shape: item.shape as PublicMapTable["shape"],
+        position,
+        dimensions: { width: item.dimensions.width, height: item.dimensions.height },
+        rotationDegrees: typeof item.rotationDegrees === "number" && Number.isFinite(item.rotationDegrees) ? item.rotationDegrees : 0,
+        chairs: chairs.map((chair) => ({ position: chair! })),
+      };
+    })
+    .filter((item): item is PublicMapTable => item !== null);
+  const destinationTableIndex = venue.tables.findIndex((item) => isRecord(item) && item.id === assignment.tableId);
+  if (destinationTableIndex < 0 || publicTables.length !== venue.tables.length ||
+    publicObjects.length !== venue.objects.length) {
+    return publicNotFound(context);
+  }
   const response = {
     event: { name: typeof event.name === "string" ? event.name : "Wedding celebration" },
     guest: { name: guest.fullName },
@@ -334,12 +405,11 @@ async function resolveGuestInvitation(
     venueMap: {
       venueName: venue.name,
       dimensions: venue.dimensions,
+      objects: publicObjects,
+      tables: publicTables,
       destination: {
-        tableLabel: table.label,
-        shape: ["round", "rectangular", "long", "custom"].includes(String(table.shape)) ? table.shape : "custom",
-        position: tablePosition,
-        dimensions: table.dimensions,
-        rotationDegrees: typeof table.rotationDegrees === "number" ? table.rotationDegrees : 0,
+        tableIndex: destinationTableIndex,
+        seatIndex: assignedSeatNumber === null ? null : assignedSeatNumber - 1,
       },
       entrances: entrancePoints,
     },
@@ -352,7 +422,7 @@ async function resolveGuestInvitation(
       revisionNumber: revision.revisionNumber,
       publishedAt: revision.publishedAt ?? null,
     },
-    ...(tableCompanions !== undefined ? { tableCompanions } : {}),
+    ...(includeTableCompanions && tableCompanions !== undefined ? { tableCompanions } : {}),
   };
   const requestId = context.get("requestId");
   return context.json(response, 200, {
@@ -488,7 +558,7 @@ export function registerAwsGuestLookupRoutes(api: Hono<AppEnv>, deps: AwsGuestLo
         return {
           kind: "issued" as const,
           guest,
-          guestLinkPath: `/guest#token=${encodeURIComponent(secret)}`,
+          guestLinkPath: `/#/find?token=${encodeURIComponent(secret)}`,
         };
       }));
       for (const result of results) {
@@ -596,8 +666,5 @@ export function registerAwsGuestLookupRoutes(api: Hono<AppEnv>, deps: AwsGuestLo
     return resolvePublic(context, body.lookupToken);
   });
 
-  api.get("/guest-lookup/:lookupToken", async (context) => {
-    return resolvePublic(context, context.req.param("lookupToken"));
-  });
 
 }

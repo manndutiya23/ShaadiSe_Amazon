@@ -132,7 +132,7 @@ resource "aws_apigatewayv2_api" "http" {
     allow_credentials = false
     allow_headers     = ["authorization", "content-type", "x-request-id", "idempotency-key"]
     allow_methods     = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
-    allow_origins     = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    allow_origins     = var.web_allowed_origins
     max_age           = 300
   }
 
@@ -164,7 +164,7 @@ resource "aws_apigatewayv2_authorizer" "cognito" {
   }
 }
 
-# Public liveness and two narrowly scoped guest-lookup routes. The guest
+# Public liveness and one narrowly scoped guest-lookup route. The guest
 # routes use unguessable per-invitation credentials and do not expose event data.
 # All other application routes require a valid Cognito JWT.
 resource "aws_apigatewayv2_route" "health" {
@@ -177,13 +177,6 @@ resource "aws_apigatewayv2_route" "health" {
 resource "aws_apigatewayv2_route" "guest_lookup_post" {
   api_id             = aws_apigatewayv2_api.http.id
   route_key          = "POST /guest-lookup"
-  authorization_type = "NONE"
-  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
-}
-
-resource "aws_apigatewayv2_route" "guest_lookup_get" {
-  api_id             = aws_apigatewayv2_api.http.id
-  route_key          = "GET /guest-lookup/{lookupToken}"
   authorization_type = "NONE"
   target             = "integrations/${aws_apigatewayv2_integration.api.id}"
 }
@@ -218,12 +211,6 @@ resource "aws_apigatewayv2_stage" "default" {
   # Cognito JWT remains required everywhere else.
   route_settings {
     route_key              = "POST /guest-lookup"
-    throttling_burst_limit = 20
-    throttling_rate_limit  = 5
-  }
-
-  route_settings {
-    route_key              = "GET /guest-lookup/{lookupToken}"
     throttling_burst_limit = 20
     throttling_rate_limit  = 5
   }

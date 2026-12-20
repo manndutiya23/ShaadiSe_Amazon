@@ -2,6 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Guest } from "../../domain/guest";
 import { guestService } from "../../lib/guestService";
 import { DEMO_EVENT_ID } from "../../mocks/demoVenue";
+import { useApiTarget } from "../../lib/apiTarget";
+import { ensureAwsEvent } from "../seating/optimizerClient";
+import { useVenueStore } from "../venue/venueStore";
 
 type GuestState = "loading" | "ready" | "saving" | "error";
 
@@ -21,12 +24,58 @@ interface GuestStore {
 const GuestContext = createContext<GuestStore | null>(null);
 
 export function GuestProvider({ children }: { children: ReactNode }) {
-  const eventId = DEMO_EVENT_ID;
+  const api = useApiTarget();
+  const { venue } = useVenueStore();
+  const [eventId, setEventId] = useState(DEMO_EVENT_ID);
+  const [eventReady, setEventReady] = useState(api.mode === "local");
   const [guests, setGuests] = useState<Guest[]>([]);
   const [state, setState] = useState<GuestState>("loading");
   const [error, setError] = useState<string | null>(null);
 
+  // Keep the owner-facing guest/invitation APIs on the exact same AWS event
+  // ID that the optimizer creates for this signed-in owner and venue.
   useEffect(() => {
+    let alive = true;
+    if (api.mode === "local") {
+      setEventId(DEMO_EVENT_ID);
+      setEventReady(true);
+      setError(null);
+      setState("loading");
+      return () => { alive = false; };
+    }
+    if (!api.userSub) {
+      setEventReady(false);
+      setError("Sign in to the AWS API first (Overview → API connection).");
+      setState("error");
+      return () => { alive = false; };
+    }
+    if (!venue) {
+      setEventReady(false);
+      setState("loading");
+      return () => { alive = false; };
+    }
+
+    setEventReady(false);
+    setError(null);
+    setState("loading");
+    void ensureAwsEvent(api.request, {
+      userSub: api.userSub,
+      venueId: venue.id,
+      name: venue.name,
+    }).then((awsEventId) => {
+      if (!alive) return;
+      setEventId(awsEventId);
+      setEventReady(true);
+    }).catch((caught: unknown) => {
+      if (!alive) return;
+      setError(caught instanceof Error ? caught.message : "Could not connect to the AWS event.");
+      setState("error");
+    });
+    return () => { alive = false; };
+  }, [api.mode, api.userSub, api.request, venue?.id, venue?.name]);
+
+  useEffect(() => {
+    if (!eventReady) return;
     let alive = true;
     guestService
       .getGuests(eventId)
@@ -43,7 +92,7 @@ export function GuestProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [eventId]);
+  }, [eventId, eventReady]);
 
   const persist = useCallback(
     async (next: Guest[]) => {

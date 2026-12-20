@@ -95,7 +95,7 @@ This supports "which events can this signed-in user access?" by querying GSI1, t
 7. Load seating state: `GetItem(EVENT#id, SEATING#STATE)`; resolve the active draft/current published revision.
 8. Load draft assignments: `Query(PK=EVENT#id, begins_with(SK, ASSIGNMENT#DRAFT#revisionId#))`.
 9. Load optimization run/proposal and import/export/revision metadata with direct `GetItem` calls or revision-prefix queries.
-10. Guest lookup: `GetItem(LOOKUP#sha256(secret), RECORD)`, then `GetItem(EVENT#id, GUEST_LOOKUP#guestId)` to check active pointer equality, `GetItem(EVENT#id, SEATING#STATE)`, current published revision, published assignment, guest and venue. Return only minimum published seat fields, never dietary, accessibility or private notes.
+10. Guest lookup: `GetItem(LOOKUP#sha256(secret), RECORD)`, then `GetItem(EVENT#id, GUEST_LOOKUP#guestId)` to check active pointer equality, `GetItem(EVENT#id, SEATING#STATE)`, current published revision, published assignment, guest and venue. Return the guest's minimum published seat fields plus sanitized public venue-object/table/chair geometry for the map; omit internal IDs, dietary/accessibility details and private notes.
 11. Owner invitation listing: `Query(PK=EVENT#id, begins_with(SK, GUEST_LOOKUP#))`; the settings record shares this prefix and is filtered by sort key.
 
 ## Implementation rules

@@ -64,7 +64,9 @@
         "venueName",
         "dimensions",
         "destination",
-        "entrances"
+        "entrances",
+        "objects",
+        "tables"
       ],
       "properties": {
         "venueName": {
@@ -96,47 +98,20 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "tableLabel",
-            "shape",
-            "position",
-            "dimensions",
-            "rotationDegrees"
+            "tableIndex",
+            "seatIndex"
           ],
           "properties": {
-            "tableLabel": {
-              "type": "string"
+            "tableIndex": {
+              "type": "integer",
+              "minimum": 0
             },
-            "shape": {
-              "enum": [
-                "round",
-                "rectangular",
-                "long",
-                "custom"
-              ]
-            },
-            "position": {
-              "$ref": "#/$defs/point"
-            },
-            "dimensions": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "width",
-                "height"
+            "seatIndex": {
+              "type": [
+                "integer",
+                "null"
               ],
-              "properties": {
-                "width": {
-                  "type": "number",
-                  "exclusiveMinimum": 0
-                },
-                "height": {
-                  "type": "number",
-                  "exclusiveMinimum": 0
-                }
-              }
-            },
-            "rotationDegrees": {
-              "type": "number"
+              "minimum": 0
             }
           }
         },
@@ -155,6 +130,101 @@
               },
               "position": {
                 "$ref": "#/$defs/point"
+              }
+            }
+          }
+        },
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "label",
+              "position",
+              "dimensions",
+              "rotationDegrees"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "stage",
+                  "mandap",
+                  "dance_floor",
+                  "entrance",
+                  "exit",
+                  "walkway",
+                  "pillar",
+                  "buffet",
+                  "service_area",
+                  "no_placement_zone",
+                  "decoration"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "position": {
+                "$ref": "#/$defs/point"
+              },
+              "dimensions": {
+                "$ref": "#/$defs/size"
+              },
+              "rotationDegrees": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "shape",
+              "position",
+              "dimensions",
+              "rotationDegrees",
+              "chairs"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "shape": {
+                "enum": [
+                  "round",
+                  "rectangular",
+                  "long",
+                  "custom"
+                ]
+              },
+              "position": {
+                "$ref": "#/$defs/point"
+              },
+              "dimensions": {
+                "$ref": "#/$defs/size"
+              },
+              "rotationDegrees": {
+                "type": "number"
+              },
+              "chairs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "position"
+                  ],
+                  "properties": {
+                    "position": {
+                      "$ref": "#/$defs/point"
+                    }
+                  }
+                }
               }
             }
           }
@@ -247,6 +317,24 @@
         },
         "y": {
           "type": "number"
+        }
+      }
+    },
+    "size": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height"
+      ],
+      "properties": {
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       }
     }

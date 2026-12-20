@@ -3,6 +3,10 @@
 **Infrastructure owner:** Mann. **Region:** `ap-south-1` (Mumbai).  
 **Operational approach during the hackathon:** Terraform remains the infrastructure-as-code record, but recent AWS console updates were performed manually to avoid slowing down the Phase 1 closeout. Refresh/reconcile Terraform state and configuration before the next apply.
 
+### Browser CORS origin allowlist
+
+The HTTP API CORS policy uses the Terraform input `web_allowed_origins`. The default allows only the two local Vite origins. Before hosting the React app on a real domain, set this input to the exact deployed origin (for example `https://seating.example.com`) plus any required development origin. Do not use wildcard origins. This is required for both owner API calls and guest lookup from phones scanning QR invitations.
+
 ## Current deployed baseline
 
 - Private, encrypted, versioned application S3 bucket with public access blocked.
@@ -85,7 +89,7 @@ The `shaadise-admin` profile previously used by Mann resolved to the AWS account
 
 ## Guest CSV ingestion (feature branch)
 
-The persistent-event-data feature branch adds a separate `shaadise-csv-ingestion` Node.js 26 Lambda using the same API build ZIP but a separate execution role. Its S3 notification watches only `events/*/imports/*/upload.csv` object-created PUTs. The application bucket CORS permits local development PUTs from `localhost:5173` and `127.0.0.1:5173`. The signed upload tag selects a 30-day lifecycle rule for current and noncurrent source CSV versions.
+The persistent-event-data feature branch adds a separate `shaadise-csv-ingestion` Node.js 26 Lambda using the same API build ZIP but a separate execution role. Its S3 notification watches only `events/*/imports/*/upload.csv` object-created PUTs. The application bucket CORS permits local development PUTs from `localhost:5173` and `127.0.0.1:5173`. The HTTP API CORS allowlist is configured separately with the exact-origin `web_allowed_origins` input; it defaults to those local origins and must include the deployed web app origin for phone-based QR lookups. The signed upload tag selects a 30-day lifecycle rule for current and noncurrent source CSV versions.
 
 The Node API role gets `s3:PutObject` and `s3:PutObjectTagging` only on import upload objects and `s3:GetObject` only on import result objects. The ingestion role gets DynamoDB GetItem/PutItem/Query/UpdateItem on the existing application table, S3 GetObject/GetObjectVersion only for upload objects, and S3 PutObject only for result objects. The API also uses `@aws-sdk/s3-request-presigner` to create 10-minute signed PUT URLs.
 
