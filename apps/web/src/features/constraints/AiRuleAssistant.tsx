@@ -4,7 +4,7 @@ import type { Guest } from "../../domain/guest";
 import type { Venue } from "../../domain/venue";
 import { useApiTarget } from "../../lib/apiTarget";
 import { ensureAwsEvent } from "../seating/optimizerClient";
-import { AiNotConnectedError, buildInterpretRequest, interpretInstruction, type CheckedCandidate, type ConversationTurn } from "./aiInterpret";
+import { AiNotConnectedError, MAX_CONTEXT_GUESTS, buildInterpretRequest, interpretInstruction, type CheckedCandidate, type ConversationTurn } from "./aiInterpret";
 
 /**
  * Interpret → Preview → Confirm. The AI only proposes rules; the user approves, edits or rejects each one, and only
@@ -29,6 +29,7 @@ export function AiRuleAssistant({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notConnected, setNotConnected] = useState(false);
+  const [contextNote, setContextNote] = useState<string | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -42,6 +43,8 @@ export function AiRuleAssistant({
         serverEventId = await ensureAwsEvent(api.request, { userSub: api.userSub, venueId: venue.id, name: venue.name });
       }
       const request = buildInterpretRequest(text, conversation, guests, venue);
+      const attending = guests.filter((g) => g.status === "active").length;
+      setContextNote(request.context.guests.length < attending ? `Sent the ${request.context.guests.length} of ${attending} guests most relevant to your words (the API accepts up to ${MAX_CONTEXT_GUESTS}). Name a family or group if the AI misses someone.` : null);
       const answer = await interpretInstruction(api.request, serverEventId, request, { eventId, guests, venue });
       const reply = answer.clarification ?? (answer.candidates.map((c) => c.interpretation).join(" ") || "No rule found in that instruction.");
       setConversation((turns) => [...turns, { role: "user" as const, text }, { role: "assistant" as const, text: reply }].slice(-10));
@@ -89,6 +92,8 @@ export function AiRuleAssistant({
       </form>
 
       {error && <p className={`notice ${notConnected ? "notice-warning" : "notice-error"}`} role="alert">{error}</p>}
+
+      {contextNote && <p className="muted small" role="status">{contextNote}</p>}
 
       {conversation.length > 0 && (
         <div className="ai-conversation" aria-label="Conversation with the AI">

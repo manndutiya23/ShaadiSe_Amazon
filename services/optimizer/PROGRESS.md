@@ -410,6 +410,17 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
   - Lambda log: `event=optimize outcome=completed`, request id `00162007-786b-439b-835e-f7c3cbae41d2`, 944 ms after a
     1537 ms cold start, 132 MB. Step Functions log: `ExecutionSucceeded`, no `TaskFailed`.
 
+- **Build and web check repaired for latest `main`** (2026-12-20, `5b94ec6`)
+  - The shared schema folder grew from 14 to 22 files. The build script and tests required exactly 14, so no zip could
+    be built from `main` (3 failed, 3 errors). The build now requires the three schemas the handler validates against
+    plus every schema that a packaged schema refers to with `$ref`; new unrelated schemas no longer break it.
+  - `tools/node_contract.mjs` follows the web app's `buildOptimizationRequest`, which now takes `constraints`. A new test
+    runs that path so the next change shows up in `pytest`.
+  - Evidence: `pytest` 270 passed; zip built (3,912,062 bytes) and its import check passed; emulator smoke test all
+    passed; `verify_workflow --csv` passed with 380 synthetic guests (venue now 596 seats).
+  - **Not redeployed.** The deployed function is the 2026-12-19 build. A new build differs because it carries the added
+    schemas; `app/` is unchanged, so no redeploy is needed.
+
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
 - Validation failures return HTTP 400 (the API contract defines the error body but not the status code).

@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
+from urllib.parse import urldefrag, urljoin
 
 OPTIMIZER_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = OPTIMIZER_DIR.parents[1]
@@ -45,8 +47,12 @@ FIXED_TIME = (1980, 1, 1, 0, 0, 0)  # the earliest time a zip can hold
 TEXT_SUFFIXES = {".py", ".json"}
 ZIPPED_LIMIT = 50 * 1024 * 1024  # AWS: direct upload limit for a zipped function package
 UNZIPPED_LIMIT = 250 * 1024 * 1024  # AWS: unzipped size limit (function + layers)
-EXPECTED_SCHEMAS = 14
-REQUIRED = ["app/handler.py", "app/main.py", "app/contract_schemas/optimization-request.schema.json",
+SCHEMA_PREFIX = "app/contract_schemas/"
+# The shared folder also holds schemas for other parts of the product and grows with them, so no count is fixed here.
+# The package must have the schemas the handler validates against, and everything any packaged schema refers to.
+REQUIRED = ["app/handler.py", "app/main.py",
+            *(f"{SCHEMA_PREFIX}{name}.schema.json"
+              for name in ("optimization-request", "optimization-result", "optimization-execution-input")),
             "fastapi/__init__.py", "mangum/__init__.py", "jsonschema/__init__.py"]
 FORBIDDEN_PREFIXES = ("tests/", "tools/", "scripts/", "uvicorn/", "pytest/", "bin/", ".venv/", "dist/", "app/tests/")
 FORBIDDEN_PARTS = ("__pycache__", ".env", ".pytest_cache")
@@ -114,11 +120,8 @@ def collect(site: Path) -> dict[str, bytes]:
             continue
         files[rel] = normalised(path)
 
-    schemas = sorted(SCHEMA_SRC.glob("*.schema.json"))
-    if len(schemas) != EXPECTED_SCHEMAS:
-        sys.exit(f"Expected {EXPECTED_SCHEMAS} canonical schemas in {SCHEMA_SRC}, found {len(schemas)}. Nothing was built.")
-    for path in schemas:
-        files[f"app/contract_schemas/{path.name}"] = normalised(path)
+    for path in sorted(SCHEMA_SRC.glob("*.schema.json")):
+        files[f"{SCHEMA_PREFIX}{path.name}"] = normalised(path)
     return files
 
 
@@ -133,14 +136,34 @@ def write_zip(files: dict[str, bytes], out: Path) -> None:
             archive.writestr(info, files[name], compresslevel=9)
 
 
+def missing_references(files: dict[str, bytes]) -> list[str]:
+    """Schema ids that a packaged schema points to with ``$ref`` but that are not in the package."""
+    schemas = [json.loads(data) for name, data in files.items() if name.startswith(SCHEMA_PREFIX)]
+    present = {schema["$id"] for schema in schemas if "$id" in schema}
+    wanted: set[str] = set()
+
+    def walk(node: object, base: str) -> None:
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and not ref.startswith("#"):
+                wanted.add(urldefrag(urljoin(base, ref)).url)
+            for value in node.values():
+                walk(value, base)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value, base)
+
+    for schema in schemas:
+        walk(schema, schema.get("$id", ""))
+    return sorted(wanted - present)
+
+
 def problems(files: dict[str, bytes]) -> list[str]:
     found = [f"missing {name}" for name in REQUIRED if name not in files]
     for name in files:
         if name.startswith(FORBIDDEN_PREFIXES) or any(part in name for part in FORBIDDEN_PARTS):
             found.append(f"must not be in the package: {name}")
-    schemas = [n for n in files if n.startswith("app/contract_schemas/")]
-    if len(schemas) != EXPECTED_SCHEMAS:
-        found.append(f"expected {EXPECTED_SCHEMAS} schemas, found {len(schemas)}")
+    found += [f"missing schema referred to by another schema: {uri}" for uri in missing_references(files)]
     return found
 
 

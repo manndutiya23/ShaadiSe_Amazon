@@ -5,6 +5,7 @@ import pytest
 from app.core.contracts import (
     ContractValidationError,
     loaded_schema_ids,
+    schema_info,
     validate_against,
     validate_request,
     validate_result,
@@ -14,9 +15,9 @@ from tests.conftest import SHARED_FIXTURES, load_json
 SCHEMA_BASE = "https://shaadise.dev/schemas/"
 
 
-def test_all_fourteen_canonical_schemas_load():
+def test_every_canonical_schema_loads():
     ids = loaded_schema_ids()
-    assert len(ids) == 14
+    assert len(ids) == schema_info().count  # one id per file, so none is lost or duplicated
     assert SCHEMA_BASE + "optimization-request.schema.json" in ids
     assert SCHEMA_BASE + "optimization-result.schema.json" in ids
 
