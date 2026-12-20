@@ -32,18 +32,27 @@ All ordinary event data uses `PK = EVENT#<eventId>`.
 
 | Record | PK | SK | Notes |
 |---|---|---|---|
-| Event metadata | `EVENT#<eventId>` | `METADATA` | `data` is canonical Event |
-| Membership | `EVENT#<eventId>` | `MEMBERSHIP#<cognitoSub>` | `data` is canonical EventMembership |
-| Guest | `EVENT#<eventId>` | `GUEST#<guestId>` | `data` is canonical Guest; `ageGroup` only |
-| Venue | `EVENT#<eventId>` | `VENUE#<venueId>` | `data` is canonical Venue |
-| Constraint | `EVENT#<eventId>` | `CONSTRAINT#<constraintId>` | `data` is canonical SeatingConstraint |
+| Event metadata (legacy, in use) | `EVENT#<eventId>` | `META` | Flattened EventRecord fields; do not migrate in this feature |
+| Coordinator membership (legacy, in use) | `EVENT#<eventId>` | `MEMBER#<cognitoSub>` | Flattened membership record; current authorization reads its `role` field |
+| Guest (new envelope) | `EVENT#<eventId>` | `GUEST#<guestId>` | `entityType=GUEST`; `data` is canonical Guest; `ageGroup` only |
+| Venue (new envelope) | `EVENT#<eventId>` | `VENUE#<venueId>` | `entityType=VENUE`; `data` is canonical Venue |
+| Constraint (new envelope) | `EVENT#<eventId>` | `CONSTRAINT#<constraintId>` | `entityType=SEATING_CONSTRAINT`; `data` is canonical SeatingConstraint |
+| Optimization run (legacy, in use) | `EVENT#<eventId>` | `OPTIMIZATION#<runId>` | Flattened workflow metadata; preserve existing shape |
+| Optimization proposal (legacy, in use) | `EVENT#<eventId>` | `PROPOSAL#<runId>` | Flattened proposal metadata/result; preserve existing shape |
 | Draft assignment | `EVENT#<eventId>` | `ASSIGNMENT#DRAFT#<guestId>` | `data` is canonical SeatingAssignment |
 | Revision metadata | `EVENT#<eventId>` | `REVISION#<zero-padded-number>#<revisionId>` | `data` is canonical PlanRevision; published revisions immutable |
 | Revision assignment | `EVENT#<eventId>` | `ASSIGNMENT#<revisionId>#<guestId>` | Use for smaller snapshots; large snapshots live in S3 |
-| Optimization run | `EVENT#<eventId>` | `OPTIMIZATION#<runId>` | Workflow metadata and snapshot/result keys |
 | Import | `EVENT#<eventId>` | `IMPORT#<importId>` | Status, row counts, error-report S3 key |
 | Export | `EVENT#<eventId>` | `EXPORT#<exportId>` | Status and file S3 key |
 | Idempotency | `EVENT#<eventId>` | `IDEMPOTENCY#<scope>#<key>` | TTL-backed request deduplication |
+
+### Existing production compatibility records
+
+The deployed event API creates Event metadata at `PK=EVENT#{eventId}`, `SK=META`, with fields such as `id`, `ownerCognitoSub`, `venueId`, `status`, `createdAt` and `updatedAt` stored directly on the DynamoDB item. It does not use `SK=METADATA` or nest the Event under `data`.
+
+Current coordinator authorization reads `PK=EVENT#{eventId}`, `SK=MEMBER#{cognitoSub}`; the role is read directly from that item. Existing optimization run and proposal items are also flattened. The new Guest, Venue and SeatingConstraint routes do not rewrite any of these items and do not migrate them.
+
+The canonical envelope is used only for the new domain records in this feature. Keep the different formats explicit in adapters and documentation until a separate, reviewed migration is designed.
 
 Guest invitation lookup is a separate partition:
 
@@ -53,31 +62,32 @@ Guest invitation lookup is a separate partition:
 
 Never store the raw guest lookup secret. Generate a high-entropy random secret, store its SHA-256 hash, and compare expiry in application code. DynamoDB TTL deletion is asynchronous; TTL is cleanup, not an authorization check.
 
-## GSI1 — memberships by user
+## GSI1 — canonical memberships (planned)
 
-Membership envelope items also carry:
+When the canonical membership-envelope model is implemented, membership items will also carry:
 
 - `GSI1PK = USER#<cognitoSub>`
 - `GSI1SK = EVENT#<eventId>`
 
-This supports "which events can this signed-in user access?" Query GSI1, then batch-get base membership records because the index uses `KEYS_ONLY` projection. Verify active membership on every protected operation. Store an owner membership row as well as coordinator memberships.
+This supports "which events can this signed-in user access?" by querying GSI1, then batch-getting base membership records because the index uses `KEYS_ONLY` projection. This GSI membership-listing pattern is not used by the current production coordinator authorization route, which reads the legacy `MEMBER#<cognitoSub>` item directly. A future membership migration must be separately reviewed and should store an owner membership row as well as coordinator memberships.
 
 ## Required queries
 
-1. Load one event: `GetItem(EVENT#id, METADATA)`.
-2. List a user's memberships: `Query(GSI1, USER#sub)`, then batch-get membership records.
-3. List event members: `Query(PK=EVENT#id, begins_with(SK, MEMBERSHIP#))`.
+1. Load a current production event: `GetItem(EVENT#id, META)`.
+2. Check a current coordinator membership: `GetItem(EVENT#id, MEMBER#cognitoSub)`.
+3. List a user's canonical memberships: `Query(GSI1, USER#sub)`, then batch-get membership records (planned membership-index pattern; not used by the current coordinator route).
 4. List guests: `Query(PK=EVENT#id, begins_with(SK, GUEST#))`, paginated.
 5. Load venue: `GetItem(EVENT#id, VENUE#venueId)`.
-6. List constraints: `Query(PK=EVENT#id, begins_with(SK, CONSTRAINT#))`.
+6. List constraints: `Query(PK=EVENT#id, begins_with(SK, CONSTRAINT#))`, paginated.
 7. Load draft assignments: `Query(PK=EVENT#id, begins_with(SK, ASSIGNMENT#DRAFT#))`.
-8. Load run/import/export/revision metadata with direct `GetItem` calls.
+8. Load optimization run/proposal and import/export/revision metadata with direct `GetItem` calls.
 9. Guest lookup: `GetItem(LOOKUP#hash, RECORD)`; return only minimum published seat fields, never dietary, accessibility or private notes.
 
 ## Implementation rules
 
 - This document defines storage keys, not new domain fields. Validate every `data` object against its canonical schema.
 - Derive event ID and Cognito subject from verified server context, never caller-supplied ownership or role values.
+- Preserve the legacy `META`, `MEMBER#`, `OPTIMIZATION#` and `PROPOSAL#` item formats; do not silently migrate them as part of new event-data features.
 - Query and paginate; do not use table scans for normal application paths.
 - Use conditional writes or transactions for membership, publish, lock and revision transitions.
 - Do not TTL events, guests, venues, assignments or published revisions.

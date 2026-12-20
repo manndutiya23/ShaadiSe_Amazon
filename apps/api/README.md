@@ -36,37 +36,55 @@ These routes and their in-memory run store are local C3 scaffolding only. They a
 
 ## Production AWS routes
 
-The following production routes are implemented in the Phase 1 branch and the updated Lambda ZIP is deployed to `shaadise-api` (19 Dec 2026). API Gateway `GET /health` returned HTTP 200. The protected event/optimization routes and live AWS persistence are implemented but still need the first real Cognito-authenticated end-to-end acceptance run.
+The production Lambda handler in `src/lambda.ts` uses `src/aws-app.ts`, not the local in-memory app. API Gateway's Cognito JWT authorizer validates the bearer token. The original API Gateway event is available to Hono routes, which derive the caller's `sub` from the verified JWT and resolve event ownership or coordinator membership in DynamoDB.
 
-The Lambda handler in `src/lambda.ts` uses `src/aws-app.ts`, not the local in-memory app. API Gateway's Cognito JWT authorizer validates the bearer token. The original API Gateway event is available to Hono routes, which read the verified `sub` claim and enforce event ownership or coordinator membership.
+### Existing deployed event and optimization routes
 
-Current production routes:
+These routes are deployed to `shaadise-api` from the Phase 1 release:
 
-- `PUT /events/{eventId}` — owner creates an event record. The owner Cognito subject is taken from the verified JWT, never from the request body. Repeating the same create request is safe.
-- `GET /events/{eventId}` — owner/coordinator reads the event record.
-- `POST /events/{eventId}/optimizations` — validates the OptimizationRequest, checks event ownership/venue identity, writes an immutable versioned snapshot to S3, records the run in DynamoDB, and starts the Step Functions state machine. Returns `202 Accepted`.
-- `GET /events/{eventId}/optimizations/{runId}` — describes the Step Functions execution. When it succeeds, the API reads the exact S3 snapshot version, verifies its checksum, validates result identity and assignment invariants, and persists the proposal in DynamoDB before returning it.
+- `PUT /events/{eventId}` — owner creates an event record. The owner Cognito subject is taken from the verified JWT, never the request body. Repeating the same create request is safe.
+- `GET /events/{eventId}` — owner/coordinator reads event metadata.
+- `POST /events/{eventId}/optimizations` — validates the OptimizationRequest, checks event ownership and venue identity, writes a versioned snapshot to S3, records the run in DynamoDB, and starts Step Functions. Returns `202 Accepted`.
+- `GET /events/{eventId}/optimizations/{runId}` — polls Step Functions. On success, the API reads the exact S3 snapshot version, verifies its checksum, validates the optimizer result and assignment invariants, and persists the proposal.
 
-DynamoDB access patterns used by this slice:
+A real 10-guest Cognito → API Gateway → Node API → DynamoDB/S3 → Step Functions → Python optimizer flow completed on 19 Dec 2026. The proposal contained 10 assigned guests, 0 unassigned guests and 0 violations. This acceptance evidence applies to the event/optimization slice; it does not mean the new guest, venue or constraint routes have been deployed.
 
-- Event metadata: `PK=EVENT#{eventId}`, `SK=META`.
-- Coordinator membership lookup: `PK=EVENT#{eventId}`, `SK=MEMBER#{cognitoSub}`, with `role=coordinator`.
-- Optimization run: `PK=EVENT#{eventId}`, `SK=OPTIMIZATION#{runId}`.
-- Proposal: `PK=EVENT#{eventId}`, `SK=PROPOSAL#{runId}`.
+### Persistent event-data routes on this feature branch
 
-S3 optimization snapshots use `events/{eventId}/snapshots/{runId}.json`. The API records the S3 VersionId and SHA-256 in the Step Functions input so the optimizer reads the exact immutable version.
+This feature branch adds the following AWS-backed routes. They are not deployed to AWS by this change:
 
-Required Lambda environment variables:
+- `GET /events/{eventId}/guests?limit=50&cursor=...` — owner/coordinator lists guests. Pages contain up to 100 guests and return an opaque `nextCursor`.
+- `POST /events/{eventId}/guests` — owner creates a guest. The API generates the guest ID, event ID and timestamps; numeric age and undeclared fields are rejected.
+- `PATCH /events/{eventId}/guests/{guestId}` — owner updates a guest with an optimistic `updatedAt` condition.
+- `DELETE /events/{eventId}/guests/{guestId}` — owner cancels a guest by setting its canonical status to `cancelled`; it does not physically delete the record. This preserves references from existing relationships and seating history.
+- `GET /events/{eventId}/venue` — owner/coordinator reads the event venue.
+- `PUT /events/{eventId}/venue` — owner/coordinator creates or updates venue geometry in metres. A new venue starts at geometryVersion 1; each update must submit the next version. DynamoDB conditionally writes only if the previous version still matches, preventing stale overwrites. Objects referenced by existing constraints cannot be removed.
+- `GET /events/{eventId}/constraints` — owner/coordinator lists all event constraints.
+- `POST /events/{eventId}/constraints` — owner/coordinator creates a constraint after checking guest and venue-object references.
+- `PATCH /events/{eventId}/constraints/{constraintId}` — owner/coordinator updates a constraint using an optimistic `updatedAt` condition.
+
+Guest, venue and constraint writes validate the canonical schema fields and nested structures in `packages/contracts/schemas/`. Guest references are checked within the same event. Constraint priorities are `must`, `prefer` or `low`; supported statuses are `pending_approval`, `active`, `rejected` and `disabled`. An AI-sourced constraint cannot be created as active. A user must explicitly change its status through PATCH to approve it.
+
+### DynamoDB compatibility and IAM
+
+The existing event and optimization records are intentionally not migrated by this feature:
+
+- Event metadata remains the legacy flattened record at `PK=EVENT#{eventId}`, `SK=META`.
+- Existing coordinator membership reads remain at `PK=EVENT#{eventId}`, `SK=MEMBER#{cognitoSub}`.
+- New Guest, Venue and SeatingConstraint records use `PK=EVENT#{eventId}`, their respective sort-key prefixes, and a `data` field containing the canonical domain object.
+- Existing OptimizationRun and OptimizationProposal records retain their current flattened shapes and sort keys.
+
+The Terraform feature-branch change adds only `dynamodb:Query` and `dynamodb:DeleteItem` to the API Lambda's policy, still scoped to the existing application table. Do not apply Terraform or deploy this feature until the branch has been reviewed and the consolidated tests/build have passed.
+
+Required Lambda environment variables remain:
 
 - `SHAADISE_TABLE_NAME`
 - `SHAADISE_BUCKET_NAME`
 - `SHAADISE_OPTIMIZATION_STATE_MACHINE_ARN`
 
-The Terraform change scopes the API Lambda role to GetItem/PutItem on the application table, GetObject/PutObject/GetObjectVersion on the event snapshot namespace, and StartExecution/DescribeExecution for the optimization state machine. The team reports that the matching IAM permissions and required environment variables have been applied through the AWS Console; confirm them during the first authenticated request and reconcile console changes with Terraform before any subsequent apply.
+S3 optimization snapshots use `events/{eventId}/snapshots/{runId}.json`. The API records the S3 VersionId and SHA-256 so the optimizer reads the exact immutable snapshot version.
 
-**Current boundary:** the production orchestration slice is implemented and deployed, but its protected live path has not yet been exercised end-to-end. Guest/venue CRUD beyond the event metadata route, CSV ingestion, coordinator invitation/revocation, manual seating edits, publishing, exports and Bedrock routes remain separate work.
-
-The deployed API's public health route was checked on 19 Dec 2026 and returned HTTP 200. The root workspace passed `npm ci`, typecheck and production build; 22 API tests passed. See `docs/AWS_PHASE1_HANDOFF.md` for the package SHA-256, current evidence and remaining acceptance test.
+**Scope boundary:** this feature adds persistent guests, venue geometry and constraints only. CSV ingestion, coordinator invitations/revocation, draft/manual seating edits, publish/revisions/rollback, QR lookup, exports and Bedrock routes remain later work.
 
 ## Request tracing and errors
 

@@ -1,9 +1,13 @@
 import { createApp } from "./app.js";
+import { createAwsEventDataDependencies } from "./aws/aws-event-data-adapters.js";
 import { createAwsOptimizationDependencies } from "./aws/aws-optimization-adapters.js";
+import { registerAwsEventDataRoutes } from "./routes/aws-event-data.js";
 import { registerAwsOptimizationRoutes } from "./routes/aws-optimizations.js";
 
-// This is the production API composition. API Gateway validates Cognito JWTs;
-// the Hono routes use the verified claims to enforce event ownership/membership.
+// Production API composition. API Gateway verifies Cognito JWTs; each router
+// uses the validated claims to enforce event ownership and coordinator access.
+// The local C3 app remains separate and continues to use in-memory adapters.
 export const awsApp = createApp((api) => {
+  registerAwsEventDataRoutes(api, createAwsEventDataDependencies());
   registerAwsOptimizationRoutes(api, createAwsOptimizationDependencies());
 });
