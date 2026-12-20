@@ -55,11 +55,14 @@ export function AppShell({ active, onNavigate, children }: AppShellProps) {
             <h1 className="event-name">{demoEvent.name}</h1>
           </div>
           <div className="header-meta">
-            <span className="pill pill-muted" title="Guest and venue data are synthetic and stored in this browser; seating is calculated by the local Node and Python services">
+            <span
+              className="pill pill-muted"
+              title={`Guest and venue data are synthetic and stored in this browser; seating is calculated by ${api.mode === "aws" ? "the deployed AWS workflow (API Gateway, Step Functions, optimizer Lambda)" : "the local Node and Python services"}`}
+            >
               Synthetic data · {api.mode === "aws" ? (api.signedInAs ? "AWS API, signed in" : "AWS API, not signed in") : "local services"}
             </span>
-            <span className="avatar" aria-label="Signed-in owner (demo)">
-              LA
+            <span className="avatar" aria-label={api.signedInAs ? `Signed in as ${api.signedInAs}` : "Demo owner (not signed in)"} title={api.signedInAs ?? "Demo owner (not signed in)"}>
+              {api.signedInAs ? api.signedInAs.slice(0, 2).toUpperCase() : "LA"}
             </span>
           </div>
         </header>

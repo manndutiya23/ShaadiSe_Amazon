@@ -95,7 +95,7 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
         <div className="seating-progress panel" role="status" aria-live="polite">
           <span className="spinner" aria-hidden="true" />
           <div>
-            <strong>{status === "submitting" ? "Sending request to the local API…" : "Python optimizer is calculating the seating proposal…"}</strong>
+            <strong>{status === "submitting" ? (target.mode === "aws" ? "Sending the request to the AWS API…" : "Sending the request to the local API…") : (target.mode === "aws" ? "Step Functions is running the optimizer Lambda…" : "The Python optimizer is calculating the seating proposal…")}</strong>
             <p className="muted small">The result will appear here automatically when the run completes.</p>
           </div>
         </div>
@@ -181,7 +181,7 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
 
       {!result && status === "idle" && (
         <section className="panel seating-empty">
-          <p className="eyebrow">Ready for a local run</p>
+          <p className="eyebrow">{target.mode === "aws" ? "Ready for an AWS run" : "Ready for a local run"}</p>
           <h3>Turn this guest list and venue into a seating proposal.</h3>
           <p className="muted">
             The optimizer uses guest profiles, venue geometry and the seating rules above. After it runs you can move,

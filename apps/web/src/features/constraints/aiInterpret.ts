@@ -62,13 +62,45 @@ const PRIORITIES: ConstraintPriority[] = ["must", "prefer", "low"];
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const strings = (v: unknown, max = 20): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string" && s.trim().length > 0).map((s) => s.slice(0, 300)).slice(0, max) : []);
 
+/** The API accepts at most this many guests of context (apps/api/src/routes/ai-interpretation.ts). */
+export const MAX_CONTEXT_GUESTS = 150;
+
+const words = (text: string) => new Set(text.toLowerCase().normalize("NFKD").split(/[^a-z0-9]+/).filter((w) => w.length >= 3));
+const familyWords = (familyGroupId: string) => familyGroupId.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3 && w !== "family");
+
+/**
+ * Picks the guests the instruction is most likely about, so a large wedding still fits the API's limit:
+ * 1. guests whose name or family is mentioned, 2. groups the words point to (elderly, children, VIP),
+ * 3. one guest per remaining family so other families can still be named. Never more than MAX_CONTEXT_GUESTS.
+ */
+export function selectContextGuests(text: string, guests: Guest[]): Guest[] {
+  const active = guests.filter((g) => g.status === "active");
+  if (active.length <= MAX_CONTEXT_GUESTS) return active;
+  const said = words(text);
+  const mentioned = (g: Guest) => familyWords(g.familyGroupId).some((w) => said.has(w)) || g.fullName.toLowerCase().split(/\s+/).some((w) => w.length >= 3 && said.has(w));
+  const wantsElderly = [...said].some((w) => /^(elder|older|old|senior|grand|aged)/.test(w));
+  const wantsChildren = [...said].some((w) => /^(child|kid|baby|babies|toddler)/.test(w));
+  const wantsVip = said.has("vip") || said.has("vips") || said.has("important");
+  const picked = new Map<string, Guest>();
+  const add = (list: Guest[]) => { for (const g of list) { if (picked.size >= MAX_CONTEXT_GUESTS) return; picked.set(g.id, g); } };
+  add(active.filter(mentioned));
+  if (wantsElderly) add(active.filter((g) => g.ageGroup === "elderly"));
+  if (wantsChildren) add(active.filter((g) => g.ageGroup === "child"));
+  if (wantsVip) add(active.filter((g) => g.isVip));
+  const families = new Set([...picked.values()].map((g) => g.familyGroupId));
+  add(active.filter((g) => !families.has(g.familyGroupId) && (families.add(g.familyGroupId), true)));
+  return [...picked.values()];
+}
+
 export function buildInterpretRequest(instruction: string, conversation: ConversationTurn[], guests: Guest[], venue: Venue | null): InterpretRequest {
+  const turns = conversation.slice(-10);
+  const contextGuests = selectContextGuests([instruction, ...turns.map((t) => t.text)].join(" "), guests);
   return {
     instruction: instruction.trim().slice(0, 1000),
-    conversation: conversation.slice(-10),
+    conversation: turns,
     context: {
-      guests: guests.filter((g) => g.status === "active").map((g) => ({ id: g.id, fullName: g.fullName, familyGroupId: g.familyGroupId, ageGroup: g.ageGroup, ...(g.isVip ? { isVip: true } : {}) })),
-      venueObjects: (venue?.objects ?? []).filter((o) => o.type !== "decoration").map((o) => ({ id: o.id, type: o.type, ...(o.label ? { label: o.label } : {}) })),
+      guests: contextGuests.map((g) => ({ id: g.id, fullName: g.fullName, familyGroupId: g.familyGroupId, ageGroup: g.ageGroup, ...(g.isVip ? { isVip: true } : {}) })),
+      venueObjects: (venue?.objects ?? []).filter((o) => o.type !== "decoration").slice(0, 100).map((o) => ({ id: o.id, type: o.type, ...(o.label ? { label: o.label } : {}) })),
     },
   };
 }
