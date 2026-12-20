@@ -6,6 +6,7 @@ import {
   GetCommand,
   QueryCommand,
   PutCommand,
+  TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
 import {
   GetObjectCommand,
@@ -28,6 +29,13 @@ import type {
 
 function isConditionalCheckFailure(error: unknown): boolean {
   return error instanceof Error && error.name === "ConditionalCheckFailedException";
+}
+
+function isConditionalTransactionFailure(error: unknown): boolean {
+  if (isConditionalCheckFailure(error)) return true;
+  if (!(error instanceof Error) || error.name !== "TransactionCanceledException") return false;
+  const reasons = (error as Error & { CancellationReasons?: Array<{ Code?: string }> }).CancellationReasons;
+  return reasons?.some((reason) => reason.Code === "ConditionalCheckFailed") ?? false;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,7 +88,60 @@ export function createAwsOptimizationDependencies(): AwsOptimizationDependencies
     stateMachineArn,
     store: {
       getEvent: (eventId) => getItem<EventRecord>(`EVENT#${eventId}`, "META"),
-      putEvent: (event) => putItem(event as unknown as Record<string, unknown>, true),
+      putEvent: async (event) => {
+        if (!tableName) throw new Error("SHAADISE_TABLE_NAME is not configured.");
+        const ownerIndex = {
+          PK: `USER#${event.ownerCognitoSub}`,
+          SK: `EVENT#${event.id}`,
+          entityType: "USER_EVENT",
+          cognitoSub: event.ownerCognitoSub,
+          eventId: event.id,
+          role: "owner",
+          status: "active",
+          membershipPK: event.PK,
+          membershipSK: event.SK,
+          updatedAt: event.updatedAt,
+        };
+        const existing = await getItem<EventRecord>(`EVENT#${event.id}`, "META");
+        if (existing) {
+          if (existing.ownerCognitoSub !== event.ownerCognitoSub) return false;
+          // Backfill discovery for events created before this index was introduced.
+          try {
+            await documentClient.send(new PutCommand({
+              TableName: tableName,
+              Item: ownerIndex,
+              ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+            }));
+          } catch (error) {
+            if (!isConditionalCheckFailure(error)) throw error;
+          }
+          return true;
+        }
+        try {
+          await documentClient.send(new TransactWriteCommand({
+            TransactItems: [
+              {
+                Put: {
+                  TableName: tableName,
+                  Item: event as never,
+                  ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+                },
+              },
+              {
+                Put: {
+                  TableName: tableName,
+                  Item: ownerIndex,
+                  ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+                },
+              },
+            ],
+          }));
+          return true;
+        } catch (error) {
+          if (isConditionalTransactionFailure(error)) return false;
+          throw error;
+        }
+      },
       getMembership: async (eventId, cognitoSub) => {
         const member = await getItem<{ role?: string; status?: string }>(
           `EVENT#${eventId}`,
