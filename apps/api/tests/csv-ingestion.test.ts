@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseGuestCsv } from "../src/csv-ingestion.js";
+import { normaliseGuestValue, parseGuestCsv } from "../src/csv-ingestion.js";
 
 test("CSV parser handles quoted commas, escaped quotes and CRLF rows", () => {
   const rows = parseGuestCsv(
@@ -35,4 +35,12 @@ test("CSV parser supports embedded newlines in quoted cells", () => {
 test("CSV parser rejects malformed quotes and junk after a closing quote", () => {
   assert.throws(() => parseGuestCsv('Name,Notes\nAarav,"missing end\n'), /MALFORMED_CSV/);
   assert.throws(() => parseGuestCsv('Name,Notes\nAarav,"valid"junk\n'), /MALFORMED_CSV/);
+});
+
+
+test("guest matching normalization preserves Indian-language names and combining marks", () => {
+  assert.equal(normaliseGuestValue("मीरा शर्मा"), "मीरा शर्मा");
+  assert.equal(normaliseGuestValue("કાવ્યા પટેલ"), "કાવ્યા પટેલ");
+  assert.equal(normaliseGuestValue("  AARAV   SHARMA  "), "aarav sharma");
+  assert.equal(normaliseGuestValue("Cafe\\u0301"), "café");
 });
