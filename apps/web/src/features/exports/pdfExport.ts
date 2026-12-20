@@ -97,5 +97,10 @@ export async function canvasesToPdf(pages: HTMLCanvasElement[]): Promise<Blob> {
     "%%EOF",
   ].join("\n") + "\n";
   parts.push(ascii(xref));
-  return new Blob([join(parts)], { type: "application/pdf" });
+
+  // BlobPart requires an ArrayBuffer; Uint8Array's buffer may be ArrayBufferLike.
+  const pdfBytes = join(parts);
+  const pdfBuffer = new ArrayBuffer(pdfBytes.byteLength);
+  new Uint8Array(pdfBuffer).set(pdfBytes);
+  return new Blob([pdfBuffer], { type: "application/pdf" });
 }
