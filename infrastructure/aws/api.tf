@@ -59,7 +59,7 @@ data "aws_iam_policy_document" "api_application_access" {
   statement {
     sid       = "ReadGeneratedExports"
     effect    = "Allow"
-    actions   = ["s3:GetObject"]
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
     resources = ["${aws_s3_bucket.application.arn}/events/*/exports/*"]
   }
 
