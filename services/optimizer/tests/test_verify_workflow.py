@@ -1,6 +1,8 @@
 """The verification tool must fail on wrong answers, or its PASS means nothing."""
 
 import copy
+import json
+import shutil
 
 import pytest
 
@@ -94,7 +96,6 @@ def test_a_broken_must_rule_without_a_violation_is_reported(pair, kind):
 
 
 def test_the_saved_pair_check_accepts_a_wrapped_workflow_output(tmp_path, pair, capsys):
-    import json
 
     (tmp_path / "request.json").write_bytes(verify.serialize(pair[0]))
     (tmp_path / "output.json").write_text(json.dumps({"result": pair[1]}), encoding="utf-8")
@@ -105,7 +106,6 @@ def test_the_saved_pair_check_accepts_a_wrapped_workflow_output(tmp_path, pair, 
 
 def test_prepare_writes_a_snapshot_the_handler_accepts(tmp_path, monkeypatch):
     import io
-    import json
 
     from app import handler as lambda_handler
 
@@ -126,7 +126,6 @@ def test_prepare_writes_a_snapshot_the_handler_accepts(tmp_path, monkeypatch):
 
 def test_the_committed_known_good_result_still_matches():
     """examples/ is what the team compares a real run against. Regenerate it only for an intended change."""
-    import json
 
     root = verify.OPTIMIZER
     request = json.loads((root / "tests" / "fixtures" / "optimization-request.valid.json").read_text(encoding="utf-8"))
@@ -135,3 +134,24 @@ def test_the_committed_known_good_result_still_matches():
 
     assert verify.find_problems(request, expected) == []
     assert {**result, "generatedAt": ""} == {**expected, "generatedAt": ""}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
+def test_the_web_app_builds_a_request_the_handler_accepts(tmp_path):
+    """Runs the web app's own CSV import and request builder, so a change to their signatures shows up here."""
+    csv = tmp_path / "guests.csv"
+    csv.write_text(
+        "Full name,Age group,Family group,Relationship to couple,Dietary preference\n"
+        "Asha Test,adult,test-family,Bride's aunts and uncles,vegetarian\n"
+        "Ravi Test,child,test-family,Bride's aunts and uncles,vegetarian\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "request.json"
+
+    built = verify._node("build", str(csv), str(out))
+
+    assert built.returncode == 0, built.stderr
+    request = json.loads(out.read_text(encoding="utf-8"))
+    result, _ = verify.invoke_like_workflow(request)
+    assert verify.find_problems(request, result) == []
+    assert result["metrics"]["assignedCount"] == 2

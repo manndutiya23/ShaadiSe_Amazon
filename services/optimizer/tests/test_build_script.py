@@ -14,10 +14,7 @@ spec.loader.exec_module(build)
 
 
 def good_files():
-    files = {name: b"x" for name in build.REQUIRED}
-    for i in range(build.EXPECTED_SCHEMAS - 1):  # REQUIRED already holds one schema
-        files[f"app/contract_schemas/s{i}.schema.json"] = b"{}"
-    return files
+    return {name: b"{}" if name.startswith(build.SCHEMA_PREFIX) else b"x" for name in build.REQUIRED}
 
 
 # --- text normalisation ----------------------------------------------------------------------------------------------
@@ -93,7 +90,8 @@ def test_all_canonical_schemas_are_copied_from_the_shared_folder(collected):
     shared = sorted(p.name for p in build.SCHEMA_SRC.glob("*.schema.json"))
     packed = sorted(n.split("/")[-1] for n in collected if n.startswith("app/contract_schemas/"))
 
-    assert packed == shared and len(shared) == build.EXPECTED_SCHEMAS
+    assert packed == shared
+    assert build.missing_references(collected) == []
     for name in shared:  # byte-for-byte the canonical content (after LF normalisation), no edits
         assert collected[f"app/contract_schemas/{name}"] == (build.SCHEMA_SRC / name).read_bytes().replace(b"\r\n", b"\n")
 
@@ -108,7 +106,8 @@ def test_a_stale_local_schema_copy_is_ignored_in_favour_of_the_canonical_files(t
     files = build.collect(tmp_path / "empty-site")
 
     assert "app/contract_schemas/stale.schema.json" not in files
-    assert "app/handler.py" in files and len([n for n in files if n.startswith("app/contract_schemas/")]) == 14
+    packed = [n for n in files if n.startswith("app/contract_schemas/")]
+    assert "app/handler.py" in files and len(packed) == len(list(build.SCHEMA_SRC.glob("*.schema.json")))
 
 
 # --- package checks --------------------------------------------------------------------------------------------------
@@ -136,11 +135,21 @@ def test_files_that_must_not_ship_are_reported(name):
     assert any(name in p for p in build.problems(files))
 
 
-def test_wrong_schema_count_is_reported():
-    files = good_files()
-    del files["app/contract_schemas/s0.schema.json"]
+def test_a_schema_that_another_schema_refers_to_must_be_packaged(collected):
+    del collected["app/contract_schemas/chair.schema.json"]
 
-    assert any("schemas" in p for p in build.problems(files))
+    assert build.missing_references(collected) == ["https://shaadise.dev/schemas/chair.schema.json"]
+
+
+def test_a_relative_reference_is_resolved_against_the_schema_id():
+    files = good_files()
+    files["app/contract_schemas/a.schema.json"] = (
+        b'{"$id": "https://shaadise.dev/schemas/a.schema.json", "items": [{"$ref": "gone.schema.json#/x"}, {"$ref": "#/y"}]}'
+    )
+
+    assert build.problems(files) == [
+        "missing schema referred to by another schema: https://shaadise.dev/schemas/gone.schema.json"
+    ]
 
 
 # --- the dependency lock -----------------------------------------------------------------------------------------------
