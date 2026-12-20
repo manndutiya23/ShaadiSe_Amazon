@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "test": "tsx --test tests/ai-interpretation.test.ts tests/app.test.ts tests/optimizations.test.ts tests/aws-optimizations.test.ts tests/aws-event-data.test.ts tests/aws-imports.test.ts tests/csv-ingestion.test.ts tests/aws-seating.test.ts tests/aws-guest-lookup.test.ts tests/aws-exports.test.ts",
+    "test": "tsx --test tests/aws-members.test.ts tests/ai-interpretation.test.ts tests/app.test.ts tests/optimizations.test.ts tests/aws-optimizations.test.ts tests/aws-event-data.test.ts tests/aws-imports.test.ts tests/csv-ingestion.test.ts tests/aws-seating.test.ts tests/aws-guest-lookup.test.ts tests/aws-exports.test.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
@@ -17,7 +17,8 @@
     "@aws-sdk/lib-dynamodb": "3.1192.0",
     "@aws-sdk/client-s3": "3.1192.0",
     "@aws-sdk/client-sfn": "3.1192.0",
-    "@aws-sdk/s3-request-presigner": "3.1192.0"
+    "@aws-sdk/s3-request-presigner": "3.1192.0",
+    "@aws-sdk/client-cognito-identity-provider": "3.1192.0"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

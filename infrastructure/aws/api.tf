@@ -76,6 +76,12 @@ data "aws_iam_policy_document" "api_application_access" {
     actions   = ["states:DescribeExecution"]
     resources = ["${replace(aws_sfn_state_machine.optimization.arn, ":stateMachine:", ":execution:")}:*"]
   }
+  statement {
+    sid    = "ManageCoordinatorInvitations"
+    effect = "Allow"
+    actions = ["cognito-idp:AdminCreateUser", "cognito-idp:AdminGetUser"]
+    resources = [aws_cognito_user_pool.owners.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "api_application_access" {
