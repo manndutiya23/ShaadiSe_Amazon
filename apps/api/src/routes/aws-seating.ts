@@ -14,7 +14,7 @@ type Venue = JsonRecord & { id: string; eventId: string; geometryVersion: number
 type Assignment = { guestId: string; tableId: string; chairId?: string; locked: boolean; source: "optimizer" | "manual" | "imported" };
 type Locks = { familyGroupIds: string[]; tableIds: string[] };
 type Revision = {
-  id: string; eventId: string; revisionNumber: number; status: "draft" | "review" | "publishing" | "published" | "superseded";
+  id: string; eventId: string; revisionNumber: number; status: "draft" | "review" | "publishing" | "published" | "superseded" | "abandoned";
   venueGeometryVersion: number; createdByCognitoSub: string; createdAt: string; assignmentCount: number;
   version: number; locks: Locks; sourceOptimizationRunId?: string; basedOnRevisionId?: string;
   publishedAt?: string; warningsAcknowledgedAt?: string; warningsAcknowledgedByCognitoSub?: string;
@@ -347,43 +347,92 @@ export function registerAwsSeatingRoutes(api: Hono<AppEnv>, deps: AwsSeatingDepe
     if (isResponse(auth)) return auth;
     if (auth.event.status === "archived") return error(context, 409, "EVENT_ARCHIVED", "Archived events cannot create seating drafts.");
     const body: unknown = await context.req.json().catch(() => null);
-    if (!isRecord(body) || !onlyKeys(body, ["optimizationRunId"]) ||
-      (body.optimizationRunId !== undefined && !isUuid(body.optimizationRunId))) {
-      return error(context, 400, "VALIDATION_ERROR", "Provide an optional valid optimizationRunId.");
+    if (!isRecord(body) || !onlyKeys(body, ["optimizationRunId", "replaceDraftRevisionId", "expectedDraftVersion"]) ||
+      (body.optimizationRunId !== undefined && !isUuid(body.optimizationRunId)) ||
+      (body.replaceDraftRevisionId !== undefined && !isUuid(body.replaceDraftRevisionId)) ||
+      (body.expectedDraftVersion !== undefined && (!Number.isInteger(body.expectedDraftVersion) || Number(body.expectedDraftVersion) < 1)) ||
+      ((body.replaceDraftRevisionId === undefined) !== (body.expectedDraftVersion === undefined)) ||
+      (body.replaceDraftRevisionId !== undefined && body.optimizationRunId === undefined)) {
+      return error(context, 400, "VALIDATION_ERROR", "Provide an optional optimizationRunId; replacing a draft also requires its revision ID and expected version.");
     }
 
     const venue = await loadVenue(deps, eventId, auth.event.venueId);
     if (!venue) return error(context, 404, "VENUE_NOT_FOUND", "Save the event venue before creating a seating draft.");
     const state = await readState(deps, eventId);
+    let replacedDraft: { revision: Revision; key: string } | null = null;
     if (state?.activeDraftRevisionId) {
+      if (!state.activeDraftRevisionKey) return error(context, 409, "SEATING_STATE_INCONSISTENT", "The active draft pointer is incomplete.");
       const active = await readRevision(deps, eventId, state.activeDraftRevisionKey);
-      if (body.optimizationRunId && active?.revision.sourceOptimizationRunId === body.optimizationRunId) {
+      if (!active || active.revision.id !== state.activeDraftRevisionId) {
+        return error(context, 409, "SEATING_STATE_INCONSISTENT", "The active seating draft pointer is invalid.");
+      }
+      if (body.optimizationRunId && active.revision.sourceOptimizationRunId === body.optimizationRunId &&
+        body.replaceDraftRevisionId === undefined) {
         const [assignments, guests] = await Promise.all([
           readAssignments(deps, eventId, active.revision.id, true), loadGuests(deps, eventId),
         ]);
         return context.json(publicDraft(active.revision, assignments, guests));
       }
-      return error(context, 409, "ACTIVE_DRAFT_EXISTS", "An editable seating draft already exists. Finish, reopen or explicitly replace it before creating another.");
+      if (body.replaceDraftRevisionId !== active.revision.id || body.expectedDraftVersion !== active.revision.version ||
+        !["draft", "review"].includes(active.revision.status)) {
+        return error(context, 409, "ACTIVE_DRAFT_EXISTS", "An active draft exists. Supply its exact revision ID and version to replace it with this optimizer proposal.");
+      }
+      replacedDraft = active;
+    } else if (body.replaceDraftRevisionId !== undefined) {
+      return error(context, 409, "DRAFT_REPLACEMENT_NOT_FOUND", "There is no active draft to replace.");
     }
 
     let sourceAssignments: Assignment[] = [];
     let sourceOptimizationRunId: string | undefined;
     let basedOnRevisionId: string | undefined;
+    let sourceLocks: Locks = { familyGroupIds: [], tableIds: [] };
+    let publishedSource: Revision | null = null;
+    if (replacedDraft) {
+      sourceLocks = {
+        familyGroupIds: [...replacedDraft.revision.locks.familyGroupIds],
+        tableIds: [...replacedDraft.revision.locks.tableIds],
+      };
+      basedOnRevisionId = replacedDraft.revision.id;
+    } else if (state?.currentPublishedRevisionKey && state.currentPublishedRevisionId) {
+      const published = await readRevision(deps, eventId, state.currentPublishedRevisionKey);
+      if (!published || published.revision.id !== state.currentPublishedRevisionId || published.revision.status !== "published") {
+        return error(context, 409, "PUBLISHED_STATE_INCONSISTENT", "The current published revision pointer is invalid.");
+      }
+      publishedSource = published.revision;
+      sourceLocks = {
+        familyGroupIds: [...published.revision.locks.familyGroupIds],
+        tableIds: [...published.revision.locks.tableIds],
+      };
+      basedOnRevisionId = published.revision.id;
+    }
     if (body.optimizationRunId) {
       const proposal = await deps.getItem<JsonRecord>(`EVENT#${eventId}`, `PROPOSAL#${body.optimizationRunId}`);
       if (!proposal || proposal.eventId !== eventId || !isRecord(proposal.result) ||
         proposal.result.status !== "completed" || !Array.isArray(proposal.result.assignments)) {
         return error(context, 404, "OPTIMIZATION_PROPOSAL_NOT_FOUND", "A completed optimizer proposal for this event was not found.");
       }
+      const baseStatus = proposal.basedOnSeatingStatus;
+      if (baseStatus === "empty") {
+        if (replacedDraft || state?.activeDraftRevisionId || state?.currentPublishedRevisionId) {
+          return error(context, 409, "OPTIMIZER_PROPOSAL_STALE", "The event seating state changed after this optimizer run. Run optimization again against the current seating state.");
+        }
+      } else if (baseStatus === "draft" || baseStatus === "review") {
+        if (!replacedDraft || replacedDraft.revision.id !== proposal.basedOnSeatingRevisionId ||
+          replacedDraft.revision.version !== proposal.basedOnSeatingRevisionVersion) {
+          return error(context, 409, "OPTIMIZER_PROPOSAL_STALE", "The draft changed after this optimizer run. Refresh the draft and run optimization again.");
+        }
+      } else if (baseStatus === "published") {
+        if (replacedDraft || !publishedSource || publishedSource.id !== proposal.basedOnSeatingRevisionId ||
+          publishedSource.version !== proposal.basedOnSeatingRevisionVersion) {
+          return error(context, 409, "OPTIMIZER_PROPOSAL_STALE", "The published seating revision changed after this optimizer run. Run optimization again.");
+        }
+      } else {
+        return error(context, 409, "OPTIMIZER_PROPOSAL_CONTEXT_MISSING", "This optimizer proposal does not record the seating revision it was based on. Run optimization again.");
+      }
       sourceAssignments = proposal.result.assignments as Assignment[];
       sourceOptimizationRunId = body.optimizationRunId;
-    } else if (state?.currentPublishedRevisionKey && state.currentPublishedRevisionId) {
-      const published = await readRevision(deps, eventId, state.currentPublishedRevisionKey);
-      if (!published || published.revision.id !== state.currentPublishedRevisionId || published.revision.status !== "published") {
-        return error(context, 409, "PUBLISHED_STATE_INCONSISTENT", "The current published revision pointer is invalid.");
-      }
-      sourceAssignments = await readAssignments(deps, eventId, published.revision.id, false);
-      basedOnRevisionId = published.revision.id;
+    } else if (publishedSource) {
+      sourceAssignments = await readAssignments(deps, eventId, publishedSource.id, false);
     }
 
     if (sourceAssignments.length > MAX_ASSIGNMENTS) return error(context, 413, "SEATING_PLAN_TOO_LARGE", "This seating plan exceeds the supported assignment limit.");
@@ -397,7 +446,7 @@ export function registerAwsSeatingRoutes(api: Hono<AppEnv>, deps: AwsSeatingDepe
     const revision: Revision = {
       id: revisionId, eventId, revisionNumber, status: "draft", venueGeometryVersion: venue.geometryVersion,
       createdByCognitoSub: auth.principal.sub, createdAt: timestamp, assignmentCount: sourceAssignments.length,
-      version: 1, locks: { familyGroupIds: [], tableIds: [] },
+      version: 1, locks: sourceLocks,
       ...(sourceOptimizationRunId ? { sourceOptimizationRunId } : {}),
       ...(basedOnRevisionId ? { basedOnRevisionId } : {}),
     };
@@ -424,6 +473,13 @@ export function registerAwsSeatingRoutes(api: Hono<AppEnv>, deps: AwsSeatingDepe
         { kind: "put", item: revisionItem(eventId, revision), condition: { kind: "absent" } },
         { kind: "put", item: stateItem(eventId, nextState), condition: state ? { kind: "version", expected: state.version } : { kind: "absent" } },
       ];
+      if (replacedDraft) {
+        finalWrites.push({
+          kind: "put",
+          item: revisionItem(eventId, { ...replacedDraft.revision, status: "abandoned", version: replacedDraft.revision.version + 1 }),
+          condition: { kind: "version", expected: replacedDraft.revision.version },
+        });
+      }
       const created = await deps.transactWrite(finalWrites);
       if (!created) throw new Error("SEATING_DRAFT_CREATE_CONFLICT");
     } catch (caught) {
@@ -441,6 +497,13 @@ export function registerAwsSeatingRoutes(api: Hono<AppEnv>, deps: AwsSeatingDepe
       }
       throw caught;
     }
+    if (replacedDraft) {
+      const oldRows = await allByPrefix<Stored<Assignment>>(deps, eventId, `ASSIGNMENT#DRAFT#${replacedDraft.revision.id}#`);
+      for (let offset = 0; offset < oldRows.length; offset += 95) {
+        const chunk = oldRows.slice(offset, offset + 95);
+        await deps.transactWrite(chunk.map((item) => ({ kind: "delete" as const, key: { PK: item.PK, SK: item.SK } }))).catch(() => false);
+      }
+    }
     return context.json({ draft: revision, assignments: sourceAssignments, locks: revision.locks, lockedGuestIds: [] }, 201);
   });
 
@@ -449,6 +512,7 @@ export function registerAwsSeatingRoutes(api: Hono<AppEnv>, deps: AwsSeatingDepe
     if (!isUuid(eventId)) return error(context, 400, "VALIDATION_ERROR", "The event ID must be a UUID.");
     const auth = await authorize(context, eventId, deps);
     if (isResponse(auth)) return auth;
+    if (auth.event.status === "archived") return error(context, 409, "EVENT_ARCHIVED", "Archived events cannot change the seating plan.");
     const body: unknown = await context.req.json().catch(() => null);
     if (!isRecord(body) || !onlyKeys(body, ["revisionId", "expectedVersion", "operations"]) ||
       !isUuid(body.revisionId) || !Number.isInteger(body.expectedVersion) ||
@@ -608,6 +672,7 @@ export function registerAwsSeatingRoutes(api: Hono<AppEnv>, deps: AwsSeatingDepe
     if (!isUuid(eventId)) return error(context, 400, "VALIDATION_ERROR", "The event ID must be a UUID.");
     const auth = await authorize(context, eventId, deps);
     if (isResponse(auth)) return auth;
+    if (auth.event.status === "archived") return error(context, 409, "EVENT_ARCHIVED", "Archived events cannot change the seating plan.");
     const body: unknown = await context.req.json().catch(() => null);
     if (!isRecord(body) || !onlyKeys(body, ["expectedVersion"]) ||
       !Number.isInteger(body.expectedVersion) || Number(body.expectedVersion) < 1) {
@@ -641,6 +706,7 @@ export function registerAwsSeatingRoutes(api: Hono<AppEnv>, deps: AwsSeatingDepe
     if (!isUuid(eventId)) return error(context, 400, "VALIDATION_ERROR", "The event ID must be a UUID.");
     const auth = await authorize(context, eventId, deps);
     if (isResponse(auth)) return auth;
+    if (auth.event.status === "archived") return error(context, 409, "EVENT_ARCHIVED", "Archived events cannot change the seating plan.");
     const body: unknown = await context.req.json().catch(() => null);
     if (!isRecord(body) || !onlyKeys(body, ["expectedVersion"]) ||
       !Number.isInteger(body.expectedVersion) || Number(body.expectedVersion) < 1) {
@@ -674,6 +740,7 @@ export function registerAwsSeatingRoutes(api: Hono<AppEnv>, deps: AwsSeatingDepe
     if (!isUuid(eventId)) return error(context, 400, "VALIDATION_ERROR", "The event ID must be a UUID.");
     const auth = await authorize(context, eventId, deps, true);
     if (isResponse(auth)) return auth;
+    if (auth.event.status === "archived") return error(context, 409, "EVENT_ARCHIVED", "Archived events cannot change the seating plan.");
     const body: unknown = await context.req.json().catch(() => null);
     if (!isRecord(body) || !onlyKeys(body, ["revisionId", "expectedVersion", "acknowledgeWarnings"]) ||
       !isUuid(body.revisionId) || !Number.isInteger(body.expectedVersion) || Number(body.expectedVersion) < 1 ||
@@ -781,6 +848,130 @@ export function registerAwsSeatingRoutes(api: Hono<AppEnv>, deps: AwsSeatingDepe
     if (!revision || !["published", "superseded"].includes(revision.status)) return error(context, 404, "REVISION_NOT_FOUND", "The requested published revision was not found.");
     const assignments = await readAssignments(deps, eventId, revisionId, false);
     return context.json({ revision, assignments });
+  });
+
+  api.post("/events/:eventId/revisions/:revisionId/rollback", async (context) => {
+    const eventId = context.req.param("eventId");
+    const revisionId = context.req.param("revisionId");
+    if (!isUuid(eventId) || !isUuid(revisionId)) return error(context, 400, "VALIDATION_ERROR", "The event and revision IDs must be UUIDs.");
+    const auth = await authorize(context, eventId, deps, true);
+    if (isResponse(auth)) return auth;
+    if (auth.event.status === "archived") return error(context, 409, "EVENT_ARCHIVED", "Archived events cannot change the seating plan.");
+    const body: unknown = await context.req.json().catch(() => ({}));
+    if (!isRecord(body) || !onlyKeys(body, ["replaceDraftRevisionId", "expectedDraftVersion"]) ||
+      (body.replaceDraftRevisionId !== undefined && !isUuid(body.replaceDraftRevisionId)) ||
+      (body.expectedDraftVersion !== undefined && (!Number.isInteger(body.expectedDraftVersion) || Number(body.expectedDraftVersion) < 1)) ||
+      ((body.replaceDraftRevisionId === undefined) !== (body.expectedDraftVersion === undefined))) {
+      return error(context, 400, "VALIDATION_ERROR", "To replace an active draft, provide both replaceDraftRevisionId and expectedDraftVersion.");
+    }
+    const items = await allByPrefix<Stored<Revision>>(deps, eventId, "REVISION#");
+    const sourceItem = items.find((item) => domain(item)?.id === revisionId);
+    const source = sourceItem ? domain(sourceItem) : null;
+    if (!source || !["published", "superseded"].includes(source.status) || !source.publishedAt) {
+      return error(context, 404, "REVISION_NOT_FOUND", "Only a prior published revision can be used as a rollback source.");
+    }
+    const state = await readState(deps, eventId);
+    let replaced: { revision: Revision; key: string } | null = null;
+    if (state?.activeDraftRevisionId) {
+      if (body.replaceDraftRevisionId !== state.activeDraftRevisionId || !state.activeDraftRevisionKey ||
+        body.expectedDraftVersion === undefined) {
+        return error(context, 409, "ACTIVE_DRAFT_EXISTS", "An active draft exists. Supply its ID and version to replace it explicitly.");
+      }
+      replaced = await readRevision(deps, eventId, state.activeDraftRevisionKey);
+      if (!replaced || replaced.revision.status !== "draft" && replaced.revision.status !== "review" ||
+        replaced.revision.version !== body.expectedDraftVersion) {
+        return error(context, 409, "DRAFT_VERSION_CONFLICT", "The active draft changed or cannot be replaced. Refresh and retry.");
+      }
+    } else if (body.replaceDraftRevisionId !== undefined) {
+      return error(context, 409, "DRAFT_REPLACEMENT_NOT_FOUND", "There is no active draft to replace.");
+    }
+
+    const venue = await loadVenue(deps, eventId, auth.event.venueId);
+    if (!venue) return error(context, 404, "VENUE_NOT_FOUND", "The event venue was not found.");
+    const assignments = await readAssignments(deps, eventId, source.id, false);
+    if (assignments.length > MAX_ASSIGNMENTS || assignments.some((item) => !isAssignment(item))) {
+      return error(context, 409, "REVISION_SNAPSHOT_INVALID", "The source revision contains invalid or oversized assignment data.");
+    }
+    const guests = await loadGuests(deps, eventId);
+    const validFamilies = new Set(guests.map((guest) => guest.familyGroupId));
+    const validTables = new Set(venue.tables.map((table) => table.id));
+    const locks: Locks = {
+      familyGroupIds: source.locks.familyGroupIds.filter((id) => validFamilies.has(id)),
+      tableIds: source.locks.tableIds.filter((id) => validTables.has(id)),
+    };
+    const revisionIdNew = newId();
+    const revisionNumber = state?.nextRevisionNumber ?? 1;
+    const timestamp = now().toISOString();
+    const rollback: Revision = {
+      id: revisionIdNew,
+      eventId,
+      revisionNumber,
+      status: "draft",
+      venueGeometryVersion: venue.geometryVersion,
+      createdByCognitoSub: auth.principal.sub,
+      createdAt: timestamp,
+      assignmentCount: assignments.length,
+      version: 1,
+      locks,
+      basedOnRevisionId: source.id,
+    };
+    const rollbackKey = revisionKey(revisionNumber, revisionIdNew);
+    const nextState: SeatingState = {
+      eventId,
+      activeDraftRevisionId: revisionIdNew,
+      activeDraftRevisionKey: rollbackKey,
+      currentPublishedRevisionId: state?.currentPublishedRevisionId ?? null,
+      currentPublishedRevisionKey: state?.currentPublishedRevisionKey ?? null,
+      nextRevisionNumber: revisionNumber + 1,
+      version: (state?.version ?? 0) + 1,
+      updatedAt: timestamp,
+    };
+    try {
+      for (let offset = 0; offset < assignments.length; offset += 95) {
+        const chunk = assignments.slice(offset, offset + 95);
+        const staged = await deps.transactWrite(chunk.map((assignment) => ({
+          kind: "put" as const,
+          item: assignmentItem(eventId, revisionIdNew, assignment, true),
+          condition: { kind: "absent" as const },
+        })));
+        if (!staged) throw new Error("ROLLBACK_ASSIGNMENT_STAGE_CONFLICT");
+      }
+      const writes: AwsSeatingWrite[] = [
+        { kind: "put", item: revisionItem(eventId, rollback), condition: { kind: "absent" } },
+        { kind: "put", item: stateItem(eventId, nextState), condition: state ? { kind: "version", expected: state.version } : { kind: "absent" } },
+      ];
+      if (replaced) {
+        writes.push({
+          kind: "put",
+          item: revisionItem(eventId, { ...replaced.revision, status: "abandoned", version: replaced.revision.version + 1 }),
+          condition: { kind: "version", expected: replaced.revision.version },
+        });
+      }
+      if (!await deps.transactWrite(writes)) throw new Error("ROLLBACK_STATE_CONFLICT");
+    } catch (caught) {
+      for (let offset = 0; offset < assignments.length; offset += 95) {
+        const chunk = assignments.slice(offset, offset + 95);
+        await deps.transactWrite(chunk.map((assignment) => ({
+          kind: "delete" as const,
+          key: { PK: `EVENT#${eventId}`, SK: draftAssignmentKey(revisionIdNew, assignment.guestId) },
+        }))).catch(() => false);
+      }
+      if (caught instanceof Error && caught.message === "ROLLBACK_ASSIGNMENT_STAGE_CONFLICT") {
+        return error(context, 409, "ROLLBACK_ASSIGNMENT_CONFLICT", "The rollback assignment rows could not be staged. Refresh and retry.");
+      }
+      if (caught instanceof Error && caught.message === "ROLLBACK_STATE_CONFLICT") {
+        return error(context, 409, "ROLLBACK_CONFLICT", "The seating state changed while rollback was being created. Refresh and retry.");
+      }
+      throw caught;
+    }
+    if (replaced) {
+      const oldRows = await allByPrefix<Stored<Assignment>>(deps, eventId, `ASSIGNMENT#DRAFT#${replaced.revision.id}#`);
+      for (let offset = 0; offset < oldRows.length; offset += 95) {
+        const chunk = oldRows.slice(offset, offset + 95);
+        await deps.transactWrite(chunk.map((item) => ({ kind: "delete" as const, key: { PK: item.PK, SK: item.SK } }))).catch(() => false);
+      }
+    }
+    return context.json({ draft: rollback, assignments, basedOnRevisionId: source.id }, 201);
   });
 
 }

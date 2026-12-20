@@ -12,7 +12,9 @@ import type {
 const EVENT_ID = "20000000-0000-4000-8000-000000000201";
 const VENUE_ID = "30000000-0000-4000-8000-000000000201";
 const RUN_ID = "80000000-0000-4000-8000-000000000201";
+const RUN_ID_2 = "80000000-0000-4000-8000-000000000202";
 const REVISION_ID = "90000000-0000-4000-8000-000000000201";
+const ROLLBACK_REVISION_ID = "90000000-0000-4000-8000-000000000202";
 const GUEST_A = "10000000-0000-4000-8000-000000000201";
 const GUEST_B = "10000000-0000-4000-8000-000000000202";
 const TABLE_A = "50000000-0000-4000-8000-000000000201";
@@ -30,6 +32,7 @@ const key = (PK: string, SK: string) => `${PK}|${SK}`;
 
 function setup() {
   const records = new Map<string, Record<string, unknown>>();
+  let idCalls = 0;
   const PK = `EVENT#${EVENT_ID}`;
   records.set(key(PK, "META"), {
     PK, SK: "META", id: EVENT_ID, ownerCognitoSub: OWNER_SUB, status: "active", venueId: VENUE_ID,
@@ -57,6 +60,20 @@ function setup() {
   }
   records.set(key(PK, `PROPOSAL#${RUN_ID}`), {
     PK, SK: `PROPOSAL#${RUN_ID}`, eventId: EVENT_ID,
+    basedOnSeatingStatus: "empty",
+    result: {
+      status: "completed",
+      assignments: [
+        { guestId: GUEST_A, tableId: TABLE_A, chairId: CHAIR_A1, locked: false, source: "optimizer" },
+        { guestId: GUEST_B, tableId: TABLE_A, chairId: CHAIR_A2, locked: false, source: "optimizer" },
+      ],
+    },
+  });
+  records.set(key(PK, `PROPOSAL#${RUN_ID_2}`), {
+    PK, SK: `PROPOSAL#${RUN_ID_2}`, eventId: EVENT_ID,
+    basedOnSeatingStatus: "draft",
+    basedOnSeatingRevisionId: REVISION_ID,
+    basedOnSeatingRevisionVersion: 2,
     result: {
       status: "completed",
       assignments: [
@@ -103,7 +120,7 @@ function setup() {
       }
       return true;
     },
-    newId: () => REVISION_ID,
+    newId: () => (++idCalls === 1 ? REVISION_ID : ROLLBACK_REVISION_ID),
     now: () => new Date("2026-12-20T08:00:00.000Z"),
   };
   const app = createApp((api) => registerAwsSeatingRoutes(api, deps));
@@ -211,6 +228,77 @@ test("review requires full active-guest coverage and publication is owner-only, 
   });
   assert.equal(repeated.response.status, 200);
   assert.equal(repeated.body.idempotent, true);
+
+  const rollback = await jsonRequest(app, `/events/${EVENT_ID}/revisions/${REVISION_ID}/rollback`, "POST", {});
+  assert.equal(rollback.response.status, 201);
+  assert.notEqual(rollback.body.draft.id, REVISION_ID);
+  assert.equal(rollback.body.draft.id, ROLLBACK_REVISION_ID);
+  assert.equal(rollback.body.draft.basedOnRevisionId, REVISION_ID);
+  assert.equal(rollback.body.assignments.length, 2);
+  const sourceAfterRollback = records.get(key(`EVENT#${EVENT_ID}`, `ASSIGNMENT#${REVISION_ID}#${GUEST_A}`));
+  assert.equal((sourceAfterRollback?.data as Record<string, unknown>).tableId, TABLE_A);
+  const rollbackAssignment = records.get(key(`EVENT#${EVENT_ID}`, `ASSIGNMENT#DRAFT#${ROLLBACK_REVISION_ID}#${GUEST_A}`));
+  assert.equal((rollbackAssignment?.data as Record<string, unknown>).tableId, TABLE_A);
+});
+
+
+test("optimizer proposal can explicitly replace a draft while retaining family locks", async () => {
+  const { app, records } = setup();
+  const created = await jsonRequest(app, `/events/${EVENT_ID}/seating/draft`, "POST", { optimizationRunId: RUN_ID });
+  assert.equal(created.response.status, 201);
+
+  const lock = await jsonRequest(app, `/events/${EVENT_ID}/seating/assignments`, "PATCH", {
+    revisionId: REVISION_ID,
+    expectedVersion: 1,
+    operations: [{ type: "set_family_group_lock", familyGroupId: "family-a", locked: true }],
+  });
+  assert.equal(lock.response.status, 200);
+  assert.equal(lock.body.draft.version, 2);
+
+  const replaced = await jsonRequest(app, `/events/${EVENT_ID}/seating/draft`, "POST", {
+    optimizationRunId: RUN_ID_2,
+    replaceDraftRevisionId: REVISION_ID,
+    expectedDraftVersion: 2,
+  });
+  assert.equal(replaced.response.status, 201);
+  assert.equal(replaced.body.draft.id, ROLLBACK_REVISION_ID);
+  assert.equal(replaced.body.draft.basedOnRevisionId, REVISION_ID);
+  assert.deepEqual(replaced.body.draft.locks.familyGroupIds, ["family-a"]);
+
+  const previous = records.get(key(`EVENT#${EVENT_ID}`, `REVISION#000001#${REVISION_ID}`));
+  assert.equal((previous?.data as Record<string, unknown>).status, "abandoned");
+  assert.equal(records.has(key(`EVENT#${EVENT_ID}`, `ASSIGNMENT#DRAFT#${REVISION_ID}#${GUEST_A}`)), false);
+  assert.equal(records.has(key(`EVENT#${EVENT_ID}`, `ASSIGNMENT#DRAFT#${ROLLBACK_REVISION_ID}#${GUEST_A}`)), true);
+});
+
+
+test("an optimizer proposal based on an old draft version cannot replace newer manual edits", async () => {
+  const { app, records } = setup();
+  const created = await jsonRequest(app, `/events/${EVENT_ID}/seating/draft`, "POST", { optimizationRunId: RUN_ID });
+  assert.equal(created.response.status, 201);
+  const lock = await jsonRequest(app, `/events/${EVENT_ID}/seating/assignments`, "PATCH", {
+    revisionId: REVISION_ID,
+    expectedVersion: 1,
+    operations: [{ type: "set_family_group_lock", familyGroupId: "family-a", locked: true }],
+  });
+  assert.equal(lock.response.status, 200);
+  const laterEdit = await jsonRequest(app, `/events/${EVENT_ID}/seating/assignments`, "PATCH", {
+    revisionId: REVISION_ID,
+    expectedVersion: 2,
+    operations: [{ type: "set_table_lock", tableId: TABLE_A, locked: true }],
+  });
+  assert.equal(laterEdit.response.status, 200);
+  assert.equal(laterEdit.body.draft.version, 3);
+
+  const stale = await jsonRequest(app, `/events/${EVENT_ID}/seating/draft`, "POST", {
+    optimizationRunId: RUN_ID_2,
+    replaceDraftRevisionId: REVISION_ID,
+    expectedDraftVersion: 3,
+  });
+  assert.equal(stale.response.status, 409);
+  assert.equal(stale.body.error.code, "OPTIMIZER_PROPOSAL_STALE");
+  const oldRevision = records.get(key(`EVENT#${EVENT_ID}`, `REVISION#000001#${REVISION_ID}`));
+  assert.equal((oldRevision?.data as Record<string, unknown>).status, "draft");
 });
 
 test("review blocks publication when active guests are unassigned", async () => {

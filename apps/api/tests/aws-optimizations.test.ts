@@ -8,6 +8,7 @@ import {
   type EventRecord,
   type OptimizationProposalRecord,
   type OptimizationRunRecord,
+  type PersistedSeatingContext,
   type WorkflowExecution,
 } from "../src/routes/aws-optimizations.js";
 
@@ -53,7 +54,7 @@ function optimizationRequest() {
     venueGeometryVersion: 1,
     guestSnapshotVersion: "guests-v1",
     constraintSnapshotVersion: "constraints-v1",
-    guests: [{ id: GUEST_ID, status: "active" }],
+    guests: [{ id: GUEST_ID, status: "active", familyGroupId: "family-a" }],
     venue: {
       id: VENUE_ID,
       eventId: EVENT_ID,
@@ -95,6 +96,7 @@ function setup() {
   let startCalls = 0;
   let describeCalls = 0;
   let lastExecutionInput: Record<string, unknown> | undefined;
+  let seatingContext: PersistedSeatingContext | null = null;
 
   const dependencies: AwsOptimizationDependencies = {
     tableName: "shaadise-test-table",
@@ -119,6 +121,7 @@ function setup() {
         runs.set(`${run.eventId}:${run.optimizationRunId}`, run);
       },
       getProposal: async (eventId, runId) => proposals.get(`${eventId}:${runId}`) ?? null,
+      getSeatingContext: async () => seatingContext,
       saveProposal: async (proposal) => {
         proposals.set(`${proposal.eventId}:${proposal.optimizationRunId}`, proposal);
       },
@@ -160,6 +163,7 @@ function setup() {
     getStartCalls: () => startCalls,
     getDescribeCalls: () => describeCalls,
     getLastExecutionInput: () => lastExecutionInput,
+    setSeatingContext: (value: PersistedSeatingContext | null) => { seatingContext = value; },
   };
 }
 
@@ -237,6 +241,62 @@ test("optimization persists an S3 snapshot, starts Step Functions and is idempot
   assert.equal(getStartCalls(), 1);
 });
 
+
+test("optimizer rebuilds family and table locks from persisted seating instead of browser state", async () => {
+  const state = setup();
+  const { app, snapshots, runs, setSeatingContext } = state;
+  await createOwnerEvent(app);
+  setSeatingContext({
+    status: "draft",
+    revisionId: "90000000-0000-4000-8000-000000000209",
+    revisionVersion: 4,
+    venueGeometryVersion: 1,
+    assignments: [{
+      guestId: GUEST_ID, tableId: TABLE_ID, chairId: CHAIR_ID, locked: false, source: "manual",
+    }],
+    locks: { familyGroupIds: ["family-a"], tableIds: [TABLE_ID] },
+    lockedGuestIds: [GUEST_ID],
+  });
+  const request = optimizationRequest();
+  request.existingAssignments = [];
+  const response = await app.request(`http://localhost/events/${EVENT_ID}/optimizations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  }, ownerEnv);
+  assert.equal(response.status, 202);
+  const snapshot = JSON.parse(snapshots.get(`events/${EVENT_ID}/snapshots/${RUN_ID}.json`) ?? "{}");
+  assert.deepEqual(snapshot.existingAssignments, [{
+    guestId: GUEST_ID, tableId: TABLE_ID, chairId: CHAIR_ID, locked: true, source: "manual",
+  }]);
+  assert.equal(snapshot.venue.tables[0].locked, true);
+  assert.equal(runs.get(`${EVENT_ID}:${RUN_ID}`)?.baseSeatingStatus, "draft");
+  assert.equal(runs.get(`${EVENT_ID}:${RUN_ID}`)?.baseSeatingRevisionId, "90000000-0000-4000-8000-000000000209");
+  assert.equal(runs.get(`${EVENT_ID}:${RUN_ID}`)?.baseSeatingRevisionVersion, 4);
+});
+
+test("optimizer refuses to start while an immutable seating snapshot is being published", async () => {
+  const state = setup();
+  const { app, setSeatingContext, getStartCalls } = state;
+  await createOwnerEvent(app);
+  setSeatingContext({
+    status: "publishing",
+    venueGeometryVersion: 1,
+    assignments: [],
+    locks: { familyGroupIds: [], tableIds: [] },
+    lockedGuestIds: [],
+  });
+  const response = await app.request(`http://localhost/events/${EVENT_ID}/optimizations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(optimizationRequest()),
+  }, ownerEnv);
+  const body = await response.json();
+  assert.equal(response.status, 409);
+  assert.equal(body.error.code, "PUBLICATION_IN_PROGRESS");
+  assert.equal(getStartCalls(), 0);
+});
+
 test("a different authenticated user cannot start an event optimization", async () => {
   const { app, getStartCalls } = setup();
   await createOwnerEvent(app);
@@ -280,6 +340,7 @@ test("successful Step Functions output is validated and persisted as an event pr
   assert.equal(body.status, "completed");
   assert.equal(body.result.assignments.length, 1);
   assert.equal(proposals.has(`${EVENT_ID}:${RUN_ID}`), true);
+  assert.equal(proposals.get(`${EVENT_ID}:${RUN_ID}`)?.basedOnSeatingStatus, "empty");
   assert.equal(runs.get(`${EVENT_ID}:${RUN_ID}`)?.status, "completed");
   assert.equal(getDescribeCalls(), 1);
 

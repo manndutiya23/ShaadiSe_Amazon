@@ -20,7 +20,7 @@
     "id": { "type": "string", "format": "uuid" },
     "eventId": { "type": "string", "format": "uuid" },
     "revisionNumber": { "type": "integer", "minimum": 1 },
-    "status": { "enum": ["draft", "review", "publishing", "published", "superseded"] },
+    "status": { "enum": ["draft", "review", "publishing", "published", "superseded", "abandoned"] },
     "venueGeometryVersion": { "type": "integer", "minimum": 1 },
     "createdByCognitoSub": { "type": "string", "minLength": 1 },
     "createdAt": { "type": "string", "format": "date-time" },

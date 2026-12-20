@@ -97,7 +97,7 @@ S3 `ObjectCreated:Put` invokes the CSV-ingestion Lambda. Import statuses are `pe
 
 ## Seating draft and manual-edit contract
 
-`POST /events/{eventId}/seating/draft` accepts an optional `optimizationRunId`. When supplied, the API applies that event's completed optimizer proposal. Without it, a new draft starts from the current published snapshot, or empty when no published revision exists. Only one active draft is allowed per event; a repeated request for the same optimizer run returns its active draft. The route returns the draft revision and assignments.
+`POST /events/{eventId}/seating/draft` accepts an optional `optimizationRunId`. When supplied, the API applies that event's completed optimizer proposal. Without it, a new draft starts from the current published snapshot, or empty when no published revision exists. Only one active draft is allowed per event; a repeated request for the same optimizer run returns its active draft. To apply a new optimizer proposal over an existing editable/review draft, send `replaceDraftRevisionId` and `expectedDraftVersion` together with `optimizationRunId`. The old draft is marked `abandoned`, its draft rows are cleaned up, and the replacement draft plus active pointer are committed together. Replacements require the exact current ID/version; there is no implicit overwrite. Optimizer proposals record the seating revision ID/version used to build their input; applying a proposal against a changed draft or a superseded published revision returns `409 OPTIMIZER_PROPOSAL_STALE` rather than overwriting newer work. When a draft is based on the current published revision (including when applying an optimizer proposal), its family-group and table locks are carried forward. The route returns the draft revision and assignments.
 
 `GET /events/{eventId}/seating/draft` returns the active draft, assignments, revision locks and effective locked guest IDs. A missing draft returns `draft: null` and an empty assignment list.
 
@@ -113,6 +113,8 @@ Draft assignments are stored under revision-scoped keys: `ASSIGNMENT#DRAFT#<revi
 
 `POST /events/{eventId}/seating/publish` is owner-only and requires `revisionId` plus `expectedVersion`. Publication requires a reviewed report with zero blockers and a venue geometry version that still matches the reviewed version. If the report contains warnings, the owner must send `acknowledgeWarnings: true`; the revision records the acknowledging Cognito subject and timestamp. The API first changes the revision to `publishing` to freeze it, stages the immutable assignment snapshot under `ASSIGNMENT#<revisionId>#<guestId>`, then uses a conditional DynamoDB transaction to publish the revision, clear the active-draft pointer, supersede the prior published revision metadata and move the current-published pointer. The final transaction also checks the current venue geometry version. Previous revision assignment rows are never modified. Repeating a successful publish request is idempotent. If staging or the final transaction fails, the previous published pointer remains active; reopen and revalidate before retrying.
 
+`POST /events/{eventId}/revisions/{revisionId}/rollback` is owner-only. It requires a previously published or superseded revision and creates a new active draft with a new revision ID/number, copied assignments and applicable family/table locks. It never rewrites the source revision or its assignment snapshot. If an active draft exists, the request must explicitly supply `replaceDraftRevisionId` and `expectedDraftVersion`; the displaced draft becomes `abandoned`. The rollback draft uses the current venue geometry version and must pass review again before it can be published.
+
 `GET /events/{eventId}/revisions` and `GET /events/{eventId}/revisions/{revisionId}` are owner-only. The detail route returns assignment snapshots only for published or superseded revisions; draft rows are not exposed as historical immutable snapshots.
 
 ## Authorization
@@ -121,7 +123,7 @@ Cognito authenticates owner/coordinator. Node verifies JWT signature, issuer, au
 
 ## Optimizer boundary
 
-The optimizer receives a versioned request conforming to `optimization-request.schema.json`, including the guest projection, complete venue snapshot, active constraints and existing assignments. It returns a result conforming to `optimization-result.schema.json`. Python validates shared JSON Schema, returns a proposal only and never writes DynamoDB or publishes. Workflow logic validates before persistence.
+The optimizer receives a versioned request conforming to `optimization-request.schema.json`, including the guest projection, complete venue snapshot, active constraints and existing assignments. When a persisted seating draft or published revision exists, the AWS API rebuilds `existingAssignments` from DynamoDB and applies persisted family/table/guest locks; caller-supplied existing assignments are not authoritative. Optimization is rejected when the venue geometry version is stale, the seating pointer is invalid or a publication is in progress. It returns a result conforming to `optimization-result.schema.json`. Python validates shared JSON Schema, returns a proposal only and never writes DynamoDB or publishes. Workflow logic validates before persistence.
 
 ## Contract change protocol
 

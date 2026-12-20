@@ -90,14 +90,16 @@ Terraform on this branch adds S3 CORS for local development, the ingestion Lambd
 
 The feature-branch AWS API includes a persistent seating lifecycle in `src/routes/aws-seating.ts` and `src/aws/aws-seating-adapters.ts`:
 
-- `GET/POST /events/{eventId}/seating/draft` reads the active draft or creates one from a completed optimizer proposal/current published snapshot.
+- `GET/POST /events/{eventId}/seating/draft` reads the active draft or creates one from a completed optimizer proposal/current published snapshot. Applying a new proposal over an existing draft requires its exact ID/version; the displaced draft becomes abandoned.
 - `PATCH /events/{eventId}/seating/assignments` applies manual moves, swaps, family-group moves, unassignment and guest/family/table locks with version-checked DynamoDB transactions.
 - `POST /events/{eventId}/seating/validate` checks active guest coverage, duplicate assignments, table capacity, chair references, venue geometry version and supported constraints. Unverifiable accessibility or spatial requirements require manual review rather than a false certification.
 - `POST /events/{eventId}/seating/reopen` reopens review or recovers an interrupted publication attempt.
 - `POST /events/{eventId}/seating/publish` is owner-only. It requires a blocker-free review, current venue geometry and explicit warning acknowledgement where warnings exist. The API stages immutable revision assignments and atomically moves the published pointer.
 - `GET /events/{eventId}/revisions[/{revisionId}]` reads owner-only history and immutable published snapshots.
+- `POST /events/{eventId}/revisions/{revisionId}/rollback` creates a new draft from a prior immutable snapshot; it never edits history.
+- AWS optimizer requests now replace caller-provided existing assignments with the persisted revision and persisted guest/family/table locks. Proposals record their base revision/version so a stale optimizer result cannot overwrite later manual edits.
 
-Coordinator access is enforced in the API: coordinators can edit and review drafts, but cannot publish or read revision history. Draft edit and publish transitions use DynamoDB transactions with optimistic versions; the final publication transaction checks the venue geometry version and supersedes prior revision metadata without modifying its snapshot. Interrupted staging leaves the previous published pointer intact and can be recovered by reopening the draft.
+Coordinator access is enforced in the API: coordinators can edit and review drafts, but cannot publish, roll back or read revision history. Draft edit and publish transitions use DynamoDB transactions with optimistic versions; the final publication transaction checks the venue geometry version and supersedes prior revision metadata without modifying its snapshot. Interrupted staging leaves the previous published pointer intact and can be recovered by reopening the draft.
 
 These routes and their tests are committed but have not been run in this implementation pass. Full validation remains for the consolidated AWS verification stage. The frontend seating editor still needs to replace its local mock with these APIs.
 
