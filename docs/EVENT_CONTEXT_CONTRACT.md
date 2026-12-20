@@ -35,7 +35,7 @@ The authenticated API response has this shape:
       "role": "coordinator"
     }
   ],
-  "hasMembershipHistory": false
+  "hasMembershipHistory": true
 }
 ```
 
