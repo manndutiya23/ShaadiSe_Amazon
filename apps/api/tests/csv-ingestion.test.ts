@@ -42,5 +42,5 @@ test("guest matching normalization preserves Indian-language names and combining
   assert.equal(normaliseGuestValue("मीरा शर्मा"), "मीरा शर्मा");
   assert.equal(normaliseGuestValue("કાવ્યા પટેલ"), "કાવ્યા પટેલ");
   assert.equal(normaliseGuestValue("  AARAV   SHARMA  "), "aarav sharma");
-  assert.equal(normaliseGuestValue("Cafe\\u0301"), "café");
+  assert.equal(normaliseGuestValue("Cafe" + String.fromCharCode(0x301)), "café");
 });
