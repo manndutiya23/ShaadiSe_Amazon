@@ -161,3 +161,16 @@ Every request receives a server-generated UUID in the `X-Request-Id` response he
 Unknown routes return the standard 404 error envelope. Unhandled errors return a generic HTTP 500 envelope; internal diagnostics are logged with the request ID for correlation. Stack traces and internal error messages are not returned to clients.
 
 Node owns application authorization and canonical application data access. The Python optimizer returns a proposal only and never writes application state or DynamoDB.
+
+
+## AI constraint interpretation through Groq
+
+The API exposes POST /events/{eventId}/ai/interpret-constraint in both local and AWS compositions. It calls Groq's OpenAI-compatible Chat Completions endpoint with strict JSON Schema output using openai/gpt-oss-20b by default. Set GROQ_MODEL_ID to override the model.
+
+- Local Node API: set GROQ_API_KEY in the API process environment before starting npm run dev:api.
+- AWS Lambda: Terraform maps the sensitive groq_api_key variable to the Lambda environment and uses groq_model_id for the model name. Keep the actual value in an untracked infrastructure/aws/terraform.tfvars.
+- Terraform marks the value sensitive and the existing S3 backend encrypts state at rest, but the value is still in Terraform state and Lambda configuration. Restrict state-bucket and Lambda-configuration access; never commit the key or state file. A dedicated secret-store integration should replace this for long-term production use.
+- The endpoint accepts only the fields needed for interpretation: guest UUID, display name, family group, age group, VIP flag and venue-object references. It rejects request contexts above 150 guests to keep free-tier token use bounded. Do not send private guest notes or sensitive details.
+- The model returns proposals only. The API checks returned IDs against the supplied event context, and the browser re-checks every candidate against the current guest/venue context. User approval remains separate; the model cannot call the optimizer or write DynamoDB.
+
+Groq Free Plan limits are organization-wide and vary by model; check the Groq console Limits page before a demo. The API maps provider rate limits to HTTP 429 and unavailable/misconfigured provider responses to sanitized errors.

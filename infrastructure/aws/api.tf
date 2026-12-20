@@ -117,6 +117,8 @@ resource "aws_lambda_function" "api" {
       SHAADISE_GUEST_LOOKUP_TTL_DAYS          = "365"
       COGNITO_USER_POOL_ID                    = aws_cognito_user_pool.owners.id
       SHAADISE_OPTIMIZATION_STATE_MACHINE_ARN = aws_sfn_state_machine.optimization.arn
+      GROQ_API_KEY                           = var.groq_api_key
+      GROQ_MODEL_ID                          = var.groq_model_id
     }
   }
 

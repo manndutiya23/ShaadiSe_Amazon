@@ -48,3 +48,17 @@ variable "optimizer_log_group_name" {
   type        = string
   default     = "/aws/lambda/shaadise-optimizer"
 }
+
+
+variable "groq_api_key" {
+  description = "Groq API key for server-side AI constraint interpretation. Keep the value in an untracked terraform.tfvars file."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "groq_model_id" {
+  description = "Groq model used for AI constraint interpretation."
+  type        = string
+  default     = "openai/gpt-oss-20b"
+}
