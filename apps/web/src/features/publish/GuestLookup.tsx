@@ -102,11 +102,14 @@ function safePublicVenue(result: PublicGuestLookup): Venue {
     dimensions: table.dimensions,
     rotationDegrees: table.rotationDegrees,
     locked: false,
-    chairs: table.chairs.map((chair, seatIndex) => ({
-      id: `public-chair-${tableIndex}-${seatIndex}`,
-      position: chair.position,
-      locked: false,
-    })),
+    chairs: tableIndex === result.venueMap.destination.tableIndex &&
+      result.venueMap.destination.seatIndex === null
+      ? []
+      : table.chairs.map((chair, seatIndex) => ({
+          id: `public-chair-${tableIndex}-${seatIndex}`,
+          position: chair.position,
+          locked: false,
+        })),
   }));
   return {
     id: "public-venue",

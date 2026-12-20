@@ -75,6 +75,7 @@ export function GuestInvitationManager() {
   const [selectedQrGuestId, setSelectedQrGuestId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const isLocalOrigin = /^(localhost|127\\.0\\.0\\.1|\\[::1\\])$/.test(window.location.hostname);
 
   const requestJson = useCallback(async <T,>(path: string, init?: RequestInit) => {
     return readJson<T>(await api.request(path, init));
@@ -254,6 +255,11 @@ export function GuestInvitationManager() {
           <p className="notice notice-warning small">
             QR issuance uses guest records stored in this AWS event. The current Guests editor and CSV review screen still use browser-local demo storage, so those local guests are not automatically available here.
           </p>
+          {isLocalOrigin && (
+            <p className="notice notice-warning small">
+              This app is using a localhost address. QR links will point back to this device and will not open on guests' phones. Use a deployed HTTPS web origin and add it to Terraform's `web_allowed_origins` before sharing invitations.
+            </p>
+          )}
           <p className="muted small">
             Existing links are not rotated by the first button. Reissue invalidates every previous link. The QR and raw link appear only immediately after issuance; the API will not reveal them again after this page is refreshed.
           </p>

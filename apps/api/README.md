@@ -138,7 +138,7 @@ Required Lambda environment variables remain:
 
 S3 optimization snapshots use `events/{eventId}/snapshots/{runId}.json`. The API records the S3 VersionId and SHA-256 so the optimizer reads the exact immutable snapshot version.
 
-**Scope boundary:** persistent guests, venue geometry, seating constraints, the real S3 CSV-ingestion backend, and the guest invitation/QR lookup backend are implemented on this feature branch. The guest invitation manager and QR guest landing page are connected to those APIs. The owner guest editor and CSV review screen are still browser-local mocks and need their separate live-service integration. Coordinator invitations/revocation, exports and Bedrock routes remain later work.
+**Scope boundary:** persistent guests, venue geometry, seating constraints, the real S3 CSV-ingestion backend, and the guest invitation/QR lookup backend are implemented on this feature branch. The guest invitation manager and QR guest landing page are connected to those APIs. The optimizer and guest invitation manager share the same owner/venue AWS event ID. The owner guest editor and CSV review screen are still browser-local mocks and need their separate live-service integration. Coordinator invitations/revocation, exports and Bedrock routes remain later work.
 
 ## Request tracing and errors
 
