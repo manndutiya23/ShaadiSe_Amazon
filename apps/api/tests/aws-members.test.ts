@@ -83,7 +83,7 @@ test("an owner who also coordinates another event discovers both roles",async()=
  rows.set(secondPk+"|MEMBER#"+OWNER,{PK:secondPk,SK:"MEMBER#"+OWNER,cognitoSub:OWNER,role:"coordinator",status:"active"});
  rows.set("USER#"+OWNER+"|EVENT#"+secondEvent,{PK:"USER#"+OWNER,SK:"EVENT#"+secondEvent,entityType:"USER_MEMBERSHIP",cognitoSub:OWNER,eventId:secondEvent,role:"coordinator",status:"active",membershipPK:secondPk,membershipSK:"MEMBER#"+OWNER});
  const mine=await req(app,"/me/events","GET",undefined,ownerEnv);
- assert.deepEqual(mine.body.events.map((event:Record<string,unknown>)=>[event.eventId,event.role]).sort((a:string[],b:string[])=>a[0].localeCompare(b[0])),[[EVENT,"owner"],[secondEvent,"coordinator"]]);
+ assert.deepEqual(mine.body.events.map((event:{eventId:string;role:string})=>event.eventId+":"+event.role).sort(),[(EVENT+":owner"),(secondEvent+":coordinator")].sort());
  assert.equal(mine.body.hasMembershipHistory,true);
 });
 
