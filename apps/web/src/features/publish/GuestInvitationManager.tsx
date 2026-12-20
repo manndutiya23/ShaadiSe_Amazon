@@ -75,7 +75,7 @@ export function GuestInvitationManager() {
   const [selectedQrGuestId, setSelectedQrGuestId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const isLocalOrigin = /^(localhost|127\\.0\\.0\\.1|\\[::1\\])$/.test(window.location.hostname);
+  const isLocalOrigin = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
   const requestJson = useCallback(async <T,>(path: string, init?: RequestInit) => {
     return readJson<T>(await api.request(path, init));
