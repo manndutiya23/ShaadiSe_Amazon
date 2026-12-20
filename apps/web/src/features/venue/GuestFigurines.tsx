@@ -279,7 +279,7 @@ export function GuestFigurines({
         <Instances key={`h-${gender}`} geometry={HAIR[gender]} material={MATERIAL.hair} batch={batch} onPick={pickFigure} onHover={setHovered} />
       ))}
       {labelled.map((f) => (
-        <Label key={f.entry.guest.id} text={f.entry.guest.fullName} position={[f.head.x, f.head.y + 0.1, f.head.z]} size={0.028} tone="guest" fixedScreenSize />
+        <Label key={f.entry.guest.id} text={`${f.entry.guest.fullName}${f.entry.locked ? " · locked" : f.entry.manual ? " · moved" : ""}`} position={[f.head.x, f.head.y + 0.1, f.head.z]} size={0.028} tone="guest" fixedScreenSize />
       ))}
     </group>
   );

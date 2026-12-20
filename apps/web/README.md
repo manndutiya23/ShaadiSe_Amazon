@@ -22,14 +22,14 @@ Vite proxies `/api/*` to the local Hono API on port 3000 and strips the `/api` p
 
 ## What exists (C1)
 
-- **App shell** (`src/components/AppShell.tsx`): sidebar navigation for Overview, Guests, Venue, Seating planner, Guest experience and Exports. Sections not built yet show an honest "Coming in C2/C4" panel with no fake controls.
+- **App shell** (`src/components/AppShell.tsx`): sidebar navigation for Overview, Guests, Venue, Seating planner, Guest experience and Exports. Every section now has a working screen.
 - **Dashboard** (`src/features/dashboard/`): workflow journey, venue/table/seat totals from the live venue model, local service status.
 - **Venue workspace** (`src/features/venue/`): one venue store (`venueStore.tsx`) feeds both renderers.
   - 2D plan (`VenueEditor2D.tsx`, React Konva): select, drag, resize/rotate handles, add tables and all 11 venue element types, delete, lock tables, zoom/pan/fit, metre grid and rulers.
   - 3D walkthrough (`VenueScene3D.tsx`, React Three Fiber): overview orbit camera and first-person walk mode (WASD/arrows, optional mouse look), click to select. Lazy-loaded.
   - Properties panel: exact position, size, rotation, capacity, shape and lock; venue name, setting and size.
   - Side-by-side view shows 2D edits appearing live in 3D.
-- **Data**: `src/domain/venue.ts` mirrors the contract schemas (replace with `@shaadise/contracts` exports when they exist). `src/mocks/demoVenue.ts` has a 48 × 36 m synthetic banquet hall (39 tables, 396 seats) and loads `packages/contracts/fixtures/venue.valid.json` unchanged as a template.
+- **Data**: `src/domain/venue.ts` mirrors the contract schemas (replace with `@shaadise/contracts` exports when they exist). `src/mocks/demoVenue.ts` has a 60 × 42 m synthetic banquet hall (59 tables, 596 seats; every table and chair is clear of the aisle, pillars, entrance, exits and staff zone, so all seats are usable by the optimizer) and loads `packages/contracts/fixtures/venue.valid.json` unchanged as a template.
 - **Persistence**: `src/lib/venueService.ts` is the API boundary. Only a mock exists: it saves to browser `localStorage` and bumps `geometryVersion`. The UI labels this as mock storage.
 
 ## Guests and figurines (C2, in progress)
@@ -60,4 +60,26 @@ The Seating planner submits a schema-shaped guest projection and the current ven
 - Node calls FastAPI `POST /v1/optimize`; the completed proposal is shown in the planner and used by the 3D venue figurines and selected-table guest list.
 - When guest or venue data changes, the previous result is marked stale. The 3D view then falls back to the clearly-labelled preview until a fresh run completes.
 
-Guest and venue persistence remain browser-local mocks. The workflow calls the local Python service through Node; it is not the deployed AWS workflow. The request sends `mode: mixed` to satisfy the frozen request schema; the current optimizer algorithm does not branch on that field. The explicit constraints array is currently empty, so custom constraint editing, manual assignment changes and publish/revision workflows are not connected. Before rerunning after table geometry changes, the client removes chair IDs that no longer exist while retaining guest/table assignment fields and applicable locks.
+Guest and venue persistence remain browser-local mocks. The request sends `mode: mixed` to satisfy the frozen request schema; the current optimizer algorithm does not branch on that field. Before rerunning after table geometry changes, the client removes chair IDs that no longer exist while retaining guest/table assignment fields and applicable locks.
+
+### Deployed AWS API and Cognito sign-in
+
+The Overview page has an **API connection** card with a Local / AWS switch (`src/lib/apiTarget.tsx`).
+
+- **Local** (default): as above, through the Vite `/api` proxy. No sign-in.
+- **AWS**: optimizer runs go to the deployed API Gateway HTTP API (`https://famg9qopkl.execute-api.ap-south-1.amazonaws.com`) with `Authorization: Bearer <Cognito ID token>`. Before the first run the app creates an event the signed-in owner owns (`PUT /events/{id}`), remembered per user and venue in this browser, then `POST`s the optimization and polls the status URL.
+- **Sign-in** (`src/lib/cognitoSrp.ts`): Cognito `USER_SRP_AUTH` written with BigInt and WebCrypto, so no new npm dependency. The password stays in the browser; only the SRP proof is sent. Handles the first-login `NEW_PASSWORD_REQUIRED` step and refreshes tokens. Tokens are kept in `sessionStorage` (cleared when the tab closes). Owner accounts are admin-created (no self sign-up).
+- **Setup**: copy `apps/web/.env.example` to `apps/web/.env.local` and set `VITE_COGNITO_CLIENT_ID` (public app client, no secret: `terraform output cognito_user_pool_client_id`). Without it, AWS mode explains what is missing and refuses to run.
+
+Verification so far: the SRP proof matches `pycognito` byte for byte on fixed test inputs; from the browser the deployed `/health` returns 200, a protected route returns 401 without a token, and CORS allows `http://localhost:5173`. **A real signed-in run from the web app has not been done yet** (needs the client ID and an owner test user).
+
+## Seating rules, manual edits, publishing and exports (C3/C4)
+
+- **Seating rules** (`src/features/constraints/ConstraintsPanel.tsx`, `src/domain/constraint.ts`): quick presets plus an editor for all nine schema constraint types (guests or family groups, Must / Prefer / Nice to have, target venue object, distance, grouping mode). Rules are sent to the optimizer; violations show which rule they belong to. Stored in browser `localStorage` (mock).
+- **AI rule assistant** (`src/features/constraints/AiRuleAssistant.tsx`, `aiInterpret.ts`): *Interpret → Preview → Confirm*. The user describes a wish in plain words and the app calls `POST /events/{eventId}/ai/interpret-constraint` (frozen route). Proposals appear as pending cards with the AI's reading, confidence and any ambiguity. The user approves, edits or rejects each; only approved rules become `active` (`source: "ai"`). Ambiguous or invalid proposals cannot be approved until edited or clarified, and follow-up answers send the earlier conversation. Every proposal is re-checked in the browser (type, priority, real guest/family/venue IDs, parameters) because model output is untrusted. Rules waiting for approval are never sent to the optimizer. **Not connected yet:** neither API has the route, so the screen says so and shows no canned answers. Tested with a stub of the route in the browser only.
+  - *Proposed payloads (no schema yet; for Mann):* request `{ instruction, conversation: [{ role: "user" | "assistant", text }], context: { guests: [{ id, fullName, familyGroupId, ageGroup, isVip? }], venueObjects: [{ id, type, label? }] } }`. `context` exists only because guests are still browser-local; it never includes diet, accessibility, notes or gender. Response `{ candidates: [{ constraint, interpretation, ambiguities: string[], referencedEntities: [{ kind, id, mention? }], confidence? }], clarification? }`, where each candidate follows decision M19 (`constraint` is a `SeatingConstraint` with `source: "ai"`, `status: "pending_approval"`).
+- **Manual edits** (`src/features/seating/AssignmentBoard.tsx`): drag a guest onto a table to move, onto another guest to swap; or use the action bar (move, swap, lock or unlock a guest, family or table, unseat). Locked seats survive *Re-optimise*; hand-placed seats are marked until the optimizer re-checks them. Locked and moved guests are also marked in the 3D labels.
+- **Add / edit guests** (`src/features/guests/GuestForm.tsx`): validated form with the same rules as the CSV import.
+- **Review → publish** (`src/features/publish/`): checks (fresh proposal, capacity, no unmet *must* rules, no seats for cancelled guests, manual moves re-checked), submit for review, publish, send back to draft, revision history with roll back (creates a new published revision). Published revisions are immutable snapshots. Mock: stored in this browser, not the API.
+- **Guest lookup** (`#/find`, `GuestLookup.tsx`): share link and QR code (`src/lib/qr.ts`, own encoder, checked with a QR decoder); guests enter name + invitation code and see table, seat and walking directions (`directions.ts`, A* on a 0.5 m grid around tables and obstacles). Only name, family group and code are kept for lookup; no accessibility, dietary or private notes. Five failed tries lock the form for 30 s. Reads the published plan from this browser only, so it works on the same computer until a live lookup API exists.
+- **Exports** (`src/features/exports/ExportsPage.tsx`): venue chart (PDF via the browser print dialog), A–Z guest list and table-wise list as CSV or PDF, from the published plan, the plan in review or the current draft (draft is stamped as such).

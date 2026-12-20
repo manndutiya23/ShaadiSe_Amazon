@@ -5,13 +5,14 @@ export type ServiceHealth =
   | { state: "up"; detail: string }
   | { state: "down"; detail: string };
 
-/** Pings the local Node API health route through the Vite /api proxy. */
-export function useApiHealth(): ServiceHealth {
+/** Pings the Node API's public health route: the local API through the Vite /api proxy, or the deployed API. */
+export function useApiHealth(baseUrl: string = import.meta.env.VITE_API_BASE_URL ?? "/api"): ServiceHealth {
   const [health, setHealth] = useState<ServiceHealth>({ state: "checking" });
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${import.meta.env.VITE_API_BASE_URL ?? "/api"}/health`, { signal: controller.signal })
+    setHealth({ state: "checking" });
+    fetch(`${baseUrl}/health`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(`API returned HTTP ${response.status}`);
         const body = (await response.json()) as { service?: string };
@@ -22,7 +23,7 @@ export function useApiHealth(): ServiceHealth {
         setHealth({ state: "down", detail: error instanceof Error ? error.message : "API unavailable" });
       });
     return () => controller.abort();
-  }, []);
+  }, [baseUrl]);
 
   return health;
 }

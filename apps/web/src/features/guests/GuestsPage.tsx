@@ -16,6 +16,7 @@ import {
   type ColumnMapping,
   type GuestFieldKey,
 } from "./guestCsv";
+import { GuestForm } from "./GuestForm";
 import { useGuestStore } from "./guestStore";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -27,7 +28,9 @@ interface LoadedFile {
 }
 
 export function GuestsPage() {
-  const { guests, state, error, serviceMode, clearGuests } = useGuestStore();
+  const { guests, state, error, serviceMode, clearGuests, saveGuest, eventId } = useGuestStore();
+  /** undefined: form closed; null: adding a new guest; a guest: editing that guest. */
+  const [editing, setEditing] = useState<Guest | null | undefined>(undefined);
   const [file, setFile] = useState<LoadedFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [lastImport, setLastImport] = useState<string | null>(null);
@@ -68,17 +71,37 @@ export function GuestsPage() {
           </p>
         </div>
         <div className="toolbar-group">
+          <button type="button" className="btn btn-primary btn-small" onClick={() => { setEditing(null); setLastImport(null); }} disabled={state === "loading" || editing !== undefined}>
+            Add guest
+          </button>
           <button type="button" className="btn btn-ghost btn-small" onClick={() => downloadCsv("shaadise-guest-template.csv", [TEMPLATE_HEADERS, ...TEMPLATE_EXAMPLE_ROWS])}>
             Download template
           </button>
           <button type="button" className="btn btn-ghost btn-small" onClick={() => downloadCsv("shaadise-synthetic-guests.csv", buildDemoGuestCsvRows())}>
-            Download sample CSV (380 synthetic guests)
+            Download sample CSV (450 synthetic guests)
           </button>
         </div>
       </header>
 
       {error && <p className="notice notice-error">Could not save the guest list: {error}</p>}
       {lastImport && <p className="notice notice-success">{lastImport}</p>}
+
+      {editing !== undefined && (
+        <GuestForm
+          key={editing?.id ?? "new"}
+          guest={editing}
+          eventId={eventId}
+          allGuests={guests}
+          saving={state === "saving"}
+          onCancel={() => setEditing(undefined)}
+          onSave={async (g) => {
+            if (await saveGuest(g)) {
+              setLastImport(editing ? `Saved changes to ${g.fullName}.` : `Added ${g.fullName}.`);
+              setEditing(undefined);
+            }
+          }}
+        />
+      )}
 
       {!file && (
         <div
@@ -123,7 +146,7 @@ export function GuestsPage() {
         />
       )}
 
-      <GuestList guests={guests} />
+      <GuestList guests={guests} onEdit={(g) => { setEditing(g); setLastImport(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
 
       {guests.length > 0 && !file && (
         <div className="danger-row">
@@ -340,7 +363,7 @@ function ImportReview({ file, onCancel, onDone }: { file: LoadedFile; onCancel: 
   );
 }
 
-function GuestList({ guests }: { guests: Guest[] }) {
+function GuestList({ guests, onEdit }: { guests: Guest[]; onEdit: (guest: Guest) => void }) {
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -369,6 +392,7 @@ function GuestList({ guests }: { guests: Guest[] }) {
               <th>Diet</th>
               <th title="Proposed field, not in the shared schema yet">Gender*</th>
               <th>Status</th>
+              <th><span className="visually-hidden">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -388,6 +412,7 @@ function GuestList({ guests }: { guests: Guest[] }) {
                 </td>
                 <td className="muted">{GENDER_LABELS[g.gender ?? "unspecified"]}</td>
                 <td className={g.status === "cancelled" ? "status-cancelled" : "muted"}>{g.status === "cancelled" ? "Cancelled" : "Attending"}</td>
+                <td><button type="button" className="link-button small" onClick={() => onEdit(g)} aria-label={`Edit ${g.fullName}`}>Edit</button></td>
               </tr>
             ))}
           </tbody>

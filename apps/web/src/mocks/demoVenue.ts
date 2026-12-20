@@ -57,37 +57,45 @@ function table(
   };
 }
 
-/** A 48 m × 36 m indoor banquet hall seating ~400 guests. */
+/**
+ * A 60 m × 42 m indoor banquet hall: 59 tables, 596 seats, sized for the 400–500 guest demo with room to spare.
+ * Every table, chairs included, stays clear of the aisle, pillars, entrance, exits and the staff-only zone, so
+ * the optimizer treats all 596 seats as usable (it skips tables that overlap those objects).
+ */
 export function buildDemoVenue(): Venue {
   const objects: VenueObject[] = [
-    obj(1, "stage", 24, 2, 16, 3, "Main stage"),
-    obj(2, "mandap", 6, 5, 7, 7, "Mandap"),
-    obj(3, "dance_floor", 24, 9, 12, 7, "Dance floor"),
-    obj(4, "entrance", 24, 35.5, 6, 1, "Main entrance"),
-    obj(5, "exit", 0.5, 28, 1, 3, "Side exit"),
-    obj(6, "exit", 47.5, 32, 1, 3, "Garden exit"),
-    obj(7, "walkway", 24, 24.25, 3.5, 23.5, "Centre aisle"),
-    obj(8, "buffet", 45.5, 20, 2.5, 16, "Buffet"),
-    obj(9, "service_area", 44, 4, 6, 5, "Catering service"),
-    obj(10, "pillar", 11.5, 17, 0.8, 0.8, "Pillar A"),
-    obj(11, "pillar", 36.5, 17, 0.8, 0.8, "Pillar B"),
-    obj(12, "pillar", 11.5, 29, 0.8, 0.8, "Pillar C"),
-    obj(13, "pillar", 36.5, 29, 0.8, 0.8, "Pillar D"),
-    obj(14, "decoration", 14.5, 2, 1.2, 1.2, "Floral stand"),
-    obj(15, "decoration", 33.5, 2, 1.2, 1.2, "Floral stand"),
-    obj(16, "decoration", 20, 34.5, 1, 1, "Welcome flowers"),
-    obj(17, "decoration", 28, 34.5, 1, 1, "Welcome flowers"),
-    obj(18, "no_placement_zone", 44, 33.5, 6, 4, "Staff only"),
+    obj(1, "stage", 30, 2.5, 18, 3.5, "Main stage"),
+    obj(2, "mandap", 7, 6, 8, 8, "Mandap"),
+    obj(3, "dance_floor", 30, 10, 14, 7, "Dance floor"),
+    obj(4, "entrance", 30, 41.5, 7, 1, "Main entrance"),
+    obj(5, "exit", 0.5, 34, 1, 3, "Side exit"),
+    obj(6, "exit", 59.5, 37, 1, 3, "Garden exit"),
+    obj(7, "walkway", 30, 27.5, 3.5, 27, "Centre aisle"),
+    obj(8, "buffet", 57.5, 22, 2.5, 18, "Buffet"),
+    obj(9, "service_area", 54, 5, 7, 6, "Catering service"),
+    obj(10, "pillar", 12, 19, 0.8, 0.8, "Pillar A"),
+    obj(11, "pillar", 48, 19, 0.8, 0.8, "Pillar B"),
+    obj(12, "pillar", 12, 31, 0.8, 0.8, "Pillar C"),
+    obj(13, "pillar", 48, 31, 0.8, 0.8, "Pillar D"),
+    obj(14, "decoration", 19.5, 2.5, 1.2, 1.2, "Floral stand"),
+    obj(15, "decoration", 40.5, 2.5, 1.2, 1.2, "Floral stand"),
+    obj(16, "decoration", 25.5, 40.5, 1, 1, "Welcome flowers"),
+    obj(17, "decoration", 34.5, 40.5, 1, 1, "Welcome flowers"),
+    obj(18, "no_placement_zone", 55, 39.5, 6, 4, "Staff only"),
   ];
 
   const tables: SeatingTable[] = [];
   let n = 1;
-  tables.push(table(n++, "Family table", "long", 16, 5.5, 11, 8, 1.2));
+  const round = (x: number, y: number) => tables.push(table(n++, `Table ${n - 1}`, "round", 10, x, y, 2, 2));
+  tables.push(table(n++, "Family table", "long", 16, 7, 13.5, 8, 1.2));
 
-  const columns = [3.5, 7.5, 15.5, 19.5, 28.5, 32.5, 40.5];
-  for (const x of [15.5, 32.5, 40.5]) tables.push(table(n++, `Table ${n - 1}`, "round", 10, x, 11, 2, 2));
-  for (const y of [15, 19, 23, 27, 31]) {
-    for (const x of columns) tables.push(table(n++, `Table ${n - 1}`, "round", 10, x, y, 2, 2));
+  // Front row beside the dance floor, then six rows either side of the centre aisle.
+  for (const x of [16, 20, 40, 44, 52]) round(x, 11);
+  const left = [4, 8, 16, 20, 24];
+  const right = [36, 40, 44, 52];
+  for (const y of [17, 21, 25, 29, 33, 37]) {
+    for (const x of left) round(x, y);
+    for (const x of right) if (!(x === 52 && y === 37)) round(x, y); // that spot is the staff-only zone
   }
 
   return {
@@ -95,7 +103,7 @@ export function buildDemoVenue(): Venue {
     eventId: DEMO_EVENT_ID,
     name: "Royal Garden Banquet Hall",
     venueType: "indoor",
-    dimensions: { width: 48, height: 36, unit: "meters" },
+    dimensions: { width: 60, height: 42, unit: "meters" },
     geometryVersion: 1,
     objects,
     tables,

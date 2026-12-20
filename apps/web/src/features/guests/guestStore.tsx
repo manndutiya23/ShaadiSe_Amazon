@@ -14,6 +14,8 @@ interface GuestStore {
   /** Adds to the list, or replaces it. Resolves once stored. */
   importGuests: (incoming: Guest[], mode: "append" | "replace") => Promise<boolean>;
   clearGuests: () => Promise<boolean>;
+  /** Adds the guest, or replaces the one with the same id. */
+  saveGuest: (guest: Guest) => Promise<boolean>;
 }
 
 const GuestContext = createContext<GuestStore | null>(null);
@@ -65,10 +67,14 @@ export function GuestProvider({ children }: { children: ReactNode }) {
     [guests, persist],
   );
   const clearGuests = useCallback(() => persist([]), [persist]);
+  const saveGuest = useCallback(
+    (guest: Guest) => persist(guests.some((g) => g.id === guest.id) ? guests.map((g) => (g.id === guest.id ? guest : g)) : [...guests, guest]),
+    [guests, persist],
+  );
 
   const value = useMemo(
-    () => ({ guests, state, error, serviceMode: guestService.mode, eventId, importGuests, clearGuests }),
-    [guests, state, error, eventId, importGuests, clearGuests],
+    () => ({ guests, state, error, serviceMode: guestService.mode, eventId, importGuests, clearGuests, saveGuest }),
+    [guests, state, error, eventId, importGuests, clearGuests, saveGuest],
   );
   return <GuestContext.Provider value={value}>{children}</GuestContext.Provider>;
 }
