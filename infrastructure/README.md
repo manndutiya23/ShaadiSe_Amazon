@@ -101,4 +101,4 @@ Terraform creates the Lambda role/function, log group, S3 notification, bucket C
 
 ## Other product infrastructure (not yet complete)
 
-CSV ingestion is implemented on the current feature branch but is not deployed. Exports, Amplify production hosting, Bedrock constraint interpretation, guest lookup and additional product APIs remain future work. Do not treat their presence in the architecture as proof that they are deployed.
+CSV ingestion, guest lookup/QR invitations and export generation/storage are implemented in code on the current feature branch but are not deployed or acceptance-tested yet. Amplify production hosting, Bedrock constraint interpretation and remaining product APIs are still future work. Do not treat branch implementation as proof of deployment or end-to-end acceptance.

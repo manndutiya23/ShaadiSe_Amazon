@@ -24,7 +24,8 @@
     "expiresAt",
     "version",
     "objectKey",
-    "fileTag"
+    "fileTag",
+    "createdByCognitoSub"
   ],
   "properties": {
     "id": {
@@ -132,5 +133,24 @@
       "minLength": 1,
       "maxLength": 80
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ready"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "s3VersionId"
+        ]
+      }
+    }
+  ]
 }
