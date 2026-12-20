@@ -66,7 +66,6 @@ export function registerAwsMemberRoutes(api:Hono<AppEnv>,deps:AwsMemberDependenc
   let identity;
   try{identity=await deps.createOrGetCognitoUser(email);}catch(error){
    const reason=error instanceof Error?error.message:"";
-   if(reason==="COGNITO_EMAIL_NOT_VERIFIED")return fail(c,409,"COGNITO_EMAIL_NOT_VERIFIED","That Cognito account must verify its email address before it can be added.");
    if(reason==="COGNITO_USER_DISABLED")return fail(c,409,"COGNITO_USER_DISABLED","That Cognito account is disabled. Ask the account holder to contact the event owner.");
    return fail(c,503,"COGNITO_INVITATION_FAILED","Cognito could not create or find the coordinator account. No event membership was added.");
   }

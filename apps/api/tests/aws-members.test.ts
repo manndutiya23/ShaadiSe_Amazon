@@ -25,33 +25,33 @@ async function req(app:ReturnType<typeof createApp>,path:string,method="GET",bod
  return{response,body:await response.json() as Record<string,any>};
 }
 test("owner invites a Cognito account and stores active event membership",async()=>{
- const {app,rows,invitations}=setup();const r=await req(app,"/events/"+EVENT+"/members","POST",{email:" Coordinator@Example.com "});
+ const {app,rows,invitations}=setup();const r=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:" Coordinator@Example.com "});
  assert.equal(r.response.status,201);assert.equal(r.body.member.email,"coordinator@example.com");assert.equal(r.body.member.status,"active");assert.equal(r.body.invitationSent,true);
  assert.equal(invitations[0],"coordinator@example.com");
  const saved=rows.get("EVENT#"+EVENT+"|MEMBER#"+COORD);assert.equal(saved?.role,"coordinator");assert.equal(saved?.GSI1PK,"USER#"+COORD);assert.equal(saved?.GSI1SK,"EVENT#"+EVENT);
 });
 test("coordinator discovers the event and owner can list members",async()=>{
- const {app}=setup();await req(app,"/events/"+EVENT+"/members","POST",{email:"coordinator@example.com"});
+ const {app}=setup();await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coordinator@example.com"});
  const mine=await req(app,"/me/events","GET",undefined,coordEnv);assert.equal(mine.body.events.length,1);assert.equal(mine.body.events[0].eventId,EVENT);
  const members=await req(app,"/events/"+EVENT+"/members");assert.equal(members.body.members.length,1);
 });
 test("revocation removes event discovery and retains the inactive membership",async()=>{
- const {app,rows}=setup();await req(app,"/events/"+EVENT+"/members","POST",{email:"coordinator@example.com"});
- const invited=await req(app,"/events/"+EVENT+"/members","POST",{email:"coordinator@example.com"}); const revoked=await req(app,"/events/"+EVENT+"/members/"+invited.body.member.id,"DELETE");assert.equal(revoked.body.member.status,"revoked");
+ const {app,rows}=setup();
+ const invited=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coordinator@example.com"}); const revoked=await req(app,"/events/"+EVENT+"/members/"+invited.body.member.id,"DELETE");assert.equal(revoked.body.member.status,"revoked");
  const mine=await req(app,"/me/events","GET",undefined,coordEnv);assert.equal(mine.body.events.length,0);
  assert.equal(rows.get("EVENT#"+EVENT+"|MEMBER#"+COORD)?.status,"revoked");
 });
 test("only the owner can manage coordinator membership",async()=>{
- const {app}=setup();const r=await req(app,"/events/"+EVENT+"/members","POST",{email:"x@example.com"},otherEnv);
+ const {app}=setup();const r=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"x@example.com"},otherEnv);
  assert.equal(r.response.status,403);
- const invalid=await req(app,"/events/"+EVENT+"/members","POST",{email:"bad"});assert.equal(invalid.response.status,400);
+ const invalid=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"bad"});assert.equal(invalid.response.status,400);
 });
 test("duplicate invitations are idempotent and revoked access can be restored",async()=>{
  const {app,invitations}=setup();
- const first=await req(app,"/events/"+EVENT+"/members","POST",{email:"coord@example.com"});
- const dupe=await req(app,"/events/"+EVENT+"/members","POST",{email:"coord@example.com"});
+ const first=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coord@example.com"});
+ const dupe=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coord@example.com"});
  assert.equal(first.response.status,201);assert.equal(dupe.body.alreadyActive,true);
- const invited=await req(app,"/events/"+EVENT+"/members","POST",{email:"coord@example.com"}); await req(app,"/events/"+EVENT+"/members/"+invited.body.member.id,"DELETE");
- const restored=await req(app,"/events/"+EVENT+"/members","POST",{email:"coord@example.com"});
+ await req(app,"/events/"+EVENT+"/members/"+first.body.member.id,"DELETE");
+ const restored=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coord@example.com"});
  assert.equal(restored.body.reactivated,true);assert.equal(invitations.length,1);
 });

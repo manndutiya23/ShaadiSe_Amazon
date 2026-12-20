@@ -18,7 +18,7 @@ function identity(attrs: Array<{ Name?: string; Value?: string }> | undefined, c
   const sub=attr(attrs,"sub"), email=attr(attrs,"email");
   if(!sub||!email)throw new Error("COGNITO_USER_ATTRIBUTES_INCOMPLETE");
   if(!enabled)throw new Error("COGNITO_USER_DISABLED");
-  if(!created && attr(attrs,"email_verified")!=="true")throw new Error("COGNITO_EMAIL_NOT_VERIFIED");
+
   return {sub,email:email.toLowerCase(),created};
 }
 export function createAwsMemberDependencies(): AwsMemberDependencies {

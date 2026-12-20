@@ -104,7 +104,7 @@ export function TeamPage() {
           <input id="coordinator-email" type="email" autoComplete="email" placeholder="name@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required />
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Invite coordinator"}</button>
         </div>
-        <p className="muted small">New users receive a Cognito invitation email. Existing verified Cognito users can be linked without creating another account.</p>
+        <p className="muted small">New users receive a Cognito invitation email. Existing Cognito accounts can be linked without creating another account.</p>
       </form>
       {notice && <p className="notice notice-success" role="status">{notice}</p>}
       {error && <p className="notice notice-warning" role="alert">{error}</p>}
