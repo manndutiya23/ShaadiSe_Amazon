@@ -41,8 +41,8 @@ All ordinary event data uses `PK = EVENT#<eventId>`.
 | Optimization proposal (legacy, in use) | `EVENT#<eventId>` | `PROPOSAL#<runId>` | Flattened proposal metadata/result; preserve existing shape |
 | Seating state | `EVENT#<eventId>` | `SEATING#STATE` | `data` stores active draft/current published revision pointers, next revision number and optimistic version |
 | Draft assignment | `EVENT#<eventId>` | `ASSIGNMENT#DRAFT#<revisionId>#<guestId>` | Revision-scoped draft assignment; `data` is canonical SeatingAssignment |
-| Revision metadata | `EVENT#<eventId>` | `REVISION#<zero-padded-number>#<revisionId>` | `data` is canonical PlanRevision; published revisions immutable |
-| Revision assignment | `EVENT#<eventId>` | `ASSIGNMENT#<revisionId>#<guestId>` | Use for smaller snapshots; large snapshots live in S3 |
+| Revision metadata | `EVENT#<eventId>` | `REVISION#<zero-padded-number>#<revisionId>` | `data` is canonical PlanRevision; status moves draft → review → publishing → published → superseded |
+| Revision assignment | `EVENT#<eventId>` | `ASSIGNMENT#<revisionId>#<guestId>` | Immutable published assignment snapshot; old revision rows are never overwritten |
 | Import (new envelope) | `EVENT#<eventId>` | `IMPORT#<importId>` | `entityType=IMPORT`; `data` holds status, declared size, upload/result keys, counts, version and processing metadata |
 | Export | `EVENT#<eventId>` | `EXPORT#<exportId>` | Status and file S3 key |
 | Idempotency | `EVENT#<eventId>` | `IDEMPOTENCY#<scope>#<key>` | TTL-backed request deduplication |
@@ -100,7 +100,8 @@ This supports "which events can this signed-in user access?" by querying GSI1, t
 - Derive event ID and Cognito subject from verified server context, never caller-supplied ownership or role values.
 - Preserve the legacy `META`, `MEMBER#`, `OPTIMIZATION#` and `PROPOSAL#` item formats; do not silently migrate them as part of new event-data features.
 - Query and paginate; do not use table scans for normal application paths.
-- Use `TransactWriteItems` with optimistic `data.version` conditions for draft edits and seating-state pointer changes. The API Lambda role must include `dynamodb:TransactWriteItems`.
+- Use `TransactWriteItems` with optimistic `data.version` conditions for draft edits and seating-state pointer changes. Publication uses a `ConditionCheck` on the venue geometry version in the same final transaction. The API Lambda role must include `dynamodb:TransactWriteItems` and `dynamodb:ConditionCheckItem`.
+- Draft assignment rows are revision-scoped. Publication stages a separate immutable assignment snapshot before atomically switching `SEATING#STATE.currentPublishedRevisionId`.
 - Do not TTL events, guests, venues, assignments or published revisions.
 - Keep large optimization requests/results and exports in private S3; store keys/checksums in DynamoDB.
 - Never write guest names or guest data into CloudWatch logs.

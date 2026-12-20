@@ -86,6 +86,21 @@ The backend is append-only in this slice. It does not implement the frontend's c
 
 Terraform on this branch adds S3 CORS for local development, the ingestion Lambda execution role/function, the S3 ObjectCreated notification, and narrowly scoped S3/DynamoDB permissions. It does not create another bucket or table. Do not apply Terraform or deploy until the consolidated validation stage after all AWS work is complete.
 
+### AWS seating lifecycle
+
+The feature-branch AWS API includes a persistent seating lifecycle in `src/routes/aws-seating.ts` and `src/aws/aws-seating-adapters.ts`:
+
+- `GET/POST /events/{eventId}/seating/draft` reads the active draft or creates one from a completed optimizer proposal/current published snapshot.
+- `PATCH /events/{eventId}/seating/assignments` applies manual moves, swaps, family-group moves, unassignment and guest/family/table locks with version-checked DynamoDB transactions.
+- `POST /events/{eventId}/seating/validate` checks active guest coverage, duplicate assignments, table capacity, chair references, venue geometry version and supported constraints. Unverifiable accessibility or spatial requirements require manual review rather than a false certification.
+- `POST /events/{eventId}/seating/reopen` reopens review or recovers an interrupted publication attempt.
+- `POST /events/{eventId}/seating/publish` is owner-only. It requires a blocker-free review, current venue geometry and explicit warning acknowledgement where warnings exist. The API stages immutable revision assignments and atomically moves the published pointer.
+- `GET /events/{eventId}/revisions[/{revisionId}]` reads owner-only history and immutable published snapshots.
+
+Coordinator access is enforced in the API: coordinators can edit and review drafts, but cannot publish or read revision history. Draft edit and publish transitions use DynamoDB transactions with optimistic versions; the final publication transaction checks the venue geometry version and supersedes prior revision metadata without modifying its snapshot. Interrupted staging leaves the previous published pointer intact and can be recovered by reopening the draft.
+
+These routes and their tests are committed but have not been run in this implementation pass. Full validation remains for the consolidated AWS verification stage. The frontend seating editor still needs to replace its local mock with these APIs.
+
 ### DynamoDB compatibility and IAM
 
 The existing event and optimization records are intentionally not migrated by this feature:

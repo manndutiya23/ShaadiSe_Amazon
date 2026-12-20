@@ -49,7 +49,10 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 | GET/POST | `/events/{eventId}/seating/draft` | Owner/coordinator | Read or create a draft from a completed optimizer proposal/current published snapshot |
 | PATCH | `/events/{eventId}/seating/assignments` | Owner/coordinator | Move/swap guests, move family groups, unassign, lock/unlock |
 | POST | `/events/{eventId}/seating/validate` | Owner/coordinator | Review validation |
+| POST | `/events/{eventId}/seating/reopen` | Owner/coordinator | Reopen review or recover interrupted publication |
 | POST | `/events/{eventId}/seating/publish` | Owner | Publish immutable revision |
+| GET | `/events/{eventId}/revisions` | Owner | List revision history |
+| GET | `/events/{eventId}/revisions/{revisionId}` | Owner | Read immutable revision snapshot |
 | POST | `/events/{eventId}/revisions/{revisionId}/rollback` | Owner | Create revision from snapshot |
 | POST | `/guest-lookup` | Public/rate-limited | Invitation secret lookup |
 | POST/GET | `/events/{eventId}/exports[/{exportId}]` | Authorized | Create/download export |
@@ -101,6 +104,16 @@ S3 `ObjectCreated:Put` invokes the CSV-ingestion Lambda. Import statuses are `pe
 `PATCH /events/{eventId}/seating/assignments` requires `revisionId`, `expectedVersion` and 1–50 operations. Supported operation types are `move_guest`, `swap_guests`, `move_family_group`, `unassign_guest`, `set_guest_lock`, `set_family_group_lock` and `set_table_lock`. Manual moves use `source: "manual"` and do not silently lock a guest. Moving or unassigning a locked guest/family/table requires the operation's explicit `overrideLocks: true`. Every edit rechecks guest/table/chair references, duplicate guest/chair assignment and table capacity before an optimistic DynamoDB transaction. Stale versions return `409 DRAFT_VERSION_CONFLICT`; batches exceeding the 100-action DynamoDB transaction limit are rejected rather than partially applied.
 
 Draft assignments are stored under revision-scoped keys: `ASSIGNMENT#DRAFT#<revisionId>#<guestId>`. `SEATING#STATE` stores the active draft/current published pointers and an optimistic version. Assignment rows are staged before the draft pointer is activated; a failed pointer compare-and-swap triggers cleanup of the staged rows.
+
+## Review, publication and revision-history contract
+
+`POST /events/{eventId}/seating/validate` requires the draft `expectedVersion`. It checks assignment uniqueness and references, capacity, chair availability, active/cancelled guest status, coverage of every active guest, venue geometry freshness, supported social constraints and venue landmarks/activity areas represented in the model. Constraint subjects or spatial requirements that cannot be certified from the saved model are surfaced as blockers for `must` priority or warnings for preferences. Accessibility needs always require private manual operational confirmation; a valid report does not certify an accessible route. A zero-blocker report moves the revision to `review`; otherwise it stays editable in `draft`. The report is stored on the revision with a version increment.
+
+`POST /events/{eventId}/seating/reopen` requires `expectedVersion` and reopens a reviewed draft. It also recovers a revision left in transient `publishing` status after an interrupted publish attempt: partial staged immutable assignment rows are cleaned before the draft becomes editable again.
+
+`POST /events/{eventId}/seating/publish` is owner-only and requires `revisionId` plus `expectedVersion`. Publication requires a reviewed report with zero blockers and a venue geometry version that still matches the reviewed version. If the report contains warnings, the owner must send `acknowledgeWarnings: true`; the revision records the acknowledging Cognito subject and timestamp. The API first changes the revision to `publishing` to freeze it, stages the immutable assignment snapshot under `ASSIGNMENT#<revisionId>#<guestId>`, then uses a conditional DynamoDB transaction to publish the revision, clear the active-draft pointer, supersede the prior published revision metadata and move the current-published pointer. The final transaction also checks the current venue geometry version. Previous revision assignment rows are never modified. Repeating a successful publish request is idempotent. If staging or the final transaction fails, the previous published pointer remains active; reopen and revalidate before retrying.
+
+`GET /events/{eventId}/revisions` and `GET /events/{eventId}/revisions/{revisionId}` are owner-only. The detail route returns assignment snapshots only for published or superseded revisions; draft rows are not exposed as historical immutable snapshots.
 
 ## Authorization
 

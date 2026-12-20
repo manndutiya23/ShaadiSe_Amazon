@@ -9,10 +9,12 @@ import {
 export type AwsSeatingKey = { PK: string; SK: string };
 export type AwsSeatingCondition =
   | { kind: "absent" }
-  | { kind: "version"; expected: number };
+  | { kind: "version"; expected: number }
+  | { kind: "geometryVersion"; expected: number };
 export type AwsSeatingWrite =
   | { kind: "put"; item: Record<string, unknown>; condition?: AwsSeatingCondition }
-  | { kind: "delete"; key: AwsSeatingKey };
+  | { kind: "delete"; key: AwsSeatingKey }
+  | { kind: "check"; key: AwsSeatingKey; condition: Extract<AwsSeatingCondition, { kind: "geometryVersion" }> };
 
 export type AwsSeatingDependencies = {
   tableName: string;
@@ -87,6 +89,17 @@ export function createAwsSeatingDependencies(): AwsSeatingDependencies {
       const transactItems = actions.map((action) => {
         if (action.kind === "delete") {
           return { Delete: { TableName: requireTable(), Key: action.key } };
+        }
+        if (action.kind === "check") {
+          return {
+            ConditionCheck: {
+              TableName: requireTable(),
+              Key: action.key,
+              ConditionExpression: "attribute_exists(PK) AND #data.#geometryVersion = :expected",
+              ExpressionAttributeNames: { "#data": "data", "#geometryVersion": "geometryVersion" },
+              ExpressionAttributeValues: { ":expected": action.condition.expected },
+            },
+          };
         }
         const put: Record<string, unknown> = {
           TableName: requireTable(),

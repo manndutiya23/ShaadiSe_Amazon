@@ -39,7 +39,8 @@ function setup() {
     PK, SK: `VENUE#${VENUE_ID}`, entityType: "VENUE",
     data: {
       id: VENUE_ID, eventId: EVENT_ID, geometryVersion: 1,
-      tables: [
+      objects: [],
+    tables: [
         { id: TABLE_A, label: "Table A", capacity: 2, locked: false, chairs: [
           { id: CHAIR_A1, locked: false }, { id: CHAIR_A2, locked: false },
         ] },
@@ -49,6 +50,7 @@ function setup() {
   });
   const guest = (id: string, fullName: string, familyGroupId: string) => ({
     id, eventId: EVENT_ID, fullName, familyGroupId, status: "active",
+    ...(id === GUEST_A ? { accessibility: { wheelchairAccess: true } } : {}),
   });
   for (const person of [guest(GUEST_A, "Aarav Sharma", "family-a"), guest(GUEST_B, "Meera Sharma", "family-b")]) {
     records.set(key(PK, `GUEST#${person.id}`), { PK, SK: `GUEST#${person.id}`, entityType: "GUEST", data: person });
@@ -81,6 +83,11 @@ function setup() {
     },
     transactWrite: async (actions: AwsSeatingWrite[]) => {
       for (const action of actions) {
+        if (action.kind === "check") {
+          const existing = records.get(key(action.key.PK, action.key.SK));
+          const data = existing?.data;
+          if (!data || typeof data !== "object" || (data as Record<string, unknown>).geometryVersion !== action.condition.expected) return false;
+        }
         if (action.kind === "put" && action.condition?.kind === "absent") {
           if (records.has(key(String(action.item.PK), String(action.item.SK)))) return false;
         }
@@ -92,7 +99,7 @@ function setup() {
       }
       for (const action of actions) {
         if (action.kind === "put") records.set(key(String(action.item.PK), String(action.item.SK)), structuredClone(action.item));
-        else records.delete(key(action.key.PK, action.key.SK));
+        else if (action.kind === "delete") records.delete(key(action.key.PK, action.key.SK));
       }
       return true;
     },
@@ -155,6 +162,67 @@ test("family locks survive draft reads and prevent an unapproved move", async ()
   }, coordinatorEnv);
   assert.equal(denied.response.status, 409);
   assert.equal(denied.body.error.code, "ASSIGNMENT_LOCKED");
+});
+
+
+test("review requires full active-guest coverage and publication is owner-only, immutable and idempotent", async () => {
+  const { app, records } = setup();
+  const created = await jsonRequest(app, `/events/${EVENT_ID}/seating/draft`, "POST", { optimizationRunId: RUN_ID });
+  assert.equal(created.response.status, 201);
+
+  const reviewed = await jsonRequest(app, `/events/${EVENT_ID}/seating/validate`, "POST", { expectedVersion: 1 }, coordinatorEnv);
+  assert.equal(reviewed.response.status, 200);
+  assert.equal(reviewed.body.report.valid, true);
+  assert.equal(reviewed.body.report.warnings, 1);
+  assert.equal(reviewed.body.revision.status, "review");
+  assert.equal(reviewed.body.revision.version, 2);
+
+  const denied = await jsonRequest(app, `/events/${EVENT_ID}/seating/publish`, "POST", {
+    revisionId: REVISION_ID, expectedVersion: 2, acknowledgeWarnings: true,
+  }, coordinatorEnv);
+  assert.equal(denied.response.status, 403);
+
+  const unacknowledged = await jsonRequest(app, `/events/${EVENT_ID}/seating/publish`, "POST", {
+    revisionId: REVISION_ID, expectedVersion: 2,
+  });
+  assert.equal(unacknowledged.response.status, 409);
+  assert.equal(unacknowledged.body.error.code, "REVIEW_WARNINGS_UNACKNOWLEDGED");
+
+  const published = await jsonRequest(app, `/events/${EVENT_ID}/seating/publish`, "POST", {
+    revisionId: REVISION_ID, expectedVersion: 2, acknowledgeWarnings: true,
+  });
+  assert.equal(published.response.status, 200);
+  assert.equal(published.body.revision.status, "published");
+  assert.equal(published.body.revision.warningsAcknowledgedByCognitoSub, OWNER_SUB);
+  assert.equal(published.body.assignmentCount, 2);
+
+  const snapshotA = records.get(key(`EVENT#${EVENT_ID}`, `ASSIGNMENT#${REVISION_ID}#${GUEST_A}`));
+  assert.equal((snapshotA?.data as Record<string, unknown>).guestId, GUEST_A);
+
+  const history = await jsonRequest(app, `/events/${EVENT_ID}/revisions`, "GET");
+  assert.equal(history.response.status, 200);
+  assert.equal(history.body.revisions.length, 1);
+  const detail = await jsonRequest(app, `/events/${EVENT_ID}/revisions/${REVISION_ID}`, "GET");
+  assert.equal(detail.response.status, 200);
+  assert.equal(detail.body.assignments.length, 2);
+
+  const repeated = await jsonRequest(app, `/events/${EVENT_ID}/seating/publish`, "POST", {
+    revisionId: REVISION_ID, expectedVersion: 2,
+  });
+  assert.equal(repeated.response.status, 200);
+  assert.equal(repeated.body.idempotent, true);
+});
+
+test("review blocks publication when active guests are unassigned", async () => {
+  const { app, records } = setup();
+  const created = await jsonRequest(app, `/events/${EVENT_ID}/seating/draft`, "POST", { optimizationRunId: RUN_ID });
+  assert.equal(created.response.status, 201);
+  const PK = `EVENT#${EVENT_ID}`;
+  records.delete(key(PK, `ASSIGNMENT#DRAFT#${REVISION_ID}#${GUEST_B}`));
+  const reviewed = await jsonRequest(app, `/events/${EVENT_ID}/seating/validate`, "POST", { expectedVersion: 1 });
+  assert.equal(reviewed.response.status, 200);
+  assert.equal(reviewed.body.report.valid, false);
+  assert.ok(reviewed.body.report.issues.some((item: Record<string, unknown>) => item.code === "ACTIVE_GUESTS_UNASSIGNED"));
 });
 
 test("draft writes enforce optimistic version checks and event membership", async () => {
