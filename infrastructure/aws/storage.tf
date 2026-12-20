@@ -57,6 +57,28 @@ resource "aws_s3_bucket_lifecycle_configuration" "application" {
       days_after_initiation = 7
     }
   }
+
+  # Guest CSVs contain personal information. Expire tagged source uploads
+  # after 30 days and remove their noncurrent versions after the same window.
+  rule {
+    id     = "expire-guest-import-source-uploads"
+    status = "Enabled"
+
+    filter {
+      tag {
+        key   = "shaadise-kind"
+        value = "guest-import-upload"
+      }
+    }
+
+    expiration {
+      days = 30
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+  }
 }
 
 data "aws_iam_policy_document" "application_bucket_tls" {
@@ -87,4 +109,19 @@ data "aws_iam_policy_document" "application_bucket_tls" {
 resource "aws_s3_bucket_policy" "application_tls" {
   bucket = aws_s3_bucket.application.id
   policy = data.aws_iam_policy_document.application_bucket_tls.json
+}
+
+
+# Browser uploads CSV files directly to S3 using short-lived, signed PUT URLs.
+# Restrict origins to local development until the production frontend origin is known.
+resource "aws_s3_bucket_cors_configuration" "application" {
+  bucket = aws_s3_bucket.application.id
+
+  cors_rule {
+    allowed_headers = ["*"]
+    allowed_methods = ["PUT", "GET", "HEAD"]
+    allowed_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    expose_headers  = ["ETag", "x-amz-version-id"]
+    max_age_seconds = 3000
+  }
 }

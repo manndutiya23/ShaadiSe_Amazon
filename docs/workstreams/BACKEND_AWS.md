@@ -12,7 +12,7 @@ Node.js 26.14.0, npm 11.21.3, TypeScript 7.0.2, Hono 5.0.3, `@hono/node-server` 
 - Root npm workspaces, root scripts, Node version files and one lockfile.
 - Cognito JWT validation, event membership and server-side roles.
 - DynamoDB persistence/access patterns.
-- S3 presigned CSV upload/export download; ingestion Lambda and import status.
+- S3 presigned CSV upload/export download; ingestion Lambda, import status and row-level results.
 - Step Functions Standard state machine/tasks for optimization.
 - Secure bounded invocation of the Python optimizer Lambda; Bedrock validation/pending constraints.
 - CloudWatch logs, environment, deployment and release verification.

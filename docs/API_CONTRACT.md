@@ -56,6 +56,42 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 
 The event creation route is an implementation addition: the caller supplies a UUID and venue ID, while Node derives `ownerCognitoSub` from the API Gateway-validated Cognito JWT. The method/path families above are the frozen product API surface. Exact request/response fields are governed by canonical schemas and examples/fixtures added during implementation; do not invent payloads where no fixture/schema exists yet.
 
+## Guest CSV import contract
+
+`POST /events/{eventId}/imports` is owner-only and accepts:
+
+```json
+{
+  "fileName": "guests.csv",
+  "sizeBytes": 18432,
+  "headers": [
+    "Full name",
+    "Age group",
+    "Family group",
+    "Relationship to couple",
+    "Dietary preference"
+  ],
+  "columnMapping": [
+    "fullName",
+    "ageGroup",
+    "familyGroupId",
+    "relationshipToCouple",
+    "dietaryPreference"
+  ],
+  "skipDuplicates": true
+}
+```
+
+`headers` and `columnMapping` are optional; when no mapping is provided, the ingestion Lambda auto-maps recognised aliases. When supplied, mapping length must equal header count and each canonical field can be mapped only once. Supported import fields are `fullName`, `ageGroup`, `familyGroupId`, `relationshipToCouple`, `relationshipToGuests`, `dietaryPreference`, accessibility flags/notes, `isVip`, `notes`, `status` and the legacy frontend-only `gender` proposal (warned and not persisted). Required fields remain governed by the canonical Guest schema. Numeric age is never accepted.
+
+The response contains `importId`, `statusUrl`, and an `upload` object with `method: "PUT"`, a short-lived presigned URL, required `Content-Type: text/csv` and `x-amz-tagging: shaadise-kind=guest-import-upload` headers, and expiry. Upload the raw CSV bytes directly to S3 using PUT; do not send the file through the Node API. The URL is valid for 10 minutes and binds the declared Content-Length and content type. Maximum size is 2 MiB; maximum row count is 2,000.
+
+The optional `Idempotency-Key` request header (1–128 characters) makes an identical create request resolve to the same Import record. Reusing the same key for different metadata returns `409 IDEMPOTENCY_CONFLICT`.
+
+S3 `ObjectCreated:Put` invokes the CSV-ingestion Lambda. Import statuses are `pending_upload`, `processing`, `completed`, `completed_with_issues` and `failed`. Possible duplicates are detected by normalized full name plus family group; by default they are skipped and reported, never silently merged. Invalid rows are reported and not written. Rows that reference other guests use `Name|relationship;Other Name|relationship` pairs or a JSON array of objects with `fullName` and `relationship`; ambiguous or missing references are errors. The backend import is append-only and does not replace the existing guest list.
+
+`GET /events/{eventId}/imports/{importId}` is owner-only. It returns import status/counts and, after processing, the row-level result object with each row's line number, status (`imported`, `skipped_duplicate` or `error`), errors, warnings and optional duplicate reference. Raw CSV cells and guest names are not copied into the result report or CloudWatch logs. The original CSV and result JSON remain private S3 objects under `events/{eventId}/imports/{importId}/`. Tagged source CSV versions expire after 30 days through the bucket lifecycle rule; result JSON is retained separately.
+
 ## Authorization
 
 Cognito authenticates owner/coordinator. Node verifies JWT signature, issuer, audience/client, expiry and token use; resolves Cognito `sub` to event membership/role; checks role on every protected operation. Never trust client-supplied role/owner/event membership. Guest routes are separate and return minimal permitted data only. Accessibility/dietary/private notes never appear in guest lookup.

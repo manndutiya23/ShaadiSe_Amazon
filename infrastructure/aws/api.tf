@@ -36,6 +36,20 @@ data "aws_iam_policy_document" "api_application_access" {
   }
 
   statement {
+    sid       = "CreateGuestCsvUploadTargets"
+    effect    = "Allow"
+    actions   = ["s3:PutObject", "s3:PutObjectTagging"]
+    resources = ["${aws_s3_bucket.application.arn}/events/*/imports/*/upload.csv"]
+  }
+
+  statement {
+    sid       = "ReadGuestImportResults"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.application.arn}/events/*/imports/*/result.json"]
+  }
+
+  statement {
     sid       = "StartOptimizationWorkflow"
     effect    = "Allow"
     actions   = ["states:StartExecution"]
@@ -85,6 +99,7 @@ resource "aws_lambda_function" "api" {
       NODE_ENV             = "production"
       SHAADISE_TABLE_NAME  = aws_dynamodb_table.application.name
       SHAADISE_BUCKET_NAME = aws_s3_bucket.application.bucket
+      SHAADISE_IMPORT_UPLOAD_URL_TTL_SECONDS = "600"
       COGNITO_USER_POOL_ID                    = aws_cognito_user_pool.owners.id
       SHAADISE_OPTIMIZATION_STATE_MACHINE_ARN = aws_sfn_state_machine.optimization.arn
     }
@@ -114,7 +129,7 @@ resource "aws_apigatewayv2_api" "http" {
 
   cors_configuration {
     allow_credentials = false
-    allow_headers     = ["authorization", "content-type", "x-request-id"]
+    allow_headers     = ["authorization", "content-type", "x-request-id", "idempotency-key"]
     allow_methods     = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
     allow_origins     = ["http://localhost:5173", "http://127.0.0.1:5173"]
     max_age           = 300

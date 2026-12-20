@@ -65,6 +65,27 @@ This feature branch adds the following AWS-backed routes. They are not deployed 
 
 Guest, venue and constraint writes validate the canonical schema fields and nested structures in `packages/contracts/schemas/`. Guest references are checked within the same event. Constraint priorities are `must`, `prefer` or `low`; supported statuses are `pending_approval`, `active`, `rejected` and `disabled`. An AI-sourced constraint cannot be created as active. A user must explicitly change its status through PATCH to approve it.
 
+### Real CSV guest import pipeline on this feature branch
+
+These routes and the ingestion handler are implemented on `feat/aws-persistent-event-data`; they are not deployed to AWS by this change:
+
+- `POST /events/{eventId}/imports` — owner-only. Accepts `fileName`, `sizeBytes`, optional `headers` and `columnMapping`, and `skipDuplicates`. It creates an event-scoped Import record and returns a short-lived S3 `PUT` URL. An optional `Idempotency-Key` makes retries return the same import record.
+- Browser uploads the CSV directly to the private S3 object using the returned URL and the exact `Content-Type: text/csv` header. The signed URL is bound to the declared Content-Length and expires after 10 minutes. The API request never carries the CSV bytes.
+- S3 `ObjectCreated:Put` for `events/{eventId}/imports/{importId}/upload.csv` invokes the independent `shaadise-csv-ingestion` Lambda.
+- `GET /events/{eventId}/imports/{importId}` — owner-only. It returns status and counts; after processing, it also returns the row-level result JSON read from private S3.
+
+The ingestion handler enforces a 2 MiB file limit, 2,000-row limit and 64-column limit. It parses quoted CSV fields, checks required columns and values against the canonical Guest contract, rejects numeric age, validates age-group and dietary enums, validates optional accessibility/VIP/notes/status values, and reports possible duplicates rather than merging them silently. Duplicate detection uses normalized full name plus family group. The default is to skip possible duplicates, and skipped rows are included in the result.
+
+Guest relationship references can be supplied in the optional `relationshipToGuests` mapping using `Name|relationship;Other Name|relationship` pairs or a JSON array of `{ "fullName": "...", "relationship": "..." }` objects. References are resolved against existing guests and this upload within the same event; ambiguous or missing names are reported as row errors.
+
+Only valid rows are written as canonical Guest objects under `GUEST#{guestId}`. IDs are deterministic for an import ID and CSV row number, so an S3 retry does not create duplicate guest records. Row errors, warnings and per-row statuses are written to `result.json`; DynamoDB retains the status, counts, object key/version and processing metadata. Logs contain event/import identifiers and aggregate counts, never guest names or CSV row contents.
+
+Import status transitions are `pending_upload` → `processing` → `completed`, `completed_with_issues` or `failed`. A completed-with-issues result can include imported, skipped-duplicate and invalid rows. The original uploaded CSV remains private and versioned, and its required S3 object tag selects a lifecycle rule that expires current and noncurrent source versions after 30 days. The row-result JSON is not subject to that source-upload retention rule.
+
+The backend is append-only in this slice. It does not implement the frontend's current mock-only "replace guest list" mode. `gender` is a frontend-proposed field and is not in the canonical Guest schema; the importer reports a warning and does not persist it. The React guest service remains mock/local until the final frontend integration work.
+
+Terraform on this branch adds S3 CORS for local development, the ingestion Lambda execution role/function, the S3 ObjectCreated notification, and narrowly scoped S3/DynamoDB permissions. It does not create another bucket or table. Do not apply Terraform or deploy until the consolidated validation stage after all AWS work is complete.
+
 ### DynamoDB compatibility and IAM
 
 The existing event and optimization records are intentionally not migrated by this feature:
@@ -81,10 +102,11 @@ Required Lambda environment variables remain:
 - `SHAADISE_TABLE_NAME`
 - `SHAADISE_BUCKET_NAME`
 - `SHAADISE_OPTIMIZATION_STATE_MACHINE_ARN`
+- `SHAADISE_IMPORT_UPLOAD_URL_TTL_SECONDS` — optional; defaults to 600 seconds and is clamped to 60–900 seconds.
 
 S3 optimization snapshots use `events/{eventId}/snapshots/{runId}.json`. The API records the S3 VersionId and SHA-256 so the optimizer reads the exact immutable snapshot version.
 
-**Scope boundary:** this feature adds persistent guests, venue geometry and constraints only. CSV ingestion, coordinator invitations/revocation, draft/manual seating edits, publish/revisions/rollback, QR lookup, exports and Bedrock routes remain later work.
+**Scope boundary:** persistent guests, venue geometry, seating constraints and the real S3 CSV-ingestion backend are implemented on this feature branch. Coordinator invitations/revocation, draft/manual seating edits, publish/revisions/rollback, QR lookup, exports and Bedrock routes remain later work.
 
 ## Request tracing and errors
 

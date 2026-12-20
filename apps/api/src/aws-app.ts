@@ -1,7 +1,9 @@
 import { createApp } from "./app.js";
 import { createAwsEventDataDependencies } from "./aws/aws-event-data-adapters.js";
+import { createAwsImportDependencies } from "./aws/aws-import-adapters.js";
 import { createAwsOptimizationDependencies } from "./aws/aws-optimization-adapters.js";
 import { registerAwsEventDataRoutes } from "./routes/aws-event-data.js";
+import { registerAwsImportRoutes } from "./routes/aws-imports.js";
 import { registerAwsOptimizationRoutes } from "./routes/aws-optimizations.js";
 
 // Production API composition. API Gateway verifies Cognito JWTs; each router
@@ -9,5 +11,6 @@ import { registerAwsOptimizationRoutes } from "./routes/aws-optimizations.js";
 // The local C3 app remains separate and continues to use in-memory adapters.
 export const awsApp = createApp((api) => {
   registerAwsEventDataRoutes(api, createAwsEventDataDependencies());
+  registerAwsImportRoutes(api, createAwsImportDependencies());
   registerAwsOptimizationRoutes(api, createAwsOptimizationDependencies());
 });

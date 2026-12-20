@@ -42,7 +42,7 @@ All ordinary event data uses `PK = EVENT#<eventId>`.
 | Draft assignment | `EVENT#<eventId>` | `ASSIGNMENT#DRAFT#<guestId>` | `data` is canonical SeatingAssignment |
 | Revision metadata | `EVENT#<eventId>` | `REVISION#<zero-padded-number>#<revisionId>` | `data` is canonical PlanRevision; published revisions immutable |
 | Revision assignment | `EVENT#<eventId>` | `ASSIGNMENT#<revisionId>#<guestId>` | Use for smaller snapshots; large snapshots live in S3 |
-| Import | `EVENT#<eventId>` | `IMPORT#<importId>` | Status, row counts, error-report S3 key |
+| Import (new envelope) | `EVENT#<eventId>` | `IMPORT#<importId>` | `entityType=IMPORT`; `data` holds status, declared size, upload/result keys, counts, version and processing metadata |
 | Export | `EVENT#<eventId>` | `EXPORT#<exportId>` | Status and file S3 key |
 | Idempotency | `EVENT#<eventId>` | `IDEMPOTENCY#<scope>#<key>` | TTL-backed request deduplication |
 
@@ -53,6 +53,15 @@ The deployed event API creates Event metadata at `PK=EVENT#{eventId}`, `SK=META`
 Current coordinator authorization reads `PK=EVENT#{eventId}`, `SK=MEMBER#{cognitoSub}`; the role is read directly from that item. Existing optimization run and proposal items are also flattened. The new Guest, Venue and SeatingConstraint routes do not rewrite any of these items and do not migrate them.
 
 The canonical envelope is used only for the new domain records in this feature. Keep the different formats explicit in adapters and documentation until a separate, reviewed migration is designed.
+
+### Guest CSV import objects
+
+- Original upload: `events/{eventId}/imports/{importId}/upload.csv`
+- Row-level result: `events/{eventId}/imports/{importId}/result.json`
+
+The source upload carries object tag `shaadise-kind=guest-import-upload`. A bucket lifecycle rule expires tagged current and noncurrent CSV versions after 30 days. Result JSON is not tagged for that expiry rule and remains private.
+
+The `IMPORT#{importId}` item stores the declared filename/size, optional header/mapping, duplicate policy, status, upload expiry, object keys, object version, counts, errors and timestamps. Keep import result rows free of guest names and raw CSV cell values; the canonical Guest record is stored separately under `GUEST#{guestId}`.
 
 Guest invitation lookup is a separate partition:
 

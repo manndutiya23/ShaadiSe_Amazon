@@ -83,6 +83,14 @@ The `shaadise-admin` profile previously used by Mann resolved to the AWS account
 **Together**
 - Complete one Cognito → Node → S3 → Step Functions → optimizer → Node/DynamoDB run with a representative guest set. A public health check or console-started state-machine execution alone is not end-to-end acceptance.
 
+## Guest CSV ingestion (feature branch)
+
+The persistent-event-data feature branch adds a separate `shaadise-csv-ingestion` Node.js 26 Lambda using the same API build ZIP but a separate execution role. Its S3 notification watches only `events/*/imports/*/upload.csv` object-created PUTs. The application bucket CORS permits local development PUTs from `localhost:5173` and `127.0.0.1:5173`. The signed upload tag selects a 30-day lifecycle rule for current and noncurrent source CSV versions.
+
+The Node API role gets `s3:PutObject` and `s3:PutObjectTagging` only on import upload objects and `s3:GetObject` only on import result objects. The ingestion role gets DynamoDB GetItem/PutItem/Query/UpdateItem on the existing application table, S3 GetObject/GetObjectVersion only for upload objects, and S3 PutObject only for result objects. The API also uses `@aws-sdk/s3-request-presigner` to create 10-minute signed PUT URLs.
+
+Terraform creates the Lambda role/function, log group, S3 notification, bucket CORS and role-scoped policies. These changes are code only until the branch is fully reviewed and the user runs the consolidated checks. Do not apply Terraform or upload the Lambda ZIP before final approval. The feature does not create a new S3 bucket or DynamoDB table.
+
 ## Other product infrastructure (not yet complete)
 
-S3 CSV ingestion, exports, Amplify production hosting, Bedrock constraint interpretation, guest lookup and additional product APIs remain future work. Do not treat their presence in the architecture as proof that they are deployed.
+CSV ingestion is implemented on the current feature branch but is not deployed. Exports, Amplify production hosting, Bedrock constraint interpretation, guest lookup and additional product APIs remain future work. Do not treat their presence in the architecture as proof that they are deployed.

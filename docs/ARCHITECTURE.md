@@ -98,7 +98,21 @@ Optimization is asynchronous: the API returns `202 Accepted` with an optimizatio
 
 ## CSV ingestion
 
-Node creates an import record and presigned S3 upload URL → browser uploads → S3 ObjectCreated triggers ingestion Lambda → Lambda validates/normalizes rows and writes validated guests/import status to DynamoDB → Node exposes row results. Local development can call the same parser directly; a local mock is not evidence of the deployed S3/Lambda path.
+The production design uses a direct-to-S3 transfer so the Node API does not proxy large files:
+
+1. Owner calls `POST /events/{eventId}/imports`. Node authorizes the event owner, validates the declared CSV metadata, creates an Import item at `EVENT#{eventId} / IMPORT#{importId}`, and returns a 10-minute presigned S3 PUT URL.
+2. The browser uploads directly to the private, versioned application bucket at `events/{eventId}/imports/{importId}/upload.csv`. The signed request binds `Content-Type: text/csv`, the declared Content-Length and the `shaadise-kind=guest-import-upload` object tag.
+3. An S3 `ObjectCreated:Put` notification for the `/upload.csv` suffix invokes the separate Node.js 26 Lambda handler `csv-ingestion.handler` in function `shaadise-csv-ingestion`.
+4. The ingestion Lambda reads the exact S3 object version, claims the import with a conditional processing lease, parses the CSV, enforces the 2 MiB / 2,000-row limits, validates the canonical Guest fields, detects duplicate candidates, resolves optional guest relationships within the event, and conditionally writes valid Guest records.
+5. The Lambda writes row-level statuses/errors/warnings to `events/{eventId}/imports/{importId}/result.json` and updates Import counts/status in DynamoDB.
+6. The owner polls `GET /events/{eventId}/imports/{importId}`. The Node API reads the result object and exposes its per-row report.
+
+Import statuses are `pending_upload`, `processing`, `completed`, `completed_with_issues` and `failed`. Guest IDs are deterministic for the import ID and CSV row, making repeated S3 deliveries idempotent. Possible duplicates are never merged silently; the default behavior skips them and reports them. Invalid rows are never silently discarded.
+
+The canonical Guest contract remains unchanged: only `ageGroup` is accepted, never numeric age. The optional `relationshipToGuests` CSV mapping accepts name/relationship pairs or a JSON array and resolves names only within the current event. `gender` is not part of the canonical schema, so it is warned about and not stored. This backend slice is append-only; it does not yet implement destructive replacement of an existing guest list.
+
+The feature branch adds a separate ingestion Lambda role with only the application-table GetItem/PutItem/Query/UpdateItem operations restricted to `EVENT#` partition keys, read access to the import-upload object prefix, and write access to the import-result prefix. The Node API role receives only PutObject for upload targets and GetObject for import results. No frontend integration, Terraform apply or deployment is included.
+
 
 ## Bedrock boundary
 
