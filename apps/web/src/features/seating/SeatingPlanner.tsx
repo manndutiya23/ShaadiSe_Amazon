@@ -8,7 +8,7 @@ import { AssignmentBoard } from "./AssignmentBoard";
 import { useSeatingOptimization } from "./seatingStore";
 
 export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId) => void }) {
-  const { venue, saveState } = useVenueStore();
+  const { venue, saveState, missing: venueMissing } = useVenueStore();
   const { guests, state: guestState } = useGuestStore();
   const optimizer = useSeatingOptimization();
   const { result, status, error, isStale, constraintsChanged, manualGuestIds, constraints, generate, clearResult } = optimizer;
@@ -63,8 +63,9 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
             {venue?.tables.reduce((sum, table) => sum + table.capacity, 0) ?? 0} seats
           </strong>
           <p className="muted small">
-            Guest and venue records stay in browser storage. Seating is calculated by the local Node API and
-            Python optimizer; this is not the deployed AWS workflow.
+            {target.mode === "aws"
+              ? "Guests and venue come from the AWS API for this event. Seating runs through API Gateway, Step Functions and the optimizer Lambda; seating rules and the proposal are still kept in this browser."
+              : "Guest and venue records stay in browser storage. Seating is calculated by the local Node API and Python optimizer; this is not the deployed AWS workflow."}
           </p>
         </div>
         <button type="button" className="btn btn-primary" disabled={!canGenerate} onClick={() => void generate()}>
@@ -74,7 +75,7 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
 
       <ConstraintsPanel />
 
-      {!venue && <p className="notice notice-error">The venue is still loading or could not be loaded.</p>}
+      {!venue && <p className="notice notice-error">{venueMissing ? "This event has no venue yet. Set one up on the Venue page and save it." : "The venue is still loading or could not be loaded."}</p>}
       {guestState === "loading" && <p className="muted">Loading guest list…</p>}
       {guestState === "error" && <p className="notice notice-error">The guest list could not be loaded. Refresh the page and retry.</p>}
       {activeGuests.length === 0 && guestState === "ready" && (

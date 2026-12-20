@@ -23,12 +23,14 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 interface LoadedFile {
   name: string;
+  /** Raw text, uploaded as-is for an AWS import. */
+  text: string;
   headers: string[];
   rows: string[][];
 }
 
 export function GuestsPage() {
-  const { guests, state, error, serviceMode, clearGuests, saveGuest, eventId } = useGuestStore();
+  const { guests, state, error, serviceMode, clearGuests, saveGuest, eventId, canEdit } = useGuestStore();
   /** undefined: form closed; null: adding a new guest; a guest: editing that guest. */
   const [editing, setEditing] = useState<Guest | null | undefined>(undefined);
   const [file, setFile] = useState<LoadedFile | null>(null);
@@ -43,10 +45,11 @@ export function GuestsPage() {
     setLastImport(null);
     if (!/\.csv$/i.test(f.name) && f.type !== "text/csv") return setFileError(`"${f.name}" is not a .csv file.`);
     if (f.size > MAX_IMPORT_BYTES) return setFileError(`"${f.name}" is larger than 2 MB.`);
-    const table = parseCsv(await f.text());
+    const text = await f.text();
+    const table = parseCsv(text);
     if (table.length < 2) return setFileError(`"${f.name}" has no guest rows under the header row.`);
     if (table.length - 1 > MAX_IMPORT_ROWS) return setFileError(`"${f.name}" has ${table.length - 1} rows; the limit is ${MAX_IMPORT_ROWS}.`);
-    setFile({ name: f.name, headers: table[0].map((h) => h.trim()), rows: table.slice(1) });
+    setFile({ name: f.name, text, headers: table[0].map((h) => h.trim()), rows: table.slice(1) });
   };
 
   const onDrop = (e: DragEvent) => {
@@ -67,11 +70,11 @@ export function GuestsPage() {
           <p className="muted tabular">
             {state === "loading"
               ? "Loading guest list…"
-              : `${guests.length} guests · ${active} attending · ${families} family groups · ${serviceMode === "mock" ? "stored in this browser (mock, no API yet)" : "saved to API"}`}
+              : `${guests.length} guests · ${active} attending · ${families} family groups · ${serviceMode === "mock" ? "stored in this browser (mock, no API yet)" : "stored on the AWS API for this event"}`}
           </p>
         </div>
         <div className="toolbar-group">
-          <button type="button" className="btn btn-primary btn-small" onClick={() => { setEditing(null); setLastImport(null); }} disabled={state === "loading" || editing !== undefined}>
+          <button type="button" className="btn btn-primary btn-small" onClick={() => { setEditing(null); setLastImport(null); }} disabled={!canEdit || state === "loading" || editing !== undefined}>
             Add guest
           </button>
           <button type="button" className="btn btn-ghost btn-small" onClick={() => downloadCsv("shaadise-guest-template.csv", [TEMPLATE_HEADERS, ...TEMPLATE_EXAMPLE_ROWS])}>
@@ -83,7 +86,8 @@ export function GuestsPage() {
         </div>
       </header>
 
-      {error && <p className="notice notice-error">Could not save the guest list: {error}</p>}
+      {!canEdit && <p className="notice">You coordinate this event: you can view guests, but only the owner can add, edit or import them.</p>}
+      {error && <p className="notice notice-error">{state === "error" && guests.length === 0 ? "Could not load the guest list" : "Could not save"}: {error}</p>}
       {lastImport && <p className="notice notice-success">{lastImport}</p>}
 
       {editing !== undefined && (
@@ -103,7 +107,7 @@ export function GuestsPage() {
         />
       )}
 
-      {!file && (
+      {!file && canEdit && (
         <div
           className={`dropzone${dragging ? " dragging" : ""}`}
           onDragOver={(e) => {
@@ -146,9 +150,9 @@ export function GuestsPage() {
         />
       )}
 
-      <GuestList guests={guests} onEdit={(g) => { setEditing(g); setLastImport(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+      <GuestList guests={guests} canEdit={canEdit} onEdit={(g) => { setEditing(g); setLastImport(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
 
-      {guests.length > 0 && !file && (
+      {guests.length > 0 && !file && serviceMode === "mock" && (
         <div className="danger-row">
           {confirmClear ? (
             <>
@@ -179,9 +183,12 @@ export function GuestsPage() {
 }
 
 function ImportReview({ file, onCancel, onDone }: { file: LoadedFile; onCancel: () => void; onDone: (message: string) => void }) {
-  const { guests, eventId, importGuests, state } = useGuestStore();
+  const { guests, eventId, importGuests, importCsv, state, serviceMode } = useGuestStore();
+  const onApi = serviceMode === "live";
   const [mapping, setMapping] = useState<ColumnMapping>(() => autoMapColumns(file.headers));
-  const [mode, setMode] = useState<"append" | "replace">(guests.length > 0 ? "append" : "replace");
+  // The API import is append-only: it never replaces the existing list.
+  const [mode, setMode] = useState<"append" | "replace">(guests.length > 0 || onApi ? "append" : "replace");
+  const [phase, setPhase] = useState<string | null>(null);
   const [skipDuplicates, setSkipDuplicates] = useState(true);
 
   const problems = mappingProblems(mapping);
@@ -202,6 +209,20 @@ function ImportReview({ file, onCancel, onDone }: { file: LoadedFile; onCancel: 
   const sample = (column: number) => file.rows.find((r) => (r[column] ?? "").trim())?.[column] ?? "";
 
   const runImport = async () => {
+    if (onApi) {
+      const counts = await importCsv(
+        { fileName: file.name, text: file.text, headers: file.headers, columnMapping: mapping, skipDuplicates },
+        (p) => setPhase(p === "reserving" ? "Reserving the import…" : p === "uploading" ? "Uploading the file to S3…" : "The import Lambda is checking each row…"),
+      );
+      setPhase(null);
+      if (!counts) return;
+      const left = [
+        counts.invalid > 0 && `${plural(counts.invalid, "row")} with errors`,
+        counts.skippedDuplicates > 0 && plural(counts.skippedDuplicates, "possible duplicate"),
+      ].filter(Boolean);
+      onDone(`The API imported ${plural(counts.imported, "guest")} from ${file.name}${left.length ? `; it left out ${left.join(" and ")}` : ""}.`);
+      return;
+    }
     const ok = await importGuests(
       toImport.map((r) => r.guest!),
       mode,
@@ -336,7 +357,7 @@ function ImportReview({ file, onCancel, onDone }: { file: LoadedFile; onCancel: 
       </div>
 
       <div className="import-actions">
-        {guests.length > 0 && (
+        {guests.length > 0 && !onApi && (
           <div className="segmented" role="group" aria-label="Import mode">
             <button type="button" className={mode === "append" ? "active" : ""} aria-pressed={mode === "append"} onClick={() => setMode("append")}>
               Add to the {guests.length} existing guests
@@ -356,6 +377,8 @@ function ImportReview({ file, onCancel, onDone }: { file: LoadedFile; onCancel: 
           {state === "saving" ? "Importing…" : `Import ${plural(toImport.length, "guest")}`}
         </button>
       </div>
+      {phase && <p className="muted small" role="status" aria-live="polite">{phase}</p>}
+      {onApi && guests.length > 0 && <p className="muted small">New guests are added to the {guests.length} already on the API; the API checks the rows again and skips duplicates it finds.</p>}
       {invalid.length > 0 && problems.length === 0 && (
         <p className="muted small">Rows with errors are not imported. Fix them in the downloaded file and upload it again.</p>
       )}
@@ -363,7 +386,7 @@ function ImportReview({ file, onCancel, onDone }: { file: LoadedFile; onCancel: 
   );
 }
 
-function GuestList({ guests, onEdit }: { guests: Guest[]; onEdit: (guest: Guest) => void }) {
+function GuestList({ guests, canEdit, onEdit }: { guests: Guest[]; canEdit: boolean; onEdit: (guest: Guest) => void }) {
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -412,7 +435,7 @@ function GuestList({ guests, onEdit }: { guests: Guest[]; onEdit: (guest: Guest)
                 </td>
                 <td className="muted">{GENDER_LABELS[g.gender ?? "unspecified"]}</td>
                 <td className={g.status === "cancelled" ? "status-cancelled" : "muted"}>{g.status === "cancelled" ? "Cancelled" : "Attending"}</td>
-                <td><button type="button" className="link-button small" onClick={() => onEdit(g)} aria-label={`Edit ${g.fullName}`}>Edit</button></td>
+                <td>{canEdit && <button type="button" className="link-button small" onClick={() => onEdit(g)} aria-label={`Edit ${g.fullName}`}>Edit</button>}</td>
               </tr>
             ))}
           </tbody>

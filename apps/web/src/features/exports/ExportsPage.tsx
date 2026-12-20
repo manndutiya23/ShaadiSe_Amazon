@@ -4,6 +4,7 @@ import type { SectionId } from "../../components/AppShell";
 import type { Venue } from "../../domain/venue";
 import { downloadCsv } from "../../lib/csv";
 import { useApiTarget } from "../../lib/apiTarget";
+import { useEventContext } from "../../lib/eventContext";
 import { useGuestStore } from "../guests/guestStore";
 import { useRevisions } from "../publish/revisionStore";
 import { VenueMap } from "../publish/VenueMap";
@@ -306,7 +307,7 @@ interface ExportHistoryResponse { exports: StoredExport[]; count: number }
 
 export function ExportsPage({ onNavigate }: { onNavigate: (s: SectionId) => void }) {
   const api = useApiTarget();
-  const { eventId } = useGuestStore();
+  const eventId = useEventContext().event?.eventId ?? "";
   const { venue } = useVenueStore();
   const { guests } = useGuestStore();
   const { result, isStale } = useSeatingOptimization();

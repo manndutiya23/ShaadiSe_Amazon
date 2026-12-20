@@ -465,3 +465,17 @@ td > .badge-gold { margin-left: 8px; }
 .team-member { padding: 12px 0; border-top: 1px solid var(--border); }
 .team-member p { margin: 4px 0 0; }
 @media (max-width: 560px) { .team-invite-row { flex-direction: column; } .team-member { align-items: flex-start; } }
+
+/* Shared event context: AWS event gate and header */
+.event-gate { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
+.event-gate h2 { margin: 4px 0 8px; }
+.event-list { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.event-choice { display: flex; width: 100%; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); color: inherit; text-align: left; cursor: pointer; }
+.event-choice:hover, .event-choice:focus-visible { border-color: var(--gold); }
+.event-choice strong { flex: 1; }
+.event-create { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 14px; }
+.event-create label { display: flex; flex: 1 1 260px; flex-direction: column; gap: 6px; font-size: 13px; }
+.event-legacy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.event-legacy p { flex-basis: 100%; margin: 0; }
+.event-meta { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; }
+.venue-missing { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }

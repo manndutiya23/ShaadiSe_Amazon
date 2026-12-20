@@ -3,9 +3,9 @@ import type { SeatingConstraint } from "../../domain/constraint";
 import { useGuestStore } from "../guests/guestStore";
 import { useVenueStore } from "../venue/venueStore";
 import { useApiTarget, type ApiMode } from "../../lib/apiTarget";
+import { useEventContext } from "../../lib/eventContext";
 import {
   buildOptimizationRequest,
-  ensureAwsEvent,
   runOptimization,
   type OptimizationMode,
   type OptimizationPhase,
@@ -48,7 +48,9 @@ interface SeatingOptimizationStore {
 const SeatingOptimizationContext = createContext<SeatingOptimizationStore | null>(null);
 
 // Browser-only mock persistence, like the guest and venue stores. Not the live API.
-const PLAN_KEY = "shaadise.web.seating.v1";
+const PLAN_KEY_BASE = "shaadise.web.seating.v1";
+/** Local mode keeps the original key; each AWS event gets its own stored proposal. */
+const planKey = (eventId: string, aws: boolean) => (aws ? `${PLAN_KEY_BASE}.${eventId}` : PLAN_KEY_BASE);
 const CONSTRAINTS_KEY = "shaadise.web.constraints.v1";
 
 interface StoredPlan {
@@ -78,9 +80,16 @@ function readJson<T>(key: string): T | null {
 
 export function SeatingOptimizationProvider({ children }: { children: ReactNode }) {
   const { venue } = useVenueStore();
-  const { guests, eventId, state: guestState } = useGuestStore();
+  const { guests, state: guestState } = useGuestStore();
   const api = useApiTarget();
-  const [stored] = useState(() => readJson<StoredPlan>(PLAN_KEY));
+  const { event, source } = useEventContext();
+  if (!event) throw new Error("SeatingOptimizationProvider needs a selected event");
+  const eventId = event.eventId;
+  const PLAN_KEY = planKey(eventId, source === "aws");
+  const [stored] = useState(() => {
+    const plan = readJson<StoredPlan>(PLAN_KEY);
+    return plan && plan.result.eventId === eventId ? plan : null;
+  });
   const [result, setResult] = useState<OptimizationResult | null>(stored?.result ?? null);
   const [resultInputHash, setResultInputHash] = useState<string | null>(stored?.inputHash ?? null);
   const [resultConstraintsHash, setResultConstraintsHash] = useState<string | null>(stored?.constraintsHash ?? null);
@@ -105,7 +114,7 @@ export function SeatingOptimizationProvider({ children }: { children: ReactNode 
     } else {
       localStorage.removeItem(PLAN_KEY);
     }
-  }, [result, resultInputHash, resultConstraintsHash, manualGuestIds, resultSource]);
+  }, [result, resultInputHash, resultConstraintsHash, manualGuestIds, resultSource, PLAN_KEY]);
 
   useEffect(() => {
     localStorage.setItem(CONSTRAINTS_KEY, JSON.stringify(constraints));
@@ -117,15 +126,9 @@ export function SeatingOptimizationProvider({ children }: { children: ReactNode 
     if (venue.tables.length === 0) { setError("Add at least one table to the venue before generating seating."); setStatus("error"); return; }
     setError(null); setStatus("submitting");
     try {
-      // The deployed API runs only for an event the signed-in user owns, so create (or reuse) one first.
-      let requestEventId: string | undefined;
-      if (api.mode === "aws") {
-        if (!api.userSub) throw new Error("Sign in to the AWS API first (Overview → API connection).");
-        requestEventId = await ensureAwsEvent(api.request, { userSub: api.userSub, venueId: venue.id, name: venue.name });
-      }
-      const request = buildOptimizationRequest({ eventId, requestEventId, venue, guests, mode, constraints, existingAssignments: result?.assignments ?? [] });
+      // The event (and in AWS mode its venue) comes from the shared event context; nothing is created here.
+      const request = buildOptimizationRequest({ eventId, venue, guests, mode, constraints, existingAssignments: result?.assignments ?? [] });
       const nextResult = await runOptimization(request, api.request, (phase: OptimizationPhase) => setStatus(phase === "accepted" ? "submitting" : "running"));
-      // Keep the browser's own event ID locally; the server copy lives under requestEventId.
       setResult({ ...nextResult, eventId });
       setResultSource(api.mode);
       setResultInputHash(inputHash);

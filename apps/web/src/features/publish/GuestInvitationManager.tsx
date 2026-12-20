@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useGuestStore } from "../guests/guestStore";
+import { useEventContext } from "../../lib/eventContext";
 import { downloadCsv } from "../../lib/csv";
 import { useApiTarget } from "../../lib/apiTarget";
 import { encodeQr, qrSvgPath } from "../../lib/qr";
@@ -63,7 +63,8 @@ function absoluteInvitationUrl(path: string): string {
 
 export function GuestInvitationManager() {
   const api = useApiTarget();
-  const { eventId } = useGuestStore();
+  const { event } = useEventContext();
+  const eventId = event?.eventId ?? "";
   const [loading, setLoading] = useState(true);
   const [issuing, setIssuing] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
