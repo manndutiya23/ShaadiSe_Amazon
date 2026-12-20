@@ -65,7 +65,11 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 | GET | `/events/{eventId}/exports` | Owner/coordinator | List stored exports |
 | GET | `/events/{eventId}/exports/{exportId}` | Owner/coordinator | Create a short-lived signed download URL |
 
-The event creation route is an implementation addition: the caller supplies a UUID and venue ID, while Node derives `ownerCognitoSub` from the API Gateway-validated Cognito JWT. The method/path families above are the frozen product API surface. Exact request/response fields are governed by canonical schemas and examples/fixtures added during implementation; do not invent payloads where no fixture/schema exists yet.
+The event creation route is an implementation addition: the caller supplies a UUID and venue ID, while Node derives `ownerCognitoSub` from the API Gateway-validated Cognito JWT. On creation, the API writes the `EVENT#{eventId}/META` record and an owner-discovery pointer at `USER#{ownerCognitoSub}/EVENT#{eventId}` in one DynamoDB transaction. Re-reading an existing owner event through the idempotent PUT route backfills this pointer for events created before owner discovery was added.
+
+`GET /me/events` returns `{ events: [{ eventId, name?, venueId, role: "owner" | "coordinator" }], hasMembershipHistory }`. The endpoint queries only the signed-in user's `USER#{sub}` partition and verifies every returned event against its authoritative event metadata or active membership record. `hasMembershipHistory` refers specifically to coordinator membership history, including revoked memberships; an owner event alone does not set it. This lets the browser distinguish an owner with no events from a coordinator whose access has been revoked.
+
+The method/path families above are the frozen product API surface. Exact request/response fields are governed by canonical schemas and examples/fixtures added during implementation; do not invent payloads where no fixture/schema exists yet.
 
 ## Export generation and storage contract
 
