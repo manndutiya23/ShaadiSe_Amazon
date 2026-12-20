@@ -86,6 +86,20 @@ The backend is append-only in this slice. It does not implement the frontend's c
 
 Terraform on this branch adds S3 CORS for local development, the ingestion Lambda execution role/function, the S3 ObjectCreated notification, scoped DynamoDB permissions, a rate-limited public guest-lookup route, and a configurable exact-origin HTTP API CORS allowlist. It does not create another bucket or table. Do not apply Terraform or deploy until the consolidated validation stage after all AWS work is complete.
 
+### Export generation and private S3 storage
+
+The AWS API mounts `src/routes/aws-exports.ts` and `src/aws/aws-export-adapters.ts`:
+
+- `GET /events/{eventId}/exports/source?source=published|review|draft` — owner/coordinator loads a consistent persisted source, optionally selecting a revision ID.
+- `POST /events/{eventId}/exports` — reserves a manifest and returns a short-lived S3 PUT URL bound to content type, byte size and SHA-256 metadata.
+- `POST /events/{eventId}/exports/{exportId}` with `{"action":"complete"}` — verifies the uploaded object using S3 HeadObject and marks the manifest ready.
+- `GET /events/{eventId}/exports` — lists ready and pending exports.
+- `GET /events/{eventId}/exports/{exportId}` — returns a short-lived signed download URL for a ready object.
+
+The browser creates the visual PDF/CSV bytes from the API's persisted source: venue seating chart PDF, alphabetical guest list PDF/CSV and table-wise guest list PDF/CSV. Draft/review files carry an explicit DRAFT stamp; the API pins the source revision ID/version and rejects mismatched venue geometry or stale draft sources. Export payloads omit dietary/accessibility details and private notes.
+
+Generated files are uploaded directly to the existing private, encrypted, versioned application bucket under `events/{eventId}/exports/{exportId}/`. The API verifies the declared size, content type and SHA-256/export/event metadata before the DynamoDB `EXPORT#{exportId}` manifest becomes downloadable. S3 current objects expire after 90 days; noncurrent versions after 30 days. The existing DynamoDB `expiresAt` TTL cleans up expired manifests. No public bucket policy or extra bucket is created.
+
 ### Guest lookup and QR invitations
 
 The production AWS API mounts `src/routes/aws-guest-lookup.ts` with `src/aws/aws-guest-lookup-adapters.ts`:

@@ -60,6 +60,27 @@ resource "aws_s3_bucket_lifecycle_configuration" "application" {
 
   # Guest CSVs contain personal information. Expire tagged source uploads
   # after 30 days and remove their noncurrent versions after the same window.
+  # Generated seating exports are private, versioned objects; keep them for 90 days.
+  rule {
+    id     = "expire-generated-exports"
+    status = "Enabled"
+
+    filter {
+      tag {
+        key   = "shaadise-kind"
+        value = "generated-export"
+      }
+    }
+
+    expiration {
+      days = 90
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+  }
+
   rule {
     id     = "expire-guest-import-source-uploads"
     status = "Enabled"
@@ -120,7 +141,7 @@ resource "aws_s3_bucket_cors_configuration" "application" {
   cors_rule {
     allowed_headers = ["*"]
     allowed_methods = ["PUT", "GET", "HEAD"]
-    allowed_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    allowed_origins = var.web_allowed_origins
     expose_headers  = ["ETag", "x-amz-version-id"]
     max_age_seconds = 3000
   }

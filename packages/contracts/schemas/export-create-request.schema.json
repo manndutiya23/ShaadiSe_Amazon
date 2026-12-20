@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/export-create-request.schema.json",
+  "title": "ExportCreateRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sourceType",
+    "revisionId",
+    "revisionVersion",
+    "exportType",
+    "format",
+    "fileSizeBytes",
+    "sha256"
+  ],
+  "properties": {
+    "sourceType": {
+      "enum": [
+        "published",
+        "review",
+        "draft"
+      ]
+    },
+    "revisionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revisionVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "exportType": {
+      "enum": [
+        "venue_chart",
+        "guest_list_alpha",
+        "guest_list_tablewise"
+      ]
+    },
+    "format": {
+      "enum": [
+        "pdf",
+        "csv"
+      ]
+    },
+    "fileSizeBytes": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 20971520
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "exportType": {
+          "const": "venue_chart"
+        },
+        "format": {
+          "const": "pdf"
+        }
+      }
+    },
+    {
+      "properties": {
+        "exportType": {
+          "enum": [
+            "guest_list_alpha",
+            "guest_list_tablewise"
+          ]
+        },
+        "format": {
+          "enum": [
+            "pdf",
+            "csv"
+          ]
+        }
+      }
+    }
+  ]
+}

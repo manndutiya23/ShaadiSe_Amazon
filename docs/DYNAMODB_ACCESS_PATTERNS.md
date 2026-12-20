@@ -47,7 +47,7 @@ All ordinary event data uses `PK = EVENT#<eventId>`.
 | Guest lookup pointer | `EVENT#<eventId>` | `GUEST_LOOKUP#<guestId>` | Current token hash, active/revoked status, expiry and version; one pointer per guest |
 | Guest lookup settings | `EVENT#<eventId>` | `GUEST_LOOKUP#SETTINGS` | Owner-controlled `showTableCompanions`, default false |
 | Guest lookup secret | `LOOKUP#<sha256(secret)>` | `RECORD` | `entityType=GUEST_LOOKUP_TOKEN`; secret hash partition; top-level `expiresAt` TTL |
-| Export | `EVENT#<eventId>` | `EXPORT#<exportId>` | Status and file S3 key |
+| Export manifest | `EVENT#<eventId>` | `EXPORT#<exportId>` | `entityType=EXPORT`; status, type/format, source revision/version, SHA-256, S3 object key, size, creator and expiry |
 | Idempotency | `EVENT#<eventId>` | `IDEMPOTENCY#<scope>#<key>` | TTL-backed request deduplication |
 
 ### Existing production compatibility records
@@ -97,6 +97,8 @@ This supports "which events can this signed-in user access?" by querying GSI1, t
 9. Load optimization run/proposal and import/export/revision metadata with direct `GetItem` calls or revision-prefix queries.
 10. Guest lookup: `GetItem(LOOKUP#sha256(secret), RECORD)`, then `GetItem(EVENT#id, GUEST_LOOKUP#guestId)` to check active pointer equality, `GetItem(EVENT#id, SEATING#STATE)`, current published revision, published assignment, guest and venue. Return the guest's minimum published seat fields plus sanitized public venue-object/table/chair geometry for the map; omit internal IDs, dietary/accessibility details and private notes.
 11. Owner invitation listing: `Query(PK=EVENT#id, begins_with(SK, GUEST_LOOKUP#))`; the settings record shares this prefix and is filtered by sort key.
+12. Export source: `GetItem(EVENT#id, SEATING#STATE)`, revision metadata, `Query(REVISION#)` when selecting a historical published revision, `Query(ASSIGNMENT#revision#)` or `Query(ASSIGNMENT#DRAFT#revision#)`, `Query(GUEST#)` and `GetItem(VENUE#venueId)`. Recheck the active draft pointer/version after reading a draft/review export source.
+13. Export storage: `PutItem(EVENT#id, EXPORT#exportId)`; upload/download bytes directly from the private S3 `events/{eventId}/exports/{exportId}/...` namespace. Verify the uploaded object's size, content type and signed metadata with S3 `HeadObject` before marking the manifest ready.
 
 ## Implementation rules
 

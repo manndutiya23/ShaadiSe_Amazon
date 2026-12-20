@@ -50,6 +50,20 @@ data "aws_iam_policy_document" "api_application_access" {
   }
 
   statement {
+    sid       = "WriteGeneratedExports"
+    effect    = "Allow"
+    actions   = ["s3:PutObject", "s3:PutObjectTagging"]
+    resources = ["${aws_s3_bucket.application.arn}/events/*/exports/*"]
+  }
+
+  statement {
+    sid       = "ReadGeneratedExports"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.application.arn}/events/*/exports/*"]
+  }
+
+  statement {
     sid       = "StartOptimizationWorkflow"
     effect    = "Allow"
     actions   = ["states:StartExecution"]

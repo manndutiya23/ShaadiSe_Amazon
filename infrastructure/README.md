@@ -7,6 +7,10 @@
 
 The HTTP API CORS policy uses the Terraform input `web_allowed_origins`. The default allows only the two local Vite origins. Before hosting the React app on a real domain, set this input to the exact deployed origin (for example `https://seating.example.com`) plus any required development origin. Do not use wildcard origins. This is required for both owner API calls and guest lookup from phones scanning QR invitations.
 
+### Generated seating exports
+
+Exports use the existing private application bucket; no new bucket is introduced. Browser-generated PDF/CSV files are uploaded through short-lived, checksum-bound presigned PUT URLs to `events/{eventId}/exports/{exportId}/`. The API Lambda role has narrowly scoped PutObject/PutObjectTagging and GetObject permissions only for that namespace. The API verifies uploads with HeadObject and records event-scoped manifests in DynamoDB. The bucket remains encrypted, versioned and blocked from public access. Objects tagged `shaadise-kind=generated-export` expire after 90 days; noncurrent versions expire after 30 days. Browser uploads use the existing exact-origin `web_allowed_origins` CORS allowlist.
+
 ## Current deployed baseline
 
 - Private, encrypted, versioned application S3 bucket with public access blocked.
