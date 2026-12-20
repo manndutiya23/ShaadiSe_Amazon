@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useApiTarget } from "../../lib/apiTarget";
-import { useGuestStore } from "../guests/guestStore";
+import { useEventContext } from "../../lib/eventContext";
 
 type TeamMember = {
   id: string;
@@ -20,7 +20,9 @@ function message(payload: unknown, fallback: string): string {
 
 export function TeamPage() {
   const api = useApiTarget();
-  const { eventId } = useGuestStore();
+  const { event } = useEventContext();
+  const eventId = event?.eventId ?? "";
+  const isOwner = event?.role === "owner";
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,7 +31,7 @@ export function TeamPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (api.mode !== "aws" || !api.userSub) return;
+    if (api.mode !== "aws" || !api.userSub || !isOwner) return;
     setLoading(true);
     setError(null);
     try {
@@ -43,7 +45,7 @@ export function TeamPage() {
     } finally {
       setLoading(false);
     }
-  }, [api.mode, api.userSub, api.request, eventId]);
+  }, [api.mode, api.userSub, api.request, eventId, isOwner]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -92,6 +94,16 @@ export function TeamPage() {
 
   if (api.mode !== "aws") return <section className="panel team-page"><p className="eyebrow">Team access</p><h2>Coordinator management requires AWS mode</h2><p className="muted">Switch to the deployed AWS API and sign in as the event owner to invite or revoke coordinators.</p></section>;
   if (!api.userSub) return <section className="panel team-page"><p className="eyebrow">Team access</p><h2>Sign in to manage coordinators</h2><p className="muted">Use the API connection panel on Overview to sign in with the event owner's Cognito account.</p></section>;
+
+  if (api.mode === "aws" && !isOwner) {
+    return (
+      <section className="team-page">
+        <header className="team-page-head">
+          <div><p className="eyebrow">Workspace access</p><h2>Coordinators</h2><p className="muted">You coordinate this event. Only the owner can invite or remove coordinators.</p></div>
+        </header>
+      </section>
+    );
+  }
 
   return (
     <section className="team-page">

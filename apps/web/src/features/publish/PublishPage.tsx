@@ -3,6 +3,7 @@ import type { SectionId } from "../../components/AppShell";
 import { downloadCsv } from "../../lib/csv";
 import { encodeQr, qrSvgPath } from "../../lib/qr";
 import { useApiTarget } from "../../lib/apiTarget";
+import { useEventContext } from "../../lib/eventContext";
 import { GuestInvitationManager } from "./GuestInvitationManager";
 import { useRevisions, type PlanRevision } from "./revisionStore";
 
@@ -14,6 +15,7 @@ export function lookupUrl(): string {
 
 export function PublishPage({ onNavigate, onOpenLookup }: { onNavigate: (s: SectionId) => void; onOpenLookup: () => void }) {
   const api = useApiTarget();
+  const isOwner = useEventContext().event?.role === "owner";
   const { revisions, published, inReview, checks, canSubmit, showCompanions, snapshotOf, submitForReview, returnToDraft, publish, rollbackTo, setShowCompanions } = useRevisions();
   const [message, setMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -42,7 +44,7 @@ export function PublishPage({ onNavigate, onOpenLookup }: { onNavigate: (s: Sect
       {message && <p className="notice small" role="status">{message}</p>}
 
       {api.mode === "aws" ? (
-        <GuestInvitationManager />
+        isOwner ? <GuestInvitationManager /> : <p className="notice">You coordinate this event. Publishing and guest links are owner-only, so the owner issues them.</p>
       ) : (
         <>
       <section className="panel publish-checks">

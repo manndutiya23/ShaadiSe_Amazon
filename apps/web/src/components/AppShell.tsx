@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { demoEvent } from "../mocks/demoVenue";
 import { useApiTarget } from "../lib/apiTarget";
+import { useEventContext } from "../lib/eventContext";
 
 export const SECTIONS = [
   { id: "overview", label: "Overview", icon: "◈" },
@@ -22,6 +23,9 @@ interface AppShellProps {
 
 export function AppShell({ active, onNavigate, children }: AppShellProps) {
   const api = useApiTarget();
+  const events = useEventContext();
+  const aws = api.mode === "aws";
+  const title = aws ? events.event?.name ?? "Choose an event" : demoEvent.name;
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="Main navigation">
@@ -52,12 +56,24 @@ export function AppShell({ active, onNavigate, children }: AppShellProps) {
         <header className="workspace-header">
           <div>
             <p className="eyebrow">Wedding workspace</p>
-            <h1 className="event-name">{demoEvent.name}</h1>
+            <h1 className="event-name">{title}</h1>
+            {aws && events.event && (
+              <p className="event-meta small">
+                <span className="pill pill-muted">{events.event.role === "owner" ? "Owner" : "Coordinator"}</span>
+                {events.events.length > 1 && (
+                  <button type="button" className="link-button" onClick={events.switchEvent}>
+                    Switch event ({events.events.length})
+                  </button>
+                )}
+              </p>
+            )}
           </div>
           <div className="header-meta">
             <span
               className="pill pill-muted"
-              title={`Guest and venue data are synthetic and stored in this browser; seating is calculated by ${api.mode === "aws" ? "the deployed AWS workflow (API Gateway, Step Functions, optimizer Lambda)" : "the local Node and Python services"}`}
+              title={aws
+                ? "Synthetic data. Guests and venue are stored on the deployed AWS API for this event; seating runs through API Gateway, Step Functions and the optimizer Lambda. Seating rules and revisions are still kept in this browser."
+                : "Guest and venue data are synthetic and stored in this browser; seating is calculated by the local Node and Python services"}
             >
               Synthetic data · {api.mode === "aws" ? (api.signedInAs ? "AWS API, signed in" : "AWS API, not signed in") : "local services"}
             </span>

@@ -9,6 +9,7 @@ import {
 } from "../../domain/constraint";
 import type { Guest } from "../../domain/guest";
 import type { Venue } from "../../domain/venue";
+import { useEventContext } from "../../lib/eventContext";
 import { useGuestStore } from "../guests/guestStore";
 import { useSeatingOptimization } from "../seating/seatingStore";
 import { useVenueStore } from "../venue/venueStore";
@@ -69,7 +70,8 @@ function autoDescription(draft: Draft, guestsById: Map<string, Guest>, venue: Ve
 }
 
 export function ConstraintsPanel() {
-  const { guests, eventId } = useGuestStore();
+  const { guests } = useGuestStore();
+  const eventId = useEventContext().event?.eventId ?? "";
   const { venue } = useVenueStore();
   const { constraints, saveConstraint, removeConstraint, result } = useSeatingOptimization();
   const [draft, setDraft] = useState<Draft | null>(null);

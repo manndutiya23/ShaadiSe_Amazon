@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Guest } from "../../domain/guest";
 import type { Venue } from "../../domain/venue";
+import { useEventContext } from "../../lib/eventContext";
 import { useGuestStore } from "../guests/guestStore";
 import type { SeatingAssignment } from "../seating/optimizerClient";
 import { pinChairs } from "../seating/previewSeating";
@@ -136,7 +137,8 @@ const RevisionContext = createContext<RevisionStore | null>(null);
 
 export function RevisionProvider({ children }: { children: ReactNode }) {
   const { venue } = useVenueStore();
-  const { guests, eventId } = useGuestStore();
+  const { guests } = useGuestStore();
+  const eventId = useEventContext().event?.eventId ?? "";
   const { result, isStale, constraintsChanged, manualGuestIds, restoreAssignments } = useSeatingOptimization();
   const [state, setState] = useState<StoredState>(load);
 

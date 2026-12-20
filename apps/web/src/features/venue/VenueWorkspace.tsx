@@ -16,7 +16,7 @@ function isTyping(target: EventTarget | null) {
 }
 
 export function VenueWorkspace() {
-  const { venue, saveState, save, dispatch, error, serviceMode } = useVenueStore();
+  const { venue, saveState, save, dispatch, error, serviceMode, savedOnServer, missing, startVenue } = useVenueStore();
   const [view, setView] = useState<ViewMode>("split");
   const [templateId, setTemplateId] = useState("");
 
@@ -34,6 +34,23 @@ export function VenueWorkspace() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dispatch]);
 
+  if (!venue && missing) {
+    return (
+      <section className="panel venue-missing" aria-labelledby="venue-missing-title">
+        <p className="eyebrow">Venue</p>
+        <h2 id="venue-missing-title">This event has no venue yet</h2>
+        <p className="muted">Start from a template, then adjust it and save. Nothing is stored on the API until you click Save layout.</p>
+        <div className="toolbar-group">
+          <select aria-label="Venue template" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+            <option value="">Choose a template…</option>
+            {VENUE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+          <button type="button" className="btn btn-primary btn-small" disabled={!templateId} onClick={() => startVenue(templateId)}>Start this venue</button>
+        </div>
+      </section>
+    );
+  }
+
   if (!venue) {
     return <div className="panel">{saveState === "error" ? `Could not load the venue: ${error}` : "Loading venue…"}</div>;
   }
@@ -44,9 +61,11 @@ export function VenueWorkspace() {
   const saveNote =
     saveState === "error"
       ? `Save failed: ${error}`
-      : saveState === "unsaved"
-        ? "Unsaved changes"
-        : `v${venue.geometryVersion} · ${serviceMode === "mock" ? "stored in this browser (mock, no API yet)" : "saved to API"}`;
+      : !savedOnServer
+        ? "New event: save to store this venue on the AWS API"
+        : saveState === "unsaved"
+          ? "Unsaved changes"
+          : `v${venue.geometryVersion} · ${serviceMode === "mock" ? "stored in this browser (mock, no API yet)" : "saved to the AWS API"}`;
 
   const isSaving = saveState === "saving";
 

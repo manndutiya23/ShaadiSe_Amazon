@@ -3,7 +3,6 @@ import { CONSTRAINT_INFO, PRIORITY_LABELS, type SeatingConstraint } from "../../
 import type { Guest } from "../../domain/guest";
 import type { Venue } from "../../domain/venue";
 import { useApiTarget } from "../../lib/apiTarget";
-import { ensureAwsEvent } from "../seating/optimizerClient";
 import { AiNotConnectedError, MAX_CONTEXT_GUESTS, buildInterpretRequest, interpretInstruction, type CheckedCandidate, type ConversationTurn } from "./aiInterpret";
 
 /**
@@ -37,15 +36,10 @@ export function AiRuleAssistant({
     if (!text) return;
     setBusy(true); setError(null);
     try {
-      let serverEventId = eventId;
-      if (api.mode === "aws") {
-        if (!api.userSub || !venue) throw new Error("Sign in to the AWS API first (Overview → API connection).");
-        serverEventId = await ensureAwsEvent(api.request, { userSub: api.userSub, venueId: venue.id, name: venue.name });
-      }
       const request = buildInterpretRequest(text, conversation, guests, venue);
       const attending = guests.filter((g) => g.status === "active").length;
       setContextNote(request.context.guests.length < attending ? `Sent the ${request.context.guests.length} of ${attending} guests most relevant to your words (the API accepts up to ${MAX_CONTEXT_GUESTS}). Name a family or group if the AI misses someone.` : null);
-      const answer = await interpretInstruction(api.request, serverEventId, request, { eventId, guests, venue });
+      const answer = await interpretInstruction(api.request, eventId, request, { eventId, guests, venue });
       const reply = answer.clarification ?? (answer.candidates.map((c) => c.interpretation).join(" ") || "No rule found in that instruction.");
       setConversation((turns) => [...turns, { role: "user" as const, text }, { role: "assistant" as const, text: reply }].slice(-10));
       setCandidates(answer.candidates);

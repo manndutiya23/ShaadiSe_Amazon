@@ -12,7 +12,9 @@ import { TeamPage } from "./features/team/TeamPage";
 import { SeatingOptimizationProvider } from "./features/seating/seatingStore";
 import { VenueWorkspace } from "./features/venue/VenueWorkspace";
 import { VenueProvider } from "./features/venue/venueStore";
+import { EventGate } from "./features/events/EventGate";
 import { ApiTargetProvider } from "./lib/apiTarget";
+import { EventProvider, useEventContext } from "./lib/eventContext";
 
 /** `#/find` is the guest-facing seat lookup (the shared link and QR code); everything else is the owner app. */
 const isLookupRoute = () => window.location.hash.startsWith("#/find");
@@ -37,24 +39,44 @@ export default function App() {
 
   return (
     <ApiTargetProvider>
-    <VenueProvider>
+      <EventProvider>
+        <EventScope section={section} onNavigate={setSection} />
+      </EventProvider>
+    </ApiTargetProvider>
+  );
+}
+
+/**
+ * Event-scoped stores mount only once the shared event context has resolved one event, and
+ * remount when it changes, so no store can load or save under another event's ID.
+ */
+function EventScope({ section, onNavigate }: { section: SectionId; onNavigate: (section: SectionId) => void }) {
+  const { status, event } = useEventContext();
+  if (status !== "ready" || !event) {
+    return (
+      <AppShell active={section} onNavigate={onNavigate}>
+        <EventGate />
+      </AppShell>
+    );
+  }
+  return (
+    <VenueProvider key={event.eventId}>
       {/* Guests nest inside the venue so the 3D view can read both stores. */}
       <GuestProvider>
         <SeatingOptimizationProvider>
           <RevisionProvider>
-            <AppShell active={section} onNavigate={setSection}>
-              {section === "overview" && <Dashboard onNavigate={setSection} />}
+            <AppShell active={section} onNavigate={onNavigate}>
+              {section === "overview" && <Dashboard onNavigate={onNavigate} />}
               {section === "venue" && <VenueWorkspace />}
               {section === "guests" && <GuestsPage />}
-              {section === "seating" && <SeatingPlanner onNavigate={setSection} />}
-              {section === "guest-experience" && <PublishPage onNavigate={setSection} onOpenLookup={() => { sessionStorage.setItem(OWNER_PREVIEW_KEY, "1"); window.location.hash = "#/find"; }} />}
-              {section === "exports" && <ExportsPage onNavigate={setSection} />}
+              {section === "seating" && <SeatingPlanner onNavigate={onNavigate} />}
+              {section === "guest-experience" && <PublishPage onNavigate={onNavigate} onOpenLookup={() => { sessionStorage.setItem(OWNER_PREVIEW_KEY, "1"); window.location.hash = "#/find"; }} />}
+              {section === "exports" && <ExportsPage onNavigate={onNavigate} />}
               {section === "team" && <TeamPage />}
             </AppShell>
           </RevisionProvider>
         </SeatingOptimizationProvider>
       </GuestProvider>
     </VenueProvider>
-    </ApiTargetProvider>
   );
 }

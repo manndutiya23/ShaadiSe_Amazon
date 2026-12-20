@@ -8,7 +8,7 @@ import { AssignmentBoard } from "./AssignmentBoard";
 import { useSeatingOptimization } from "./seatingStore";
 
 export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId) => void }) {
-  const { venue, saveState } = useVenueStore();
+  const { venue, saveState, missing: venueMissing } = useVenueStore();
   const { guests, state: guestState } = useGuestStore();
   const optimizer = useSeatingOptimization();
   const { result, status, error, isStale, constraintsChanged, manualGuestIds, constraints, generate, clearResult } = optimizer;
@@ -74,7 +74,7 @@ export function SeatingPlanner({ onNavigate }: { onNavigate: (section: SectionId
 
       <ConstraintsPanel />
 
-      {!venue && <p className="notice notice-error">The venue is still loading or could not be loaded.</p>}
+      {!venue && <p className="notice notice-error">{venueMissing ? "This event has no venue yet. Set one up on the Venue page and save it." : "The venue is still loading or could not be loaded."}</p>}
       {guestState === "loading" && <p className="muted">Loading guest list…</p>}
       {guestState === "error" && <p className="notice notice-error">The guest list could not be loaded. Refresh the page and retry.</p>}
       {activeGuests.length === 0 && guestState === "ready" && (
