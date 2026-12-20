@@ -14,6 +14,9 @@ the CORS preflight problem). Read back from the AWS console, without changing an
 * Execution output: 450 assignments for 450 different guests on 45 tables, at most 10 on a table (the demo tables used
   hold 10), no violations, no locks, no chair IDs, `familiesTogether` 1.
 
+Laksh also measured about 4 s from the click to the result in the browser (their measurement; event
+`eb34763e-e05a-4343-b671-73dec3c210c0`).
+
 **Not done:** `find_problems` against this run's S3 snapshot (the snapshot was not opened), and the Lambda memory and
 billed-time line. This is one run, not a benchmark.
 
