@@ -74,9 +74,6 @@ async function queryAll<T extends Record<string, unknown>>(deps: AwsExportDepend
   } while (cursor);
   return items;
 }
-function revisionSortKey(revision: Revision): string {
-  return "REVISION#" + String(revision.revisionNumber).padStart(6, "0") + "#" + revision.id;
-}
 function allowedExportType(value: unknown): value is ExportType {
   return value === "venue_chart" || value === "guest_list_alpha" || value === "guest_list_tablewise";
 }
@@ -142,8 +139,9 @@ async function loadSource(
   if (revision.assignmentCount !== assignmentItems.length) return { error: "INVALID" };
 
   const guests = guestItems.map((item) => domain(item)).filter((guest): guest is Guest =>
-    guest !== null && guest.id && guest.eventId === event.id && typeof guest.fullName === "string" &&
-    ["active", "cancelled"].includes(String(guest.status)));
+    guest !== null && isUuid(guest.id) && typeof guest.eventId === "string" && guest.eventId === event.id &&
+    typeof guest.fullName === "string" && typeof guest.familyGroupId === "string" &&
+    (guest.status === "active" || guest.status === "cancelled"));
   const guestsById = new Map(guests.map((guest) => [guest.id, guest]));
   const tablesById = new Map(venue.tables.filter(isRecord).map((table) => [String(table.id), table]));
   const assignments: Assignment[] = [];
@@ -316,7 +314,7 @@ export function registerAwsExportRoutes(api: Hono<AppEnv>, deps: AwsExportDepend
       if (latest?.status === "ready") return c.json({ export: { id: latest.id, status: latest.status, fileName: latest.fileName }, idempotent: true });
       return fail(c, 409, "EXPORT_UPDATE_CONFLICT", "The export changed while completion was being recorded.");
     }
-    return c.json({ export: { id, status: ready.status, fileName: ready.fileName, sourceStamp: ready.sourceStamp,
+    return c.json({ export: { id: ready.id, status: ready.status, fileName: ready.fileName, sourceStamp: ready.sourceStamp,
       fileSizeBytes: ready.fileSizeBytes, expiresAt: new Date(expiresAt * 1000).toISOString() } });
   });
 
