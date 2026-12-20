@@ -35,7 +35,7 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 | PUT | `/events/{eventId}` | Owner | Create an event record using the authenticated Cognito subject |
 | GET | `/events/{eventId}` | Owner/coordinator | Read event metadata |
 | POST | `/events/{eventId}/coordinator-invitations` | Owner | Invite coordinator |
-| GET | `/me/events` | Cognito user | List active coordinator events; includes a membership-history marker to distinguish revoked coordinators from new owners |
+| GET | `/me/events` | Cognito user | Discover owned events and active coordinator events; includes a coordinator-membership-history marker to distinguish revoked coordinators from new owners |
 | GET | `/events/{eventId}/members` | Owner | List coordinator memberships |
 | DELETE | `/events/{eventId}/members/{membershipId}` | Owner | Revoke |
 | GET | `/events/{eventId}/guests` | Owner/coordinator | Guest list |
