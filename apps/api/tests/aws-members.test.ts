@@ -10,6 +10,8 @@ const otherEnv={event:{requestContext:{authorizer:{jwt:{claims:{sub:"other-sub"}
 function setup(){
  const pk="EVENT#"+EVENT,rows=new Map<string,Record<string,unknown>>();
  rows.set(pk+"|META",{id:EVENT,ownerCognitoSub:OWNER,venueId:"30000000-0000-4000-8000-000000000701",name:"Test event",status:"active"});
+ // Mirrors the owner-event pointer written transactionally by the event adapter.
+ rows.set("USER#"+OWNER+"|EVENT#"+EVENT,{PK:"USER#"+OWNER,SK:"EVENT#"+EVENT,entityType:"USER_EVENT",cognitoSub:OWNER,eventId:EVENT,role:"owner",status:"active",membershipPK:pk,membershipSK:"META"});
  const invitations:string[]=[];
  const deps:AwsMemberDependencies={
   getItem:async<T>(PK,SK)=>(rows.get(PK+"|"+SK) as T|undefined)??null,
@@ -29,6 +31,15 @@ test("owner invites a Cognito account and stores active event membership",async(
  assert.equal(r.response.status,201);assert.equal(r.body.member.email,"coordinator@example.com");assert.equal(r.body.member.status,"active");assert.equal(r.body.invitationSent,true);
  assert.equal(invitations[0],"coordinator@example.com");
  const saved=rows.get("EVENT#"+EVENT+"|MEMBER#"+COORD);assert.equal(saved?.role,"coordinator");assert.equal(saved?.GSI1PK,"USER#"+COORD);assert.equal(saved?.GSI1SK,"EVENT#"+EVENT);const userIndex=rows.get("USER#"+COORD+"|EVENT#"+EVENT);assert.equal(userIndex?.membershipPK,"EVENT#"+EVENT);
+});
+test("owner discovers owned events from the server-side user index",async()=>{
+ const {app}=setup();
+ const mine=await req(app,"/me/events","GET",undefined,ownerEnv);
+ assert.equal(mine.body.events.length,1);
+ assert.equal(mine.body.events[0].eventId,EVENT);
+ assert.equal(mine.body.events[0].role,"owner");
+ assert.equal(mine.body.events[0].name,"Test event");
+ assert.equal(mine.body.hasMembershipHistory,false);
 });
 test("coordinator discovers the event and owner can list members",async()=>{
  const {app}=setup();await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coordinator@example.com"});
