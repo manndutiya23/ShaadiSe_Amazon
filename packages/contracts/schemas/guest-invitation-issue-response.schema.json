@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/guest-invitation-issue-response.schema.json",
+  "title": "GuestInvitationIssueResponse",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "issuedCount",
+    "skippedCount",
+    "invitations",
+    "skipped",
+    "expiresAt",
+    "qrInstructions"
+  ],
+  "properties": {
+    "issuedCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "skippedCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "qrInstructions": {
+      "type": "string"
+    },
+    "invitations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "guestId",
+          "guestName",
+          "guestLinkPath",
+          "expiresAt"
+        ],
+        "properties": {
+          "guestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "guestName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "guestLinkPath": {
+            "type": "string",
+            "pattern": "^/#/find\\\\?token=gst_[A-Za-z0-9_-]{43}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "guestId",
+          "reason"
+        ],
+        "properties": {
+          "guestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "guestName": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "GUEST_NOT_FOUND",
+              "GUEST_CANCELLED",
+              "INVITATION_RECORD_INVALID",
+              "ALREADY_ISSUED",
+              "INVITATION_CHANGED_CONCURRENTLY"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

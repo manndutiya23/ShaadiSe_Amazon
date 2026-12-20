@@ -11,55 +11,71 @@
     "status",
     "venueGeometryVersion",
     "createdByCognitoSub",
-    "createdAt"
+    "createdAt",
+    "assignmentCount",
+    "version",
+    "locks"
   ],
   "properties": {
-    "id": {
-      "type": "string",
-      "format": "uuid"
+    "id": { "type": "string", "format": "uuid" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "revisionNumber": { "type": "integer", "minimum": 1 },
+    "status": { "enum": ["draft", "review", "publishing", "published", "superseded", "abandoned"] },
+    "venueGeometryVersion": { "type": "integer", "minimum": 1 },
+    "createdByCognitoSub": { "type": "string", "minLength": 1 },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "publishedAt": { "type": "string", "format": "date-time" },
+    "warningsAcknowledgedAt": { "type": "string", "format": "date-time" },
+    "warningsAcknowledgedByCognitoSub": { "type": "string", "minLength": 1 },
+    "basedOnRevisionId": { "type": "string", "format": "uuid" },
+    "assignmentCount": { "type": "integer", "minimum": 0 },
+    "assignmentsS3Key": { "type": "string" },
+    "version": { "type": "integer", "minimum": 1 },
+    "sourceOptimizationRunId": { "type": "string", "format": "uuid" },
+    "locks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["familyGroupIds", "tableIds"],
+      "properties": {
+        "familyGroupIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "tableIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "format": "uuid" }
+        }
+      }
     },
-    "eventId": {
-      "type": "string",
-      "format": "uuid"
-    },
-    "revisionNumber": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "status": {
-      "enum": [
-        "draft",
-        "review",
-        "published",
-        "superseded"
-      ]
-    },
-    "venueGeometryVersion": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "createdByCognitoSub": {
-      "type": "string",
-      "minLength": 1
-    },
-    "createdAt": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "publishedAt": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "basedOnRevisionId": {
-      "type": "string",
-      "format": "uuid"
-    },
-    "assignmentCount": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "assignmentsS3Key": {
-      "type": "string"
+    "validationReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["valid", "blockers", "warnings", "issues", "validatedAt", "venueGeometryVersion"],
+      "properties": {
+        "valid": { "type": "boolean" },
+        "blockers": { "type": "integer", "minimum": 0 },
+        "warnings": { "type": "integer", "minimum": 0 },
+        "validatedAt": { "type": "string", "format": "date-time" },
+        "venueGeometryVersion": { "type": "integer", "minimum": 1 },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["severity", "code", "message"],
+            "properties": {
+              "severity": { "enum": ["error", "warning"] },
+              "code": { "type": "string", "minLength": 1 },
+              "message": { "type": "string", "minLength": 1 },
+              "affectedGuestIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+              "affectedTableIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+              "constraintId": { "type": "string", "format": "uuid" }
+            }
+          }
+        }
+      }
     }
   }
 }

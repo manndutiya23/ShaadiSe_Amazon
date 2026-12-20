@@ -34,6 +34,9 @@ export type OptimizationRunRecord = {
   snapshotKey: string;
   snapshotSha256: string;
   snapshotVersionId?: string;
+  baseSeatingStatus?: "draft" | "review" | "published" | "empty";
+  baseSeatingRevisionId?: string;
+  baseSeatingRevisionVersion?: number;
   executionArn?: string;
   proposalKey?: string;
   error?: { code: string; message: string };
@@ -49,11 +52,24 @@ export type OptimizationProposalRecord = {
   optimizationRunId: string;
   result: Record<string, unknown>;
   createdAt: string;
+  basedOnSeatingStatus?: "draft" | "review" | "published" | "empty";
+  basedOnSeatingRevisionId?: string;
+  basedOnSeatingRevisionVersion?: number;
 };
 
 export type WorkflowExecution = {
   status: "RUNNING" | "SUCCEEDED" | "FAILED" | "TIMED_OUT" | "ABORTED";
   output?: string;
+};
+
+export type PersistedSeatingContext = {
+  status: "draft" | "review" | "publishing" | "published" | "invalid";
+  revisionId?: string;
+  revisionVersion?: number;
+  venueGeometryVersion: number;
+  assignments: Record<string, unknown>[];
+  locks: { familyGroupIds: string[]; tableIds: string[] };
+  lockedGuestIds: string[];
 };
 
 export type AwsOptimizationDependencies = {
@@ -63,11 +79,12 @@ export type AwsOptimizationDependencies = {
   store: {
     getEvent(eventId: string): Promise<EventRecord | null>;
     putEvent(event: EventRecord): Promise<boolean>;
-    getMembership(eventId: string, cognitoSub: string): Promise<{ role?: string } | null>;
+    getMembership(eventId: string, cognitoSub: string): Promise<{ role?: string; status?: string } | null>;
     getRun(eventId: string, runId: string): Promise<OptimizationRunRecord | null>;
     putRun(run: OptimizationRunRecord): Promise<boolean>;
     saveRun(run: OptimizationRunRecord): Promise<void>;
     getProposal(eventId: string, runId: string): Promise<OptimizationProposalRecord | null>;
+    getSeatingContext(eventId: string): Promise<PersistedSeatingContext | null>;
     saveProposal(proposal: OptimizationProposalRecord): Promise<void>;
   };
   snapshots: {
@@ -153,7 +170,7 @@ async function authorizeEvent(
   }
 
   const membership = await dependencies.store.getMembership(eventId, principal.sub);
-  if (membership?.role === "coordinator") {
+  if (membership?.role === "coordinator" && (membership.status === undefined || membership.status === "active")) {
     return { principal, event };
   }
 
@@ -292,12 +309,83 @@ export function registerAwsOptimizationRoutes(
       );
     }
 
-    const request = body as OptimizationRequest;
+    let request = body as OptimizationRequest;
     if (authorization.event.status === "archived") {
       return errorResponse(context, 409, "EVENT_ARCHIVED", "Archived events cannot start new optimization runs.");
     }
     if (request.venueId !== authorization.event.venueId) {
       return errorResponse(context, 409, "VENUE_MISMATCH", "The optimization request does not match this event's venue.");
+    }
+
+    // Once seating is persisted, it is authoritative over browser-supplied
+    // existingAssignments and lock flags. This keeps manual/family/table locks
+    // intact through later optimizer runs.
+    const seating = await dependencies.store.getSeatingContext(eventId);
+    if (seating) {
+      if (seating.status === "publishing") {
+        return errorResponse(context, 409, "PUBLICATION_IN_PROGRESS", "The seating draft is being published. Retry optimization after publication is resolved.");
+      }
+      if (seating.status === "invalid") {
+        return errorResponse(context, 409, "SEATING_CONTEXT_INVALID", "The active seating revision pointer or its data is invalid.");
+      }
+      if (seating.venueGeometryVersion !== request.venueGeometryVersion) {
+        return errorResponse(context, 409, "VENUE_GEOMETRY_STALE", "The optimizer snapshot does not use the venue geometry version associated with the persisted seating plan.");
+      }
+      const sourceTables = request.venue.tables as unknown[];
+      const tablesById = new Map<string, Record<string, unknown>>();
+      for (const table of sourceTables) {
+        if (isRecord(table) && typeof table.id === "string") tablesById.set(table.id, table);
+      }
+      const lockedTableIds = new Set(seating.locks.tableIds);
+      if ([...lockedTableIds].some((tableId) => !tablesById.has(tableId))) {
+        return errorResponse(context, 409, "SEATING_LOCK_REFERENCE_STALE", "A locked table no longer exists in the supplied venue. Refresh the venue and review the seating draft.");
+      }
+      const tables = sourceTables.map((table) => {
+        if (!isRecord(table) || typeof table.id !== "string") return table;
+        return { ...table, locked: table.locked === true || lockedTableIds.has(table.id) };
+      });
+      const guestsById = new Map<string, Record<string, unknown>>();
+      for (const guest of request.guests) {
+        if (isRecord(guest) && typeof guest.id === "string") guestsById.set(guest.id, guest);
+      }
+      const lockedGuestIds = new Set(seating.lockedGuestIds);
+      const persistedAssignments: Record<string, unknown>[] = [];
+      for (const assignment of seating.assignments) {
+        if (!isRecord(assignment) || !isUuid(assignment.guestId) || !isUuid(assignment.tableId) ||
+          typeof assignment.locked !== "boolean" ||
+          !["optimizer", "manual", "imported"].includes(String(assignment.source))) {
+          return errorResponse(context, 409, "SEATING_CONTEXT_INVALID", "A saved seating assignment is invalid. Review the active draft before optimizing.");
+        }
+        const guest = guestsById.get(assignment.guestId);
+        if (!guest) {
+          return errorResponse(context, 409, "SEATING_CONTEXT_STALE", "The saved seating plan references a guest missing from the current optimization snapshot.");
+        }
+        if (guest.status === "cancelled") continue;
+        if (guest.status !== "active") {
+          return errorResponse(context, 409, "SEATING_CONTEXT_STALE", "The saved seating plan contains a guest with an unsupported status.");
+        }
+        const table = tablesById.get(assignment.tableId);
+        if (!table) return errorResponse(context, 409, "SEATING_CONTEXT_STALE", "The saved seating plan references a table missing from the current venue.");
+        if (assignment.chairId !== undefined) {
+          if (!isUuid(assignment.chairId) || !Array.isArray(table.chairs) ||
+            !table.chairs.some((chair) => isRecord(chair) && chair.id === assignment.chairId)) {
+            return errorResponse(context, 409, "SEATING_CONTEXT_STALE", "A saved chair assignment no longer exists in the current venue.");
+          }
+        }
+        persistedAssignments.push({
+          ...assignment,
+          locked: assignment.locked || lockedGuestIds.has(assignment.guestId),
+        });
+      }
+      const authoritativeRequest: OptimizationRequest = {
+        ...request,
+        venue: { ...request.venue, tables },
+        existingAssignments: persistedAssignments,
+      };
+      if (!hasValidAssignments(authoritativeRequest, { assignments: persistedAssignments })) {
+        return errorResponse(context, 409, "SEATING_CONTEXT_INVALID", "The saved assignments no longer fit the supplied venue. Review or repair the active draft before optimizing.");
+      }
+      request = authoritativeRequest;
     }
 
     if (!dependencies.tableName || !dependencies.bucketName || !dependencies.stateMachineArn) {
@@ -331,6 +419,11 @@ export function registerAwsOptimizationRoutes(
       eventId,
       optimizationRunId: request.optimizationRunId,
       status: "starting",
+      ...(seating ? {
+        baseSeatingStatus: seating.status as "draft" | "review" | "published",
+        ...(seating.revisionId ? { baseSeatingRevisionId: seating.revisionId } : {}),
+        ...(seating.revisionVersion ? { baseSeatingRevisionVersion: seating.revisionVersion } : {}),
+      } : { baseSeatingStatus: "empty" }),
       requestHash,
       snapshotBucket: dependencies.bucketName,
       snapshotKey,
@@ -506,6 +599,9 @@ export function registerAwsOptimizationRoutes(
         optimizationRunId: runId,
         result,
         createdAt: completedAt,
+        basedOnSeatingStatus: run.baseSeatingStatus ?? "empty",
+        ...(run.baseSeatingRevisionId ? { basedOnSeatingRevisionId: run.baseSeatingRevisionId } : {}),
+        ...(run.baseSeatingRevisionVersion ? { basedOnSeatingRevisionVersion: run.baseSeatingRevisionVersion } : {}),
       };
       await dependencies.store.saveProposal(proposal);
       run = {

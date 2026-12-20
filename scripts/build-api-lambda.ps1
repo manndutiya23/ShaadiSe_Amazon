@@ -27,14 +27,16 @@ try {
     }
     New-Item -ItemType Directory -Path $stageRoot -Force | Out-Null
 
-    Copy-Item (Join-Path $apiDist "*.js") $stageRoot
+    Copy-Item (Join-Path $apiDist "*") $stageRoot -Recurse -Force
     $manifest = Get-Content (Join-Path $apiRoot "package.json") -Raw | ConvertFrom-Json
 
-    # The Lambda entry imports Hono and @hono/aws-lambda only. Do not ship
-    # local-server tooling, TypeScript, tsx, or other development packages.
-    $runtimeDependencies = [ordered]@{
-        "@hono/aws-lambda" = $manifest.dependencies."@hono/aws-lambda"
-        "hono"             = $manifest.dependencies.hono
+    # Package every production dependency used by the production API and
+    # the CSV-ingestion Lambda handler. Exclude only the local Node server.
+    $runtimeDependencies = [ordered]@{}
+    foreach ($dependency in $manifest.dependencies.PSObject.Properties) {
+        if ($dependency.Name -ne "@hono/node-server") {
+            $runtimeDependencies[$dependency.Name] = $dependency.Value
+        }
     }
     $runtimeManifest = [ordered]@{
         name         = "shaadise-api-lambda"

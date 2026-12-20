@@ -77,13 +77,64 @@ export function buildOptimizationRequest(args: {
  */
 export async function ensureAwsEvent(send: ApiSend, args: { userSub: string; venueId: string; name: string }): Promise<string> {
   const key = `shaadise.web.awsEvent.${args.userSub}.${args.venueId}`;
+  const selectedKey = `shaadise.web.selectedCoordinatorEvent.${args.userSub}`;
+
+  // Reuse a locally remembered owner event first. A coordinator's attempt to
+  // PUT an event they do not own returns 403, after which we resolve membership.
+  let eventId = localStorage.getItem(key);
+  if (eventId) {
+    const response = await send(`/events/${encodeURIComponent(eventId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: args.name.slice(0, 120), venueId: args.venueId }),
+    });
+    if (response.ok) return eventId;
+    if (response.status === 409) localStorage.removeItem(key);
+    else if (response.status === 401) throw new Error("The AWS API did not accept the sign-in. Sign in again.");
+    else if (response.status !== 403) {
+      const payload: unknown = await response.json().catch(() => null);
+      throw new Error(getErrorMessage(payload, `Could not access the AWS event (HTTP ${response.status}).`));
+    }
+  }
+
+  const membershipResponse = await send("/me/events", { headers: { Accept: "application/json" } });
+  if (membershipResponse.ok) {
+    const payload: unknown = await membershipResponse.json().catch(() => null);
+    if (!isRecord(payload) || typeof payload.hasMembershipHistory !== "boolean" || !Array.isArray(payload.events)) {
+      throw new Error("The AWS API returned an invalid membership response. Refresh the API deployment and retry.");
+    }
+    if (payload.hasMembershipHistory) {
+      const events = payload.events.filter((value): value is Record<string, unknown> =>
+        isRecord(value) && typeof value.eventId === "string" && value.role === "coordinator"
+      );
+      if (events.length === 0) {
+        throw new Error("Your coordinator access has been revoked or no active event is assigned to this account. Ask the event owner to invite you again.");
+      }
+      const remembered = localStorage.getItem(selectedKey);
+      const selected = events.find((value) => value.eventId === remembered) ?? events[0];
+      localStorage.setItem(selectedKey, String(selected.eventId));
+      return String(selected.eventId);
+    }
+  } else if (membershipResponse.status === 401) {
+    throw new Error("The AWS API did not accept the sign-in. Sign in again.");
+  } else if (membershipResponse.status !== 404) {
+    const payload: unknown = await membershipResponse.json().catch(() => null);
+    throw new Error(getErrorMessage(payload, `Could not resolve event membership (HTTP ${membershipResponse.status}).`));
+  }
+
+  // No coordinator membership history means this is an owner/new account.
+  // Do not create an owner event for an identity with revoked memberships.
   for (let attempt = 0; attempt < 2; attempt++) {
-    let eventId = localStorage.getItem(key);
-    if (!eventId) { eventId = crypto.randomUUID(); localStorage.setItem(key, eventId); }
-    const response = await send(`/events/${encodeURIComponent(eventId)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: args.name.slice(0, 120), venueId: args.venueId }) });
+    eventId = localStorage.getItem(key) ?? crypto.randomUUID();
+    localStorage.setItem(key, eventId);
+    const response = await send(`/events/${encodeURIComponent(eventId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: args.name.slice(0, 120), venueId: args.venueId }),
+    });
     if (response.ok) return eventId;
     const payload: unknown = await response.json().catch(() => null);
-    if (response.status === 409) { localStorage.removeItem(key); continue; } // taken or linked to another venue: use a fresh ID
+    if (response.status === 409) { localStorage.removeItem(key); continue; }
     if (response.status === 401) throw new Error("The AWS API did not accept the sign-in. Sign in again.");
     throw new Error(getErrorMessage(payload, `Could not create the event on the AWS API (HTTP ${response.status}).`));
   }

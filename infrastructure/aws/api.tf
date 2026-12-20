@@ -24,7 +24,7 @@ data "aws_iam_policy_document" "api_application_access" {
   statement {
     sid       = "ReadAndWriteApplicationRecords"
     effect    = "Allow"
-    actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem", "dynamodb:ConditionCheckItem", "dynamodb:TransactWriteItems"]
     resources = [aws_dynamodb_table.application.arn]
   }
 
@@ -33,6 +33,34 @@ data "aws_iam_policy_document" "api_application_access" {
     effect    = "Allow"
     actions   = ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion"]
     resources = ["${aws_s3_bucket.application.arn}/events/*/snapshots/*"]
+  }
+
+  statement {
+    sid       = "CreateGuestCsvUploadTargets"
+    effect    = "Allow"
+    actions   = ["s3:PutObject", "s3:PutObjectTagging"]
+    resources = ["${aws_s3_bucket.application.arn}/events/*/imports/*/upload.csv"]
+  }
+
+  statement {
+    sid       = "ReadGuestImportResults"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.application.arn}/events/*/imports/*/result.json"]
+  }
+
+  statement {
+    sid       = "WriteGeneratedExports"
+    effect    = "Allow"
+    actions   = ["s3:PutObject", "s3:PutObjectTagging"]
+    resources = ["${aws_s3_bucket.application.arn}/events/*/exports/*"]
+  }
+
+  statement {
+    sid       = "ReadGeneratedExports"
+    effect    = "Allow"
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = ["${aws_s3_bucket.application.arn}/events/*/exports/*"]
   }
 
   statement {
@@ -47,6 +75,12 @@ data "aws_iam_policy_document" "api_application_access" {
     effect    = "Allow"
     actions   = ["states:DescribeExecution"]
     resources = ["${replace(aws_sfn_state_machine.optimization.arn, ":stateMachine:", ":execution:")}:*"]
+  }
+  statement {
+    sid    = "ManageCoordinatorInvitations"
+    effect = "Allow"
+    actions = ["cognito-idp:AdminCreateUser", "cognito-idp:AdminGetUser"]
+    resources = [aws_cognito_user_pool.owners.arn]
   }
 }
 
@@ -77,7 +111,7 @@ resource "aws_lambda_function" "api" {
   source_code_hash = filebase64sha256("${path.module}/dist/shaadise-api.zip")
 
   memory_size   = 512
-  timeout       = 15
+  timeout       = 25
   architectures = ["x86_64"]
 
   environment {
@@ -85,8 +119,12 @@ resource "aws_lambda_function" "api" {
       NODE_ENV             = "production"
       SHAADISE_TABLE_NAME  = aws_dynamodb_table.application.name
       SHAADISE_BUCKET_NAME = aws_s3_bucket.application.bucket
+      SHAADISE_IMPORT_UPLOAD_URL_TTL_SECONDS = "600"
+      SHAADISE_GUEST_LOOKUP_TTL_DAYS          = "365"
       COGNITO_USER_POOL_ID                    = aws_cognito_user_pool.owners.id
       SHAADISE_OPTIMIZATION_STATE_MACHINE_ARN = aws_sfn_state_machine.optimization.arn
+      GROQ_API_KEY                           = var.groq_api_key
+      GROQ_MODEL_ID                          = var.groq_model_id
     }
   }
 
@@ -114,9 +152,9 @@ resource "aws_apigatewayv2_api" "http" {
 
   cors_configuration {
     allow_credentials = false
-    allow_headers     = ["authorization", "content-type", "x-request-id"]
+    allow_headers     = ["authorization", "content-type", "x-request-id", "idempotency-key"]
     allow_methods     = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
-    allow_origins     = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    allow_origins     = var.web_allowed_origins
     max_age           = 300
   }
 
@@ -148,11 +186,21 @@ resource "aws_apigatewayv2_authorizer" "cognito" {
   }
 }
 
-# Public liveness only. Application routes require a valid Cognito JWT.
+# Public liveness and one narrowly scoped guest-lookup route. The guest
+# routes use unguessable per-invitation credentials and do not expose event data.
+# All other application routes require a valid Cognito JWT.
 resource "aws_apigatewayv2_route" "health" {
   api_id    = aws_apigatewayv2_api.http.id
   route_key = "GET /health"
   target    = "integrations/${aws_apigatewayv2_integration.api.id}"
+}
+
+
+resource "aws_apigatewayv2_route" "guest_lookup_post" {
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "POST /guest-lookup"
+  authorization_type = "NONE"
+  target             = "integrations/${aws_apigatewayv2_integration.api.id}"
 }
 
 resource "aws_apigatewayv2_route" "root" {
@@ -181,6 +229,14 @@ resource "aws_apigatewayv2_stage" "default" {
     throttling_rate_limit  = 50
   }
 
+  # Per-route abuse controls for public, high-entropy guest invitation lookups.
+  # Cognito JWT remains required everywhere else.
+  route_settings {
+    route_key              = "POST /guest-lookup"
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 5
+  }
+
   access_log_settings {
     destination_arn = aws_cloudwatch_log_group.api_access.arn
     format = jsonencode({
@@ -191,6 +247,9 @@ resource "aws_apigatewayv2_stage" "default" {
       responseBytes = "$context.responseLength"
     })
   }
+
+  # Route settings can only be applied after API Gateway knows the route key.
+  depends_on = [aws_apigatewayv2_route.guest_lookup_post]
 }
 
 resource "aws_lambda_permission" "api_gateway" {

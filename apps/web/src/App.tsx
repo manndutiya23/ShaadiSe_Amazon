@@ -8,6 +8,7 @@ import { GuestLookup } from "./features/publish/GuestLookup";
 import { PublishPage } from "./features/publish/PublishPage";
 import { RevisionProvider } from "./features/publish/revisionStore";
 import { SeatingPlanner } from "./features/seating/SeatingPlanner";
+import { TeamPage } from "./features/team/TeamPage";
 import { SeatingOptimizationProvider } from "./features/seating/seatingStore";
 import { VenueWorkspace } from "./features/venue/VenueWorkspace";
 import { VenueProvider } from "./features/venue/venueStore";
@@ -45,6 +46,7 @@ export default function App() {
               {section === "seating" && <SeatingPlanner onNavigate={setSection} />}
               {section === "guest-experience" && <PublishPage onNavigate={setSection} onOpenLookup={() => { window.location.hash = "#/find"; }} />}
               {section === "exports" && <ExportsPage onNavigate={setSection} />}
+              {section === "team" && <TeamPage />}
             </AppShell>
           </RevisionProvider>
         </SeatingOptimizationProvider>

@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/export-manifest.schema.json",
+  "title": "ExportManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "eventId",
+    "status",
+    "exportType",
+    "format",
+    "fileName",
+    "contentType",
+    "fileSizeBytes",
+    "sha256",
+    "sourceType",
+    "sourceRevisionId",
+    "sourceRevisionNumber",
+    "sourceRevisionVersion",
+    "sourceStamp",
+    "createdAt",
+    "updatedAt",
+    "expiresAt",
+    "version",
+    "objectKey",
+    "fileTag",
+    "createdByCognitoSub"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "enum": [
+        "pending_upload",
+        "ready"
+      ]
+    },
+    "exportType": {
+      "enum": [
+        "venue_chart",
+        "guest_list_alpha",
+        "guest_list_tablewise"
+      ]
+    },
+    "format": {
+      "enum": [
+        "pdf",
+        "csv"
+      ]
+    },
+    "fileName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "contentType": {
+      "enum": [
+        "application/pdf",
+        "text/csv"
+      ]
+    },
+    "fileSizeBytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20971520
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "sourceType": {
+      "enum": [
+        "published",
+        "review",
+        "draft"
+      ]
+    },
+    "sourceRevisionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sourceRevisionNumber": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sourceRevisionVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sourceStamp": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "createdByCognitoSub": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "s3VersionId": {
+      "type": "string"
+    },
+    "objectKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^events/[0-9a-f-]+/exports/[0-9a-f-]+/"
+    },
+    "fileTag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ready"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "s3VersionId"
+        ]
+      }
+    }
+  ]
+}

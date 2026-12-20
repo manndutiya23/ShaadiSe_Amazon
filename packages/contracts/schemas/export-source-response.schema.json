@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/export-source-response.schema.json",
+  "title": "ExportSourceResponse",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event",
+    "sourceType",
+    "sourceStamp",
+    "fileTag",
+    "revision",
+    "venue",
+    "guests",
+    "assignments"
+  ],
+  "properties": {
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "sourceType": {
+      "enum": [
+        "published",
+        "review",
+        "draft"
+      ]
+    },
+    "sourceStamp": {
+      "type": "string"
+    },
+    "fileTag": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revisionNumber",
+        "status",
+        "version",
+        "venueGeometryVersion"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revisionNumber": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "review",
+            "published",
+            "superseded"
+          ]
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "venueGeometryVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "venue": {
+      "$ref": "venue.schema.json"
+    },
+    "guests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "fullName",
+          "familyGroupId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "familyGroupId": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "assignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "guestId",
+          "tableId",
+          "locked",
+          "source"
+        ],
+        "properties": {
+          "guestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "chairId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "optimizer",
+              "manual",
+              "imported"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

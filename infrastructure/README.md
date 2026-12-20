@@ -3,6 +3,14 @@
 **Infrastructure owner:** Mann. **Region:** `ap-south-1` (Mumbai).  
 **Operational approach during the hackathon:** Terraform remains the infrastructure-as-code record, but recent AWS console updates were performed manually to avoid slowing down the Phase 1 closeout. Refresh/reconcile Terraform state and configuration before the next apply.
 
+### Browser CORS origin allowlist
+
+The HTTP API CORS policy uses the Terraform input `web_allowed_origins`. The default allows only the two local Vite origins. Before hosting the React app on a real domain, set this input to the exact deployed origin (for example `https://seating.example.com`) plus any required development origin. Do not use wildcard origins. This is required for both owner API calls and guest lookup from phones scanning QR invitations.
+
+### Generated seating exports
+
+Exports use the existing private application bucket; no new bucket is introduced. Browser-generated PDF/CSV files are uploaded through short-lived, checksum-bound presigned PUT URLs to `events/{eventId}/exports/{exportId}/`. The API Lambda role has narrowly scoped PutObject/PutObjectTagging and GetObject permissions only for that namespace. The API verifies uploads with HeadObject and records event-scoped manifests in DynamoDB. The bucket remains encrypted, versioned and blocked from public access. Objects tagged `shaadise-kind=generated-export` expire after 90 days; noncurrent versions expire after 90 days. Browser uploads use the existing exact-origin `web_allowed_origins` CORS allowlist.
+
 ## Current deployed baseline
 
 - Private, encrypted, versioned application S3 bucket with public access blocked.
@@ -39,7 +47,8 @@ Preserve existing Lambda environment variables, including runtime-provided varia
 
 The `shaadise-api-lambda-role` requires the following narrowly scoped actions for the deployed event/optimization routes:
 
-- DynamoDB: `GetItem`, `PutItem` on the application table only.
+- DynamoDB: `GetItem`, `PutItem`, `Query`, `DeleteItem`, `ConditionCheckItem` and `TransactWriteItems` on the application table only.
+- Cognito: `AdminCreateUser` and `AdminGetUser` on the existing ShaadiSe User Pool only, for owner-issued coordinator invitations. The API role cannot delete or disable Cognito accounts.
 - S3: `PutObject`, `GetObject`, `GetObjectVersion` under `events/*/snapshots/*` only.
 - Step Functions: `StartExecution` on `shaadise-optimization-workflow`; `DescribeExecution` on executions of that state machine.
 
@@ -83,6 +92,14 @@ The `shaadise-admin` profile previously used by Mann resolved to the AWS account
 **Together**
 - Complete one Cognito → Node → S3 → Step Functions → optimizer → Node/DynamoDB run with a representative guest set. A public health check or console-started state-machine execution alone is not end-to-end acceptance.
 
+## Guest CSV ingestion (feature branch)
+
+The persistent-event-data feature branch adds a separate `shaadise-csv-ingestion` Node.js 26 Lambda using the same API build ZIP but a separate execution role. Its S3 notification watches only `events/*/imports/*/upload.csv` object-created PUTs. The application bucket CORS permits local development PUTs from `localhost:5173` and `127.0.0.1:5173`. The HTTP API CORS allowlist is configured separately with the exact-origin `web_allowed_origins` input; it defaults to those local origins and must include the deployed web app origin for phone-based QR lookups. The signed upload tag selects a 30-day lifecycle rule for current and noncurrent source CSV versions.
+
+The Node API role gets `s3:PutObject` and `s3:PutObjectTagging` only on import upload objects and `s3:GetObject` only on import result objects. The ingestion role gets DynamoDB GetItem/PutItem/Query/UpdateItem on the existing application table, S3 GetObject/GetObjectVersion only for upload objects, and S3 PutObject only for result objects. The API also uses `@aws-sdk/s3-request-presigner` to create 10-minute signed PUT URLs.
+
+Terraform creates the Lambda role/function, log group, S3 notification, bucket CORS and role-scoped policies. These changes are code only until the branch is fully reviewed and the user runs the consolidated checks. Do not apply Terraform or upload the Lambda ZIP before final approval. The feature does not create a new S3 bucket or DynamoDB table.
+
 ## Other product infrastructure (not yet complete)
 
-S3 CSV ingestion, exports, Amplify production hosting, Bedrock constraint interpretation, guest lookup and additional product APIs remain future work. Do not treat their presence in the architecture as proof that they are deployed.
+CSV ingestion, guest lookup/QR invitations, export generation/storage and Groq-backed AI constraint interpretation are implemented in code on the current feature branch but are not deployed or acceptance-tested yet. The AI endpoint returns reviewed suggestions only; DynamoDB-backed AI candidate/approval persistence remains future integration work. Bedrock remains a possible provider after AWS resolves the account-level inference restriction. Amplify production hosting and remaining product APIs are still future work. Do not treat branch implementation as proof of deployment or end-to-end acceptance.

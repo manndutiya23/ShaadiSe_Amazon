@@ -1,11 +1,9 @@
 /**
  * Client for `POST /events/{eventId}/ai/interpret-constraint` (frozen route in docs/API_CONTRACT.md).
  *
- * PROPOSED payloads: the contract has no schema or fixture for this route yet. The candidate shape follows the
- * team's open decision M19 (services/optimizer/DECISIONS_TO_CONFIRM.md); the request shape is this client's
- * proposal to Mann. Change both here once the shared `candidate-constraint` schema lands.
+ * The API returns candidate rules only. The client validates every model-proposed reference before approval.
  *
- * Bedrock output is untrusted: every candidate is re-checked here against the constraint schema rules and the
+ * Model output is untrusted: every candidate is re-checked here against the constraint schema rules and the
  * event's real guests, families and venue objects before the user can approve it. Nothing is applied until the
  * user approves; pending candidates are never sent to the optimizer.
  */
@@ -36,7 +34,7 @@ export interface CandidateConstraint {
   constraint: SeatingConstraint;
   interpretation: string;
   ambiguities: string[];
-  referencedEntities: Array<{ kind: string; id: string; mention?: string }>;
+  referencedEntities: Array<{ kind: string; id: string; mention?: string | null }>;
   confidence?: number;
 }
 
@@ -56,7 +54,7 @@ export interface CheckedCandidate {
 
 export class AiNotConnectedError extends Error {
   constructor() {
-    super("AI interpretation is not connected yet: the API has no /ai/interpret-constraint route. Add rules with the editor or the quick rules instead.");
+    super("The AI interpretation endpoint is not available on the selected API. Check that the API server is up to date.");
   }
 }
 

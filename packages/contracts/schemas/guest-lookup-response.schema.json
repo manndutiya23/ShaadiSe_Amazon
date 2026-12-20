@@ -1,0 +1,342 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/guest-lookup-response.schema.json",
+  "title": "GuestLookupResponse",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event",
+    "guest",
+    "assignment",
+    "venueMap",
+    "directions",
+    "publishedRevision"
+  ],
+  "properties": {
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "guest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "assignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tableLabel",
+        "seatNumber"
+      ],
+      "properties": {
+        "tableLabel": {
+          "type": "string"
+        },
+        "seatNumber": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        }
+      }
+    },
+    "venueMap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "venueName",
+        "dimensions",
+        "destination",
+        "entrances",
+        "objects",
+        "tables"
+      ],
+      "properties": {
+        "venueName": {
+          "type": "string"
+        },
+        "dimensions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "width",
+            "height",
+            "unit"
+          ],
+          "properties": {
+            "width": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "height": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "unit": {
+              "const": "meters"
+            }
+          }
+        },
+        "destination": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tableIndex",
+            "seatIndex"
+          ],
+          "properties": {
+            "tableIndex": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "seatIndex": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        },
+        "entrances": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "position"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "position": {
+                "$ref": "#/$defs/point"
+              }
+            }
+          }
+        },
+        "objects": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "label",
+              "position",
+              "dimensions",
+              "rotationDegrees"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "stage",
+                  "mandap",
+                  "dance_floor",
+                  "entrance",
+                  "exit",
+                  "walkway",
+                  "pillar",
+                  "buffet",
+                  "service_area",
+                  "no_placement_zone",
+                  "decoration"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "position": {
+                "$ref": "#/$defs/point"
+              },
+              "dimensions": {
+                "$ref": "#/$defs/size"
+              },
+              "rotationDegrees": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "shape",
+              "position",
+              "dimensions",
+              "rotationDegrees",
+              "chairs"
+            ],
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "shape": {
+                "enum": [
+                  "round",
+                  "rectangular",
+                  "long",
+                  "custom"
+                ]
+              },
+              "position": {
+                "$ref": "#/$defs/point"
+              },
+              "dimensions": {
+                "$ref": "#/$defs/size"
+              },
+              "rotationDegrees": {
+                "type": "number"
+              },
+              "chairs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "position"
+                  ],
+                  "properties": {
+                    "position": {
+                      "$ref": "#/$defs/point"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "directions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nearestEntrance",
+        "approximateStraightLineDistanceMeters",
+        "note"
+      ],
+      "properties": {
+        "nearestEntrance": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "approximateStraightLineDistanceMeters": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "publishedRevision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revisionNumber",
+        "publishedAt"
+      ],
+      "properties": {
+        "revisionNumber": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "publishedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    },
+    "tableCompanions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "seatNumber"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "seatNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "size": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width",
+        "height"
+      ],
+      "properties": {
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    }
+  }
+}

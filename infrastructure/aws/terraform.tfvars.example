@@ -2,3 +2,5 @@
 # Never add credentials, access keys, or secrets to this file.
 expected_aws_account_id = "REPLACE_WITH_12_DIGIT_ACCOUNT_ID"
 aws_region              = "ap-south-1"
+
+groq_model_id = "openai/gpt-oss-20b"

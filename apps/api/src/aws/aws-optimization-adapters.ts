@@ -4,6 +4,7 @@ import {
 import {
   DynamoDBDocumentClient,
   GetCommand,
+  QueryCommand,
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
 import {
@@ -21,11 +22,16 @@ import type {
   EventRecord,
   OptimizationProposalRecord,
   OptimizationRunRecord,
+  PersistedSeatingContext,
   WorkflowExecution,
 } from "../routes/aws-optimizations.js";
 
 function isConditionalCheckFailure(error: unknown): boolean {
   return error instanceof Error && error.name === "ConditionalCheckFailedException";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function createAwsOptimizationDependencies(): AwsOptimizationDependencies {
@@ -76,11 +82,11 @@ export function createAwsOptimizationDependencies(): AwsOptimizationDependencies
       getEvent: (eventId) => getItem<EventRecord>(`EVENT#${eventId}`, "META"),
       putEvent: (event) => putItem(event as unknown as Record<string, unknown>, true),
       getMembership: async (eventId, cognitoSub) => {
-        const member = await getItem<{ role?: string }>(
+        const member = await getItem<{ role?: string; status?: string }>(
           `EVENT#${eventId}`,
           `MEMBER#${cognitoSub}`,
         );
-        return member ? { role: member.role } : null;
+        return member ? { role: member.role, status: member.status } : null;
       },
       getRun: (eventId, runId) =>
         getItem<OptimizationRunRecord>(`EVENT#${eventId}`, `OPTIMIZATION#${runId}`),
@@ -90,6 +96,103 @@ export function createAwsOptimizationDependencies(): AwsOptimizationDependencies
       },
       getProposal: (eventId, runId) =>
         getItem<OptimizationProposalRecord>(`EVENT#${eventId}`, `PROPOSAL#${runId}`),
+      getSeatingContext: async (eventId): Promise<PersistedSeatingContext | null> => {
+        const PK = `EVENT#${eventId}`;
+        const stateItem = await getItem<{ data?: Record<string, unknown> }>(PK, "SEATING#STATE");
+        const state = stateItem?.data;
+        if (!state || !isRecord(state)) return null;
+        const draftId = typeof state.activeDraftRevisionId === "string" ? state.activeDraftRevisionId : null;
+        const draftKey = typeof state.activeDraftRevisionKey === "string" ? state.activeDraftRevisionKey : null;
+        const publishedId = typeof state.currentPublishedRevisionId === "string" ? state.currentPublishedRevisionId : null;
+        const publishedKey = typeof state.currentPublishedRevisionKey === "string" ? state.currentPublishedRevisionKey : null;
+        const isDraft = Boolean(draftId);
+        const revisionId = draftId ?? publishedId;
+        const revisionKey = draftId ? draftKey : publishedKey;
+        if (!revisionId && !revisionKey) return null;
+        if (!revisionId || !revisionKey) {
+          return { status: "invalid", venueGeometryVersion: 0, assignments: [], locks: { familyGroupIds: [], tableIds: [] }, lockedGuestIds: [] };
+        }
+        const revisionItem = await getItem<{ data?: Record<string, unknown> }>(PK, revisionKey);
+        const revision = revisionItem?.data;
+        if (!revision || !isRecord(revision) || revision.id !== revisionId) {
+          return { status: "invalid", venueGeometryVersion: 0, assignments: [], locks: { familyGroupIds: [], tableIds: [] }, lockedGuestIds: [] };
+        }
+        const allowedStatus = isDraft
+          ? ["draft", "review", "publishing"].includes(String(revision.status))
+          : revision.status === "published";
+        if (!allowedStatus || typeof revision.venueGeometryVersion !== "number" ||
+          !Number.isInteger(revision.version) || Number(revision.version) < 1 || !isRecord(revision.locks) ||
+          !Array.isArray(revision.locks.familyGroupIds) || !Array.isArray(revision.locks.tableIds)) {
+          return { status: "invalid", venueGeometryVersion: 0, assignments: [], locks: { familyGroupIds: [], tableIds: [] }, lockedGuestIds: [] };
+        }
+        const familyGroupIds = revision.locks.familyGroupIds.filter((id): id is string => typeof id === "string");
+        const tableIds = revision.locks.tableIds.filter((id): id is string => typeof id === "string");
+        const prefix = isDraft
+          ? `ASSIGNMENT#DRAFT#${revisionId}#`
+          : `ASSIGNMENT#${revisionId}#`;
+        const storedAssignments: Record<string, unknown>[] = [];
+        let cursor: { PK: string; SK: string } | undefined;
+        do {
+          const page = await documentClient.send(new QueryCommand({
+            TableName: tableName,
+            KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
+            ExpressionAttributeValues: { ":pk": PK, ":prefix": prefix },
+            ConsistentRead: true,
+            Limit: 100,
+            ...(cursor ? { ExclusiveStartKey: cursor } : {}),
+          }));
+          for (const item of page.Items ?? []) {
+            if (isRecord(item) && isRecord(item.data)) storedAssignments.push(item.data);
+          }
+          const last = page.LastEvaluatedKey;
+          cursor = last && typeof last.PK === "string" && typeof last.SK === "string"
+            ? { PK: last.PK, SK: last.SK }
+            : undefined;
+        } while (cursor);
+
+        if (!Number.isInteger(revision.assignmentCount) || storedAssignments.length !== revision.assignmentCount) {
+          return { status: "invalid", venueGeometryVersion: 0, assignments: [], locks: { familyGroupIds: [], tableIds: [] }, lockedGuestIds: [] };
+        }
+
+        const lockedGuestIds = new Set<string>();
+        const assignmentGuestIds = new Set(
+          storedAssignments.filter((item) => typeof item.guestId === "string").map((item) => String(item.guestId)),
+        );
+        if (familyGroupIds.length > 0 && assignmentGuestIds.size > 0) {
+          const familySet = new Set(familyGroupIds);
+          let guestCursor: { PK: string; SK: string } | undefined;
+          do {
+            const page = await documentClient.send(new QueryCommand({
+              TableName: tableName,
+              KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
+              ExpressionAttributeValues: { ":pk": PK, ":prefix": "GUEST#" },
+              ConsistentRead: true,
+              Limit: 100,
+              ...(guestCursor ? { ExclusiveStartKey: guestCursor } : {}),
+            }));
+            for (const item of page.Items ?? []) {
+              if (!isRecord(item) || !isRecord(item.data)) continue;
+              if (typeof item.data.id === "string" && assignmentGuestIds.has(item.data.id) &&
+                typeof item.data.familyGroupId === "string" && familySet.has(item.data.familyGroupId)) {
+                lockedGuestIds.add(item.data.id);
+              }
+            }
+            const last = page.LastEvaluatedKey;
+            guestCursor = last && typeof last.PK === "string" && typeof last.SK === "string"
+              ? { PK: last.PK, SK: last.SK }
+              : undefined;
+          } while (guestCursor);
+        }
+        return {
+          status: revision.status as PersistedSeatingContext["status"],
+          revisionId: revision.id as string,
+          revisionVersion: revision.version as number,
+          venueGeometryVersion: revision.venueGeometryVersion,
+          assignments: storedAssignments,
+          locks: { familyGroupIds, tableIds },
+          lockedGuestIds: [...lockedGuestIds],
+        };
+      },
       saveProposal: async (proposal) => {
         await putItem(proposal as unknown as Record<string, unknown>);
       },

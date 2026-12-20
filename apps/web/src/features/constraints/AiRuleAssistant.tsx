@@ -84,7 +84,7 @@ export function AiRuleAssistant({
           <button type="submit" className="btn btn-primary btn-small" disabled={busy || !instruction.trim()}>{busy ? "Interpreting…" : "Interpret"}</button>
         </div>
         <p className="muted small">
-          Amazon Bedrock suggests rules; it never seats guests. Nothing changes until you approve a rule, and seating changes only when you run the optimizer.
+          AI suggests rules; it never seats guests. Nothing changes until you approve a rule, and seating changes only when you run the optimizer.
         </p>
       </form>
 

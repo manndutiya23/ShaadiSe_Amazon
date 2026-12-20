@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/guest-invitation-issue-request.schema.json",
+  "title": "GuestInvitationIssueRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "guestIds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "reissue": {
+      "type": "boolean"
+    }
+  }
+}

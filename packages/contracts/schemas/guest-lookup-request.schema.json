@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/guest-lookup-request.schema.json",
+  "title": "GuestLookupRequest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lookupToken"
+  ],
+  "properties": {
+    "lookupToken": {
+      "type": "string",
+      "pattern": "^gst_[A-Za-z0-9_-]{43}$"
+    }
+  }
+}
