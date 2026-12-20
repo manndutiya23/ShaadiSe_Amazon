@@ -247,7 +247,7 @@ test("reissuing an invitation rotates the token and the old secret no longer mat
 
 test("owner can revoke a guest invitation and coordinator cannot issue or revoke one", async () => {
   const { app, records } = setup();
-  const issued = await requestJson(app, `/events/${EVENT_ID}/guest-invitations`, "POST");
+  const issued = await requestJson(app, `/events/${EVENT_ID}/guest-invitations`, "POST", {});
   assert.equal(issued.response.status, 201);
   const revoked = await requestJson(app, `/events/${EVENT_ID}/guests/${GUEST_A}/guest-invitation`, "DELETE");
   assert.equal(revoked.response.status, 200);
