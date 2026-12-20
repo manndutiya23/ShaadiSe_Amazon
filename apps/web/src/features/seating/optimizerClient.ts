@@ -100,10 +100,13 @@ export async function ensureAwsEvent(send: ApiSend, args: { userSub: string; ven
   const membershipResponse = await send("/me/events", { headers: { Accept: "application/json" } });
   if (membershipResponse.ok) {
     const payload: unknown = await membershipResponse.json().catch(() => null);
-    if (isRecord(payload) && payload.hasMembershipHistory === true) {
-      const events = Array.isArray(payload.events) ? payload.events.filter((value): value is Record<string, unknown> =>
+    if (!isRecord(payload) || typeof payload.hasMembershipHistory !== "boolean" || !Array.isArray(payload.events)) {
+      throw new Error("The AWS API returned an invalid membership response. Refresh the API deployment and retry.");
+    }
+    if (payload.hasMembershipHistory) {
+      const events = payload.events.filter((value): value is Record<string, unknown> =>
         isRecord(value) && typeof value.eventId === "string" && value.role === "coordinator"
-      ) : [];
+      );
       if (events.length === 0) {
         throw new Error("Your coordinator access has been revoked or no active event is assigned to this account. Ask the event owner to invite you again.");
       }
@@ -114,6 +117,9 @@ export async function ensureAwsEvent(send: ApiSend, args: { userSub: string; ven
     }
   } else if (membershipResponse.status === 401) {
     throw new Error("The AWS API did not accept the sign-in. Sign in again.");
+  } else if (membershipResponse.status !== 404) {
+    const payload: unknown = await membershipResponse.json().catch(() => null);
+    throw new Error(getErrorMessage(payload, `Could not resolve event membership (HTTP ${membershipResponse.status}).`));
   }
 
   // No coordinator membership history means this is an owner/new account.
