@@ -46,8 +46,8 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 | POST | `/events/{eventId}/ai/interpret-constraint` | Owner/coordinator | Bedrock preview |
 | POST | `/events/{eventId}/optimizations` | Owner/coordinator | Start Step Functions |
 | GET | `/events/{eventId}/optimizations/{runId}` | Owner/coordinator | Status/result |
-| GET | `/events/{eventId}/seating/draft` | Owner/coordinator | Draft |
-| PATCH | `/events/{eventId}/seating/assignments` | Owner/coordinator | Manual edits |
+| GET/POST | `/events/{eventId}/seating/draft` | Owner/coordinator | Read or create a draft from a completed optimizer proposal/current published snapshot |
+| PATCH | `/events/{eventId}/seating/assignments` | Owner/coordinator | Move/swap guests, move family groups, unassign, lock/unlock |
 | POST | `/events/{eventId}/seating/validate` | Owner/coordinator | Review validation |
 | POST | `/events/{eventId}/seating/publish` | Owner | Publish immutable revision |
 | POST | `/events/{eventId}/revisions/{revisionId}/rollback` | Owner | Create revision from snapshot |
@@ -91,6 +91,16 @@ The optional `Idempotency-Key` request header (1–128 characters) makes an iden
 S3 `ObjectCreated:Put` invokes the CSV-ingestion Lambda. Import statuses are `pending_upload`, `processing`, `completed`, `completed_with_issues` and `failed`. Possible duplicates are detected by normalized full name plus family group; by default they are skipped and reported, never silently merged. Invalid rows are reported and not written. Rows that reference other guests use `Name|relationship;Other Name|relationship` pairs or a JSON array of objects with `fullName` and `relationship`; ambiguous or missing references are errors. The backend import is append-only and does not replace the existing guest list.
 
 `GET /events/{eventId}/imports/{importId}` is owner-only. It returns import status/counts and, after processing, the row-level result object with each row's line number, status (`imported`, `skipped_duplicate` or `error`), errors, warnings and optional duplicate reference. Raw CSV cells and guest names are not copied into the result report or CloudWatch logs. The original CSV and result JSON remain private S3 objects under `events/{eventId}/imports/{importId}/`. Tagged source CSV versions expire after 30 days through the bucket lifecycle rule; result JSON is retained separately.
+
+## Seating draft and manual-edit contract
+
+`POST /events/{eventId}/seating/draft` accepts an optional `optimizationRunId`. When supplied, the API applies that event's completed optimizer proposal. Without it, a new draft starts from the current published snapshot, or empty when no published revision exists. Only one active draft is allowed per event; a repeated request for the same optimizer run returns its active draft. The route returns the draft revision and assignments.
+
+`GET /events/{eventId}/seating/draft` returns the active draft, assignments, revision locks and effective locked guest IDs. A missing draft returns `draft: null` and an empty assignment list.
+
+`PATCH /events/{eventId}/seating/assignments` requires `revisionId`, `expectedVersion` and 1–50 operations. Supported operation types are `move_guest`, `swap_guests`, `move_family_group`, `unassign_guest`, `set_guest_lock`, `set_family_group_lock` and `set_table_lock`. Manual moves use `source: "manual"` and do not silently lock a guest. Moving or unassigning a locked guest/family/table requires the operation's explicit `overrideLocks: true`. Every edit rechecks guest/table/chair references, duplicate guest/chair assignment and table capacity before an optimistic DynamoDB transaction. Stale versions return `409 DRAFT_VERSION_CONFLICT`; batches exceeding the 100-action DynamoDB transaction limit are rejected rather than partially applied.
+
+Draft assignments are stored under revision-scoped keys: `ASSIGNMENT#DRAFT#<revisionId>#<guestId>`. `SEATING#STATE` stores the active draft/current published pointers and an optimistic version. Assignment rows are staged before the draft pointer is activated; a failed pointer compare-and-swap triggers cleanup of the staged rows.
 
 ## Authorization
 

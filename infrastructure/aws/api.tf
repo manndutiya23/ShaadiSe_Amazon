@@ -24,7 +24,7 @@ data "aws_iam_policy_document" "api_application_access" {
   statement {
     sid       = "ReadAndWriteApplicationRecords"
     effect    = "Allow"
-    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem"]
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem", "dynamodb:TransactWriteItems"]
     resources = [aws_dynamodb_table.application.arn]
   }
 

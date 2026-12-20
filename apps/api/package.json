@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "test": "tsx --test tests/app.test.ts tests/optimizations.test.ts tests/aws-optimizations.test.ts tests/aws-event-data.test.ts tests/aws-imports.test.ts tests/csv-ingestion.test.ts",
+    "test": "tsx --test tests/app.test.ts tests/optimizations.test.ts tests/aws-optimizations.test.ts tests/aws-event-data.test.ts tests/aws-imports.test.ts tests/csv-ingestion.test.ts tests/aws-seating.test.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
