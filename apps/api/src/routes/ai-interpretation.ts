@@ -155,7 +155,7 @@ export function createAwsAiEventAuthorizer(dependencies: Pick<AwsEventDataDepend
     if (metadata.ownerCognitoSub === sub) return null;
 
     const membership = await dependencies.getItem<Record<string, unknown>>("EVENT#" + eventId, "MEMBER#" + sub);
-    if (membership?.role === "coordinator" && membership.status !== "revoked") return null;
+    if (membership?.role === "coordinator" && (membership.status === undefined || membership.status === "active")) return null;
     return errorResponse(context, 403, "FORBIDDEN", "You do not have access to this event.");
   };
 }

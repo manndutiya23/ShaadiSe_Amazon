@@ -242,6 +242,18 @@ test("coordinators can read guests but cannot create, update or cancel them", as
   assert.equal(deniedDelete.status, 403);
 });
 
+test("revoked coordinators cannot read event data", async () => {
+  const { app, records } = createHarness();
+  records.set(key("EVENT#" + EVENT_ID, "MEMBER#" + COORDINATOR_SUB), {
+    PK: "EVENT#" + EVENT_ID,
+    SK: "MEMBER#" + COORDINATOR_SUB,
+    role: "coordinator",
+    status: "revoked",
+  });
+  const listed = await app.request("/events/" + EVENT_ID + "/guests", {}, coordinatorEnv);
+  assert.equal(listed.status, 403);
+});
+
 test("guest deletion soft-cancels the record so references remain resolvable", async () => {
   const { app, records } = createHarness();
   const created = await app.request(
