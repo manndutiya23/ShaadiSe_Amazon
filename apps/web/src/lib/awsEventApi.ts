@@ -20,7 +20,7 @@ export function apiErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
-async function call<T>(send: ApiSend, path: string, init: RequestInit | undefined, fallback: string): Promise<{ status: number; body: T }> {
+export async function call<T>(send: ApiSend, path: string, init: RequestInit | undefined, fallback: string): Promise<{ status: number; body: T }> {
   const response = await send(path, {
     ...init,
     headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
@@ -35,7 +35,7 @@ async function call<T>(send: ApiSend, path: string, init: RequestInit | undefine
   return { status: response.status, body: payload as T };
 }
 
-const eventPath = (eventId: string) => `/events/${encodeURIComponent(eventId)}`;
+export const eventPath = (eventId: string) => `/events/${encodeURIComponent(eventId)}`;
 
 // ---- Guests ---------------------------------------------------------------
 

@@ -128,7 +128,7 @@ export function GuestInvitationManager() {
         return [...previous.filter((item) => !replacements.has(item.guestId)), ...(result.invitations ?? [])];
       });
       setMessage(result.issuedCount === 0 && result.skippedCount === 0
-        ? "No guests are saved to this AWS event yet. The current Guests editor and CSV preview still use browser-local demo storage; import guests into the AWS event before issuing QR invitations."
+        ? "No guests are saved to this AWS event yet. Import a guest CSV on the Guests page before issuing QR invitations."
         : `${result.issuedCount} link(s) issued; ${result.skippedCount} guest(s) skipped. Links are shown once and cannot be retrieved later.`);
       await refresh();
     } catch (caught) {
@@ -253,8 +253,8 @@ export function GuestInvitationManager() {
             </button>
           </div>
 
-          <p className="notice notice-warning small">
-            QR issuance uses guest records stored in this AWS event. The current Guests editor and CSV review screen still use browser-local demo storage, so those local guests are not automatically available here.
+          <p className="muted small">
+            Links are issued for the active guests stored in this AWS event, the same list as on the Guests page.
           </p>
           {isLocalOrigin && (
             <p className="notice notice-warning small">
