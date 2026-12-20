@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type { Context, Hono } from "hono";
 import type { AppEnv } from "../app.js";
 import type {
@@ -11,7 +11,7 @@ type Principal = { sub: string };
 type EventRecord = { id: string; ownerCognitoSub: string; venueId: string; status?: string; name?: string };
 type Stored<T> = { PK: string; SK: string; entityType: string; data: T; expiresAt?: number };
 type Guest = JsonRecord & { id: string; eventId: string; fullName: string; status: "active" | "cancelled" };
-type InvitationPointer = {
+type InvitationPointer = JsonRecord & {
   eventId: string;
   guestId: string;
   tokenHash: string;
@@ -21,7 +21,7 @@ type InvitationPointer = {
   expiresAt: number;
   version: number;
 };
-type LookupTokenRecord = {
+type LookupTokenRecord = JsonRecord & {
   eventId: string;
   guestId: string;
   status: "active";
@@ -29,7 +29,7 @@ type LookupTokenRecord = {
   createdAt: string;
   expiresAt: number;
 };
-type LookupSettings = {
+type LookupSettings = JsonRecord & {
   showTableCompanions: boolean;
   version: number;
   updatedAt: string;
@@ -135,6 +135,232 @@ function lookupSettings(value: unknown): LookupSettings | null {
     !Number.isInteger(value.version) || Number(value.version) < 1 ||
     typeof value.updatedAt !== "string" || typeof value.updatedByCognitoSub !== "string") return null;
   return value as LookupSettings;
+}
+
+
+type PublishedRevision = JsonRecord & {
+  id: string; eventId: string; revisionNumber: number; status: string; publishedAt?: string;
+};
+type PublishedAssignment = JsonRecord & { guestId: string; tableId: string; chairId?: string };
+type LookupVenue = JsonRecord & {
+  id: string; eventId: string; name: string;
+  dimensions: { width: number; height: number; unit: "meters" };
+  objects: JsonRecord[];
+  tables: JsonRecord[];
+};
+function publicNotFound(context: Context<AppEnv>) {
+  const requestId = context.get("requestId");
+  return context.json({
+    error: {
+      code: "GUEST_LOOKUP_NOT_FOUND",
+      message: "We couldn't find a published seating assignment for this invitation. Check the invitation link or contact the event team.",
+      details: [],
+    },
+    requestId,
+  }, 404, {
+    "X-Request-Id": requestId,
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex, nofollow",
+  });
+}
+function isLookupToken(value: unknown): value is string {
+  return typeof value === "string" && /^gst_[A-Za-z0-9_-]{43}$/.test(value);
+}
+function revisionSortKey(revision: PublishedRevision): string {
+  return `REVISION#${String(revision.revisionNumber).padStart(6, "0")}#${revision.id}`;
+}
+function safePosition(value: unknown): { x: number; y: number } | null {
+  if (!isRecord(value) || typeof value.x !== "number" || !Number.isFinite(value.x) ||
+    typeof value.y !== "number" || !Number.isFinite(value.y)) return null;
+  return { x: value.x, y: value.y };
+}
+function chairNumber(chairs: unknown, chairId: unknown): number | null {
+  if (typeof chairId !== "string" || !Array.isArray(chairs)) return null;
+  const index = chairs.findIndex((chair) => isRecord(chair) && chair.id === chairId);
+  return index >= 0 ? index + 1 : null;
+}
+async function resolveGuestInvitation(
+  context: Context<AppEnv>,
+  token: unknown,
+  deps: AwsGuestLookupDependencies,
+  now: () => Date,
+): Promise<Response> {
+  if (!isLookupToken(token)) return publicNotFound(context);
+  const secretHash = tokenHash(token);
+  const lookupItem = await deps.getItem<Stored<LookupTokenRecord>>(`LOOKUP#${secretHash}`, "RECORD");
+  const lookup = getData(lookupItem);
+  const currentSeconds = Math.floor(now().getTime() / 1000);
+  if (!lookupItem || lookupItem.entityType !== "GUEST_LOOKUP_TOKEN" ||
+    !lookup || lookup.status !== "active" || !isUuid(lookup.eventId) || !isUuid(lookup.guestId) ||
+    !Number.isInteger(lookup.expiresAt) || lookup.expiresAt <= currentSeconds ||
+    lookupItem.expiresAt !== lookup.expiresAt || !Number.isInteger(lookup.pointerVersion)) {
+    return publicNotFound(context);
+  }
+
+  const PK = `EVENT#${lookup.eventId}`;
+  const [event, guestItem, pointerItem, seatingStateItem] = await Promise.all([
+    deps.getItem<JsonRecord>(PK, "META"),
+    deps.getItem<Stored<Guest>>(PK, `GUEST#${lookup.guestId}`),
+    deps.getItem<Stored<InvitationPointer>>(PK, `GUEST_LOOKUP#${lookup.guestId}`),
+    deps.getItem<Stored<JsonRecord>>(PK, "SEATING#STATE"),
+  ]);
+  const guest = getData(guestItem);
+  const pointer = getData(pointerItem);
+  const state = getData(seatingStateItem);
+  if (!event || event.id !== lookup.eventId || event.status === "archived" ||
+    !guest || guest.id !== lookup.guestId || guest.eventId !== lookup.eventId || guest.status !== "active" ||
+    !pointerItem || pointerItem.entityType !== "GUEST_LOOKUP" || !pointer ||
+    pointer.status !== "active" || pointer.tokenHash !== secretHash ||
+    pointer.version !== lookup.pointerVersion || pointer.expiresAt !== lookup.expiresAt ||
+    pointer.expiresAt <= currentSeconds ||
+    !state || !isUuid(state.currentPublishedRevisionId) ||
+    typeof state.currentPublishedRevisionKey !== "string") {
+    return publicNotFound(context);
+  }
+
+  const revisionItem = await deps.getItem<Stored<PublishedRevision>>(PK, state.currentPublishedRevisionKey);
+  const revision = getData(revisionItem);
+  if (!revisionItem || revisionItem.entityType !== "PLAN_REVISION" ||
+    !revision || revision.id !== state.currentPublishedRevisionId || revision.eventId !== lookup.eventId ||
+    revision.status !== "published" || revisionSortKey(revision) !== state.currentPublishedRevisionKey) {
+    return publicNotFound(context);
+  }
+
+  const [assignmentItem, venueItem] = await Promise.all([
+    deps.getItem<Stored<PublishedAssignment>>(PK, `ASSIGNMENT#${revision.id}#${guest.id}`),
+    deps.getItem<Stored<LookupVenue>>(PK, `VENUE#${String(event.venueId ?? "")}`),
+  ]);
+  const assignment = getData(assignmentItem);
+  const venue = getData(venueItem);
+  if (!assignmentItem || assignmentItem.entityType !== "SEATING_ASSIGNMENT" ||
+    !assignment || assignment.guestId !== guest.id || !isUuid(assignment.tableId) ||
+    !venueItem || venueItem.entityType !== "VENUE" ||
+    !venue || venue.eventId !== lookup.eventId || venue.id !== event.venueId ||
+    !Array.isArray(venue.tables) || !Array.isArray(venue.objects) ||
+    !isRecord(venue.dimensions) || venue.dimensions.unit !== "meters") {
+    return publicNotFound(context);
+  }
+
+  if (typeof venue.name !== "string" || !venue.name ||
+    !Number.isInteger(venue.geometryVersion) ||
+    venue.geometryVersion !== revision.venueGeometryVersion ||
+    !Number.isInteger(revision.revisionNumber) || revision.revisionNumber < 1 ||
+    (revision.publishedAt !== undefined && typeof revision.publishedAt !== "string")) {
+    return publicNotFound(context);
+  }
+  const table = venue.tables.find((item) => isRecord(item) && item.id === assignment.tableId);
+  if (!table || typeof table.label !== "string" || !table.label ||
+    !["round", "rectangular", "long", "custom"].includes(String(table.shape)) ||
+    !Array.isArray(table.chairs) || !isRecord(table.dimensions) ||
+    typeof table.dimensions.width !== "number" || !Number.isFinite(table.dimensions.width) || table.dimensions.width <= 0 ||
+    typeof table.dimensions.height !== "number" || !Number.isFinite(table.dimensions.height) || table.dimensions.height <= 0) {
+    return publicNotFound(context);
+  }
+  const assignedSeatNumber = assignment.chairId === undefined ? null : chairNumber(table.chairs, assignment.chairId);
+  if (assignment.chairId !== undefined && assignedSeatNumber === null) return publicNotFound(context);
+  const tablePosition = safePosition(table.position);
+  if (!tablePosition || !isRecord(venue.dimensions) ||
+    typeof venue.dimensions.width !== "number" || !Number.isFinite(venue.dimensions.width) ||
+    typeof venue.dimensions.height !== "number" || !Number.isFinite(venue.dimensions.height)) {
+    return publicNotFound(context);
+  }
+  const entrancePoints = venue.objects
+    .filter((object) => isRecord(object) && object.type === "entrance")
+    .map((object) => ({
+      label: typeof object.label === "string" && object.label.length > 0 ? object.label : "Entrance",
+      position: safePosition(object.position),
+    }))
+    .filter((object): object is { label: string; position: { x: number; y: number } } => object.position !== null);
+  const nearestEntrance = tablePosition && entrancePoints.length
+    ? entrancePoints.map((entrance) => ({
+        ...entrance,
+        distance: Math.hypot(entrance.position.x - tablePosition.x, entrance.position.y - tablePosition.y),
+      })).sort((a, b) => a.distance - b.distance)[0]
+    : null;
+
+  const settingsItem = await deps.getItem<Stored<LookupSettings>>(PK, "GUEST_LOOKUP#SETTINGS");
+  const settings = lookupSettings(getData(settingsItem));
+  const showCompanions = settings?.showTableCompanions === true;
+  let tableCompanions: Array<{ name: string; seatNumber: number | null }> | undefined;
+  if (showCompanions) {
+    const assignments = await listAllByPrefix<Stored<PublishedAssignment>>(
+      deps, PK, `ASSIGNMENT#${revision.id}#`,
+    );
+    const companionAssignments = assignments
+      .filter((item) => item.entityType === "SEATING_ASSIGNMENT")
+      .map((item) => getData(item))
+      .filter((item): item is PublishedAssignment => item !== null &&
+        item.guestId !== guest.id && item.tableId === assignment.tableId && isUuid(item.guestId));
+    const companionRows = await Promise.all(companionAssignments.map(async (companion) => {
+      const item = await deps.getItem<Stored<Guest>>(PK, `GUEST#${companion.guestId}`);
+      const record = getData(item);
+      if (!record || record.status !== "active" || record.eventId !== lookup.eventId) return null;
+      const seat = companion.chairId === undefined ? null : chairNumber(table.chairs, companion.chairId);
+      if (companion.chairId !== undefined && seat === null) return null;
+      return { name: record.fullName, seatNumber: seat };
+    }));
+    tableCompanions = companionRows
+      .filter((item): item is { name: string; seatNumber: number | null } => item !== null)
+      .sort((a, b) => (a.seatNumber ?? Number.MAX_SAFE_INTEGER) - (b.seatNumber ?? Number.MAX_SAFE_INTEGER));
+  }
+
+  // Fail closed if a publication was atomically switched while this lookup
+  // was assembling the response; callers can simply retry against the new plan.
+  const [latestStateItem, latestPointerItem] = await Promise.all([
+    deps.getItem<Stored<JsonRecord>>(PK, "SEATING#STATE"),
+    deps.getItem<Stored<InvitationPointer>>(PK, `GUEST_LOOKUP#${guest.id}`),
+  ]);
+  const latestState = getData(latestStateItem);
+  const latestPointer = getData(latestPointerItem);
+  if (latestState?.currentPublishedRevisionId !== revision.id ||
+    latestState.currentPublishedRevisionKey !== state.currentPublishedRevisionKey ||
+    latestPointer?.status !== "active" ||
+    latestPointer.tokenHash !== secretHash ||
+    latestPointer.version !== lookup.pointerVersion ||
+    latestPointer.expiresAt !== lookup.expiresAt ||
+    latestPointer.expiresAt <= currentSeconds) {
+    return publicNotFound(context);
+  }
+
+  const distance = nearestEntrance ? Math.round(nearestEntrance.distance * 10) / 10 : null;
+  const response = {
+    event: { name: typeof event.name === "string" ? event.name : "Wedding celebration" },
+    guest: { name: guest.fullName },
+    assignment: {
+      tableLabel: table.label,
+      seatNumber: assignedSeatNumber,
+    },
+    venueMap: {
+      venueName: venue.name,
+      dimensions: venue.dimensions,
+      destination: {
+        tableLabel: table.label,
+        shape: ["round", "rectangular", "long", "custom"].includes(String(table.shape)) ? table.shape : "custom",
+        position: tablePosition,
+        dimensions: table.dimensions,
+        rotationDegrees: typeof table.rotationDegrees === "number" ? table.rotationDegrees : 0,
+      },
+      entrances: entrancePoints,
+    },
+    directions: {
+      nearestEntrance: nearestEntrance ? nearestEntrance.label : null,
+      approximateStraightLineDistanceMeters: distance,
+      note: "This is a straight-line estimate, not an indoor walking route or accessibility guarantee. Follow venue signage.",
+    },
+    publishedRevision: {
+      revisionNumber: revision.revisionNumber,
+      publishedAt: revision.publishedAt ?? null,
+    },
+    ...(tableCompanions !== undefined ? { tableCompanions } : {}),
+  };
+  const requestId = context.get("requestId");
+  return context.json(response, 200, {
+    "X-Request-Id": requestId,
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex, nofollow",
+  });
 }
 
 export function registerAwsGuestLookupRoutes(api: Hono<AppEnv>, deps: AwsGuestLookupDependencies): void {
@@ -262,7 +488,7 @@ export function registerAwsGuestLookupRoutes(api: Hono<AppEnv>, deps: AwsGuestLo
         return {
           kind: "issued" as const,
           guest,
-          guestLinkPath: `/guest?token=${encodeURIComponent(secret)}`,
+          guestLinkPath: `/guest#token=${encodeURIComponent(secret)}`,
         };
       }));
       for (const result of results) {
@@ -361,4 +587,17 @@ export function registerAwsGuestLookupRoutes(api: Hono<AppEnv>, deps: AwsGuestLo
     if (!saved) return errorResponse(context, 409, "LOOKUP_SETTINGS_CONFLICT", "Guest lookup settings changed while this update was being saved. Reload and retry.");
     return context.json({ settings });
   });
+
+  const resolvePublic = (context: Context<AppEnv>, token: unknown) => resolveGuestInvitation(context, token, deps, now);
+
+  api.post("/guest-lookup", async (context) => {
+    const body: unknown = await context.req.json().catch(() => null);
+    if (!isRecord(body) || !onlyKeys(body, ["lookupToken"])) return publicNotFound(context);
+    return resolvePublic(context, body.lookupToken);
+  });
+
+  api.get("/guest-lookup/:lookupToken", async (context) => {
+    return resolvePublic(context, context.req.param("lookupToken"));
+  });
+
 }

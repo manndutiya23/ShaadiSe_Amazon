@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shaadise.dev/schemas/guest-lookup-settings.schema.json",
+  "title": "GuestLookupSettings",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "showTableCompanions",
+    "version"
+  ],
+  "properties": {
+    "showTableCompanions": {
+      "type": "boolean"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedByCognitoSub": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

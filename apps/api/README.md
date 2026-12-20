@@ -98,7 +98,7 @@ The production AWS API mounts `src/routes/aws-guest-lookup.ts` with `src/aws/aws
 
 Each invitation uses a 256-bit random secret. Only its SHA-256 hash is stored in DynamoDB. A per-guest pointer enables atomic reissue and immediate revocation; secrets expire after 365 days by default. Public responses contain the guest's own name, table/seat, simplified venue map and approximate straight-line distance to the nearest entrance when available. Table companions are included only when the owner enables them. Private guest fields are never returned.
 
-The API Gateway configuration gives Cognito-free access only to the two exact lookup routes; all other application routes remain JWT-protected. Public lookup routes are throttled at 5 requests/second with burst 20. The QR should encode the returned `guestLinkPath` with the current web origin. Do not send invitation tokens to third-party QR services.
+The API Gateway configuration gives Cognito-free access only to the two exact lookup routes; all other application routes remain JWT-protected. Public lookup routes are throttled at 5 requests/second with burst 20. The QR should encode the returned `guestLinkPath` with the current web origin. The secret is carried in the URL fragment; the guest page should read it and immediately clear the fragment with `history.replaceState` before posting it to the API. Do not send invitation tokens to third-party QR services.
 
 ### AWS seating lifecycle
 
