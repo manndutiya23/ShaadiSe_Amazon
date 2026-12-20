@@ -238,7 +238,7 @@ test("export upload is verified in S3 before the manifest becomes downloadable",
 
   const download = await requestJson(app, "/events/" + EVENT_ID + "/exports/" + exportId, "GET");
   assert.equal(download.response.status, 200);
-  assert.match(download.body.download.url, /^https://downloads.example//);
+  assert.match(download.body.download.url, /^https:\/\/downloads\.example\//);
   assert.equal(download.body.download.expiresInSeconds, 300);
   assert.equal(getLastDownloadVersionId(), "s3-version-001");
 
