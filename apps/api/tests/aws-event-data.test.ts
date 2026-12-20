@@ -120,7 +120,7 @@ function createHarness() {
   records.set(key("EVENT#" + EVENT_ID, "MEMBER#" + COORDINATOR_SUB), {
     PK: "EVENT#" + EVENT_ID,
     SK: "MEMBER#" + COORDINATOR_SUB,
-    role: "coordinator",
+    role: "coordinator", status: "active",
   });
 
   return { app, records };

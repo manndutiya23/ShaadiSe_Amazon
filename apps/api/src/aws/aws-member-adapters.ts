@@ -18,7 +18,7 @@ function identity(attrs: Array<{ Name?: string; Value?: string }> | undefined, c
   const sub=attr(attrs,"sub"), email=attr(attrs,"email");
   if(!sub||!email)throw new Error("COGNITO_USER_ATTRIBUTES_INCOMPLETE");
   if(!enabled)throw new Error("COGNITO_USER_DISABLED");
-  if(attr(attrs,"email_verified")!=="true")throw new Error("COGNITO_EMAIL_NOT_VERIFIED");
+  if(!created && attr(attrs,"email_verified")!=="true")throw new Error("COGNITO_EMAIL_NOT_VERIFIED");
   return {sub,email:email.toLowerCase(),created};
 }
 export function createAwsMemberDependencies(): AwsMemberDependencies {
@@ -65,7 +65,7 @@ export function createAwsMemberDependencies(): AwsMemberDependencies {
     createOrGetCognitoUser:async(email)=>{
       if(!pool)throw new Error("COGNITO_USER_POOL_ID is not configured.");
       try {
-        const r=await cognito.send(new AdminCreateUserCommand({UserPoolId:pool,Username:email,DesiredDeliveryMediums:["EMAIL"],UserAttributes:[{Name:"email",Value:email},{Name:"email_verified",Value:"true"}]}));
+        const r=await cognito.send(new AdminCreateUserCommand({UserPoolId:pool,Username:email,DesiredDeliveryMediums:["EMAIL"],UserAttributes:[{Name:"email",Value:email}]}));
         return identity(r.User?.Attributes,true,r.User?.Enabled!==false);
       } catch(error) { if(!(error instanceof Error)||error.name!=="UsernameExistsException")throw error; }
       const existing=await cognito.send(new AdminGetUserCommand({UserPoolId:pool,Username:email}));

@@ -76,7 +76,7 @@ function setup() {
   });
   records.set(key("EVENT#" + EVENT_ID, "MEMBER#" + COORDINATOR_SUB), {
     PK: "EVENT#" + EVENT_ID, SK: "MEMBER#" + COORDINATOR_SUB, entityType: "MEMBERSHIP",
-    role: "coordinator",
+    role: "coordinator", status: "active",
   });
   for (const [id, fullName, status] of [
     [GUEST_A, "Aarav Sharma", "active"],
