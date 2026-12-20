@@ -87,8 +87,8 @@ Ownership is accountability for a testable deliverable. Keep changes in each per
 
 **Deliverables in dependency order**
 1. **Guest import and CRUD**
-   - Connect `GuestsPage` / `guestStore` to `GET/POST/PATCH/DELETE /events/{eventId}/guests`.
-   - Implement `POST /events/{eventId}/imports`, exact-header presigned S3 PUT, `GET /imports/{importId}` polling and visible row-level imported/skipped/error results.
+   - Connect `GuestsPage` / `guestStore` to `GET/POST /events/{eventId}/guests` and `PATCH/DELETE /events/{eventId}/guests/{guestId}`.
+   - Implement `POST /events/{eventId}/imports`, exact-header presigned S3 PUT, `GET /events/{eventId}/imports/{importId}` polling and visible row-level imported/skipped/error results.
    - Refresh guests from DynamoDB after completion and after a browser reload.
    - The AWS importer is append-oriented and guest deletion is a soft cancellation. Do not present mock-only “replace all” or “clear list” behavior as a live destructive operation unless it is deliberately mapped to safe, explicit server operations.
 
@@ -104,8 +104,8 @@ Ownership is accountability for a testable deliverable. Keep changes in each per
    - Ensure pending/rejected candidates are never sent as active optimizer constraints.
 
 4. **Persistent seating lifecycle**
-   - Load/create the draft with `GET/POST /seating/draft`.
-   - Persist moves, swaps, family moves and locks via `PATCH /seating/assignments` using revision ID and expected version.
+   - Load/create the draft with `GET/POST /events/{eventId}/seating/draft`.
+   - Persist moves, swaps, family moves and locks via `PATCH /events/{eventId}/seating/assignments` using revision ID and expected version.
    - Apply a completed optimizer proposal to the server draft; do not leave the only copy in React state/localStorage.
    - Connect validate, reopen, publish, revisions and rollback endpoints.
    - Reload the current draft/revision from AWS after refresh.
