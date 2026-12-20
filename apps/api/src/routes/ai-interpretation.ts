@@ -118,7 +118,10 @@ export function registerAiInterpretationRoutes(api: Hono<AppEnv>, dependencies: 
     }
 
     const body: unknown = await context.req.json().catch(() => null);
-    if (!isRecord(body) || Buffer.byteLength(JSON.stringify(body), "utf8") > MAX_BODY_BYTES) {
+    if (!isRecord(body)) {
+      return errorResponse(context, 400, "VALIDATION_ERROR", "Provide a valid JSON request body.");
+    }
+    if (Buffer.byteLength(JSON.stringify(body), "utf8") > MAX_BODY_BYTES) {
       return errorResponse(context, 413, "REQUEST_TOO_LARGE", "The AI interpretation context is too large. Reduce the guest list or conversation and retry.");
     }
 

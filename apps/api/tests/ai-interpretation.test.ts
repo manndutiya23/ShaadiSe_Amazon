@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createApp } from "../src/app.js";
-import { createGroqConstraintInterpreter, GroqAiError, type AiInterpretInput } from "../src/services/groq-constraint-interpreter.js";
+import { createGroqConstraintInterpreter, GroqAiError, type AiInterpretInput, type CandidateDraft } from "../src/services/groq-constraint-interpreter.js";
 import { registerAiInterpretationRoutes } from "../src/routes/ai-interpretation.js";
 
 const EVENT_ID = "20000000-0000-4000-8000-000000000201";
@@ -17,7 +17,7 @@ const request: AiInterpretInput = {
   },
 };
 
-const candidate = {
+const candidate: CandidateDraft = {
   constraint: {
     type: "near_entrance",
     subjectType: "guest",

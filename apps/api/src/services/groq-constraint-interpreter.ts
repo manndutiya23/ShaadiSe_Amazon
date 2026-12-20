@@ -55,7 +55,7 @@ const SYSTEM_PROMPT = [
   "If a name, family, venue place, or requested rule is ambiguous or cannot be resolved from context, do not guess. Explain the ambiguity and do not return an unsafe candidate.",
   "Return at most five useful candidates. Prefer one combined family/group constraint over duplicate constraints.",
   "Every candidate must include a concise interpretation, exact referenced entity IDs, and confidence between 0 and 1.",
-  "Do not include dietary details, accessibility notes, private notes, or unnecessary personal data.",
+  "The supplied context does not contain dietary preferences or accessibility needs. If the request requires identifying guests by those facts, ask for clarification instead of guessing. Do not include dietary details, accessibility notes, private notes, or unnecessary personal data.",
 ].join(" ");
 
 const RESPONSE_SCHEMA = {
