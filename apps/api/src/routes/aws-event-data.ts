@@ -543,7 +543,7 @@ export function registerAwsEventDataRoutes(
     }
 
     const timestamp = now().toISOString();
-    const guest: Guest = {
+    const guestCandidate: JsonRecord = {
       ...body,
       relationshipToGuests: body.relationshipToGuests ?? [],
       status: body.status ?? "active",
@@ -551,11 +551,12 @@ export function registerAwsEventDataRoutes(
       eventId,
       createdAt: timestamp,
       updatedAt: timestamp,
-    } as Guest;
+    };
 
-    if (!validateGuest(guest)) {
+    if (!validateGuest(guestCandidate)) {
       return errorResponse(context, 400, "VALIDATION_ERROR", "The guest does not match the canonical Guest schema.");
     }
+    const guest = guestCandidate;
     if (!(await checkGuestReferences(dependencies, eventId, guest))) {
       return errorResponse(context, 400, "INVALID_GUEST_REFERENCE", "Every related guest must already belong to this event.");
     }
