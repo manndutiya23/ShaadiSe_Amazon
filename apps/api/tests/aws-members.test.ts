@@ -10,6 +10,8 @@ const otherEnv={event:{requestContext:{authorizer:{jwt:{claims:{sub:"other-sub"}
 function setup(){
  const pk="EVENT#"+EVENT,rows=new Map<string,Record<string,unknown>>();
  rows.set(pk+"|META",{id:EVENT,ownerCognitoSub:OWNER,venueId:"30000000-0000-4000-8000-000000000701",name:"Test event",status:"active"});
+ // Mirrors the owner-event pointer written transactionally by the event adapter.
+ rows.set("USER#"+OWNER+"|EVENT#"+EVENT,{PK:"USER#"+OWNER,SK:"EVENT#"+EVENT,entityType:"USER_EVENT",cognitoSub:OWNER,eventId:EVENT,role:"owner",status:"active",membershipPK:pk,membershipSK:"META"});
  const invitations:string[]=[];
  const deps:AwsMemberDependencies={
   getItem:async<T>(PK,SK)=>(rows.get(PK+"|"+SK) as T|undefined)??null,
@@ -29,6 +31,21 @@ test("owner invites a Cognito account and stores active event membership",async(
  assert.equal(r.response.status,201);assert.equal(r.body.member.email,"coordinator@example.com");assert.equal(r.body.member.status,"active");assert.equal(r.body.invitationSent,true);
  assert.equal(invitations[0],"coordinator@example.com");
  const saved=rows.get("EVENT#"+EVENT+"|MEMBER#"+COORD);assert.equal(saved?.role,"coordinator");assert.equal(saved?.GSI1PK,"USER#"+COORD);assert.equal(saved?.GSI1SK,"EVENT#"+EVENT);const userIndex=rows.get("USER#"+COORD+"|EVENT#"+EVENT);assert.equal(userIndex?.membershipPK,"EVENT#"+EVENT);
+});
+test("owner discovers owned events from the server-side user index",async()=>{
+ const {app}=setup();
+ const mine=await req(app,"/me/events","GET",undefined,ownerEnv);
+ assert.equal(mine.body.events.length,1);
+ assert.equal(mine.body.events[0].eventId,EVENT);
+ assert.equal(mine.body.events[0].role,"owner");
+ assert.equal(mine.body.events[0].name,"Test event");
+ assert.equal(mine.body.hasMembershipHistory,false);
+});
+test("another signed-in user cannot discover an owner event",async()=>{
+ const {app}=setup();
+ const mine=await req(app,"/me/events","GET",undefined,otherEnv);
+ assert.equal(mine.body.events.length,0);
+ assert.equal(mine.body.hasMembershipHistory,false);
 });
 test("coordinator discovers the event and owner can list members",async()=>{
  const {app}=setup();await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coordinator@example.com"});
@@ -54,4 +71,26 @@ test("duplicate invitations are idempotent and revoked access can be restored",a
  await req(app,"/events/"+EVENT+"/members/"+first.body.member.id,"DELETE");
  const restored=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coord@example.com"});
  assert.equal(restored.body.reactivated,true);assert.equal(invitations.length,1);
+});
+
+
+test("an owner who also coordinates another event discovers both roles",async()=>{
+ const {app,rows}=setup();
+ const secondEvent="20000000-0000-4000-8000-000000000702";
+ const secondVenue="30000000-0000-4000-8000-000000000702";
+ const secondPk="EVENT#"+secondEvent;
+ rows.set(secondPk+"|META",{id:secondEvent,ownerCognitoSub:"another-owner-sub",venueId:secondVenue,name:"Coordinated event",status:"active"});
+ rows.set(secondPk+"|MEMBER#"+OWNER,{PK:secondPk,SK:"MEMBER#"+OWNER,cognitoSub:OWNER,role:"coordinator",status:"active"});
+ rows.set("USER#"+OWNER+"|EVENT#"+secondEvent,{PK:"USER#"+OWNER,SK:"EVENT#"+secondEvent,entityType:"USER_MEMBERSHIP",cognitoSub:OWNER,eventId:secondEvent,role:"coordinator",status:"active",membershipPK:secondPk,membershipSK:"MEMBER#"+OWNER});
+ const mine=await req(app,"/me/events","GET",undefined,ownerEnv);
+ assert.deepEqual(mine.body.events.map((event:{eventId:string;role:string})=>event.eventId+":"+event.role).sort(),[(EVENT+":owner"),(secondEvent+":coordinator")].sort());
+ assert.equal(mine.body.hasMembershipHistory,true);
+});
+
+test("a forged owner index cannot expose another user's event",async()=>{
+ const {app,rows}=setup();
+ rows.set("USER#other-sub|EVENT#"+EVENT,{PK:"USER#other-sub",SK:"EVENT#"+EVENT,entityType:"USER_EVENT",cognitoSub:"other-sub",eventId:EVENT,role:"owner",status:"active",membershipPK:"EVENT#"+EVENT,membershipSK:"META"});
+ const mine=await req(app,"/me/events","GET",undefined,otherEnv);
+ assert.equal(mine.body.events.length,0);
+ assert.equal(mine.body.hasMembershipHistory,false);
 });

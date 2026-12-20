@@ -249,6 +249,8 @@ export function registerAwsOptimizationRoutes(
       if (existing.venueId !== body.venueId) {
         return errorResponse(context, 409, "EVENT_VENUE_CONFLICT", "The event is already linked to a different venue.");
       }
+      // Idempotently ensure the owner can rediscover this event from /me/events.
+      await dependencies.store.putEvent(existing);
       return context.json(toPublicEvent(existing));
     }
 
