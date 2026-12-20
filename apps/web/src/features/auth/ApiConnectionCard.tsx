@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { AWS_CONFIG, useApiTarget } from "../../lib/apiTarget";
+import { AWS_CONFIG, AWS_ONLY, useApiTarget } from "../../lib/apiTarget";
 import { useApiHealth } from "../../hooks/useServiceHealth";
 
 /** Owner sign-in (Cognito) and the choice between the local API and the deployed AWS API. */
@@ -32,7 +32,7 @@ export function ApiConnectionCard() {
             {health.state === "checking" ? "Checking…" : health.state === "up" ? `Reachable · ${api.baseLabel}` : `Not reachable · ${health.detail}`}
           </p>
         </div>
-        <div className="segmented" role="radiogroup" aria-label="Which API runs the optimizer">
+        <div className="segmented" role="radiogroup" aria-label="Which API runs the optimizer" hidden={AWS_ONLY}>
           {(["local", "aws"] as const).map((m) => (
             <button key={m} type="button" role="radio" aria-checked={api.mode === m} className={api.mode === m ? "active" : ""} onClick={() => api.setMode(m)}>
               {m === "local" ? "Local" : "AWS"}

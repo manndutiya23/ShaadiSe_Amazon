@@ -111,7 +111,7 @@ function readJson<T>(key: string): T | null {
 const messageOf = (caught: unknown, fallback: string) => (caught instanceof Error ? caught.message : fallback);
 
 export function SeatingOptimizationProvider({ children }: { children: ReactNode }) {
-  const { venue } = useVenueStore();
+  const { venue, saveState: venueSaveState, savedOnServer: venueSaved, setFrozenReason } = useVenueStore();
   const { guests, state: guestState } = useGuestStore();
   const api = useApiTarget();
   const { event, source } = useEventContext();
@@ -249,10 +249,22 @@ export function SeatingOptimizationProvider({ children }: { children: ReactNode 
     void reload();
   }, [reload]);
 
+  // AWS mode: once a draft or published plan exists, the venue layout is frozen (demo decision;
+  // see services/optimizer/STALE_VENUE_GEOMETRY.md). Nothing is deleted or rearranged.
+  const hasSeating = draft !== null || publishedRevisionNumber !== null;
+  useEffect(() => {
+    if (!aws) { setFrozenReason(null); return; }
+    if (!apiLoaded) { setFrozenReason("Checking whether this event already has seating…"); return; }
+    setFrozenReason(hasSeating
+      ? "This event already has a seating plan, so its venue is locked. Changing tables or objects now could invalidate the saved seating. To use a different venue, create a new event and set up its venue before generating seating."
+      : null);
+  }, [aws, apiLoaded, hasSeating, setFrozenReason]);
+
   const generate = useCallback(async () => {
     if (!venue) { setError("Load a venue before generating seating."); setStatus("error"); return; }
     if (!guests.some((guest) => guest.status === "active")) { setError("Import at least one attending guest before generating seating."); setStatus("error"); return; }
     if (venue.tables.length === 0) { setError("Add at least one table to the venue before generating seating."); setStatus("error"); return; }
+    if (aws && (venueSaveState === "unsaved" || !venueSaved)) { setError("Save the venue layout first, so the optimizer uses the layout stored on the AWS API."); setStatus("error"); return; }
     if (aws && draftRef.current?.status === "publishing") { setError("This plan is being published. Wait for publication to finish, then try again."); setStatus("error"); return; }
     setError(null); setStatus("submitting");
     try {
@@ -284,7 +296,7 @@ export function SeatingOptimizationProvider({ children }: { children: ReactNode 
       setError(messageOf(caught, "The seating optimizer could not complete this run."));
       setStatus("error");
     }
-  }, [venue, guests, eventId, mode, constraints, result, inputHash, constraintsHash, api.mode, aws, send, putDraft]);
+  }, [venue, guests, eventId, mode, constraints, result, inputHash, constraintsHash, api.mode, aws, send, putDraft, venueSaveState, venueSaved]);
 
   const clearResult = useCallback(() => {
     if (aws) return; // The API draft is the plan; generating again replaces it.

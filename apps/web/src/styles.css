@@ -479,3 +479,15 @@ td > .badge-gold { margin-left: 8px; }
 .event-legacy p { flex-basis: 100%; margin: 0; }
 .event-meta { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; }
 .venue-missing { display: flex; flex-direction: column; gap: 10px; max-width: 640px; }
+
+/* Venue locked after seating exists (AWS mode): wrappers keep the 3-column grid. */
+.venue-side { display: contents; }
+.venue-side[inert] > * { opacity: 0.45; }
+.venue-frozen { margin: 10px 16px 0; }
+
+/* Elements hidden with the hidden attribute stay hidden even when a class sets display. */
+[hidden] { display: none !important; }
+
+.new-event-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.new-event-form input { width: 180px; }
+.notice-inline-error { color: var(--danger, #e08a8a); }

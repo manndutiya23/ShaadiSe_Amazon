@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { demoEvent } from "../mocks/demoVenue";
 import { useApiTarget } from "../lib/apiTarget";
 import { useEventContext } from "../lib/eventContext";
+import { NewEventButton } from "../features/events/NewEventButton";
 
 export const SECTIONS = [
   { id: "overview", label: "Overview", icon: "◈" },
@@ -65,6 +66,7 @@ export function AppShell({ active, onNavigate, children }: AppShellProps) {
                     Switch event ({events.events.length})
                   </button>
                 )}
+                {events.event.role === "owner" && <NewEventButton />}
               </p>
             )}
           </div>
@@ -72,7 +74,7 @@ export function AppShell({ active, onNavigate, children }: AppShellProps) {
             <span
               className="pill pill-muted"
               title={aws
-                ? "Synthetic data. Guests and venue are stored on the deployed AWS API for this event; seating runs through API Gateway, Step Functions and the optimizer Lambda. Seating rules and revisions are still kept in this browser."
+                ? "Synthetic data. Guests and venue are stored on the deployed AWS API for this event; seating runs through API Gateway, Step Functions and the optimizer Lambda. Seating rules, drafts and published revisions are saved on the API too."
                 : "Guest and venue data are synthetic and stored in this browser; seating is calculated by the local Node and Python services"}
             >
               Synthetic data · {api.mode === "aws" ? (api.signedInAs ? "AWS API, signed in" : "AWS API, not signed in") : "local services"}

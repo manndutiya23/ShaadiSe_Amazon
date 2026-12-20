@@ -63,7 +63,12 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const strings = (v: unknown, max = 20): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string" && s.trim().length > 0).map((s) => s.slice(0, 300)).slice(0, max) : []);
 
 /** The API accepts at most this many guests of context (apps/api/src/routes/ai-interpretation.ts). */
-export const MAX_CONTEXT_GUESTS = 150;
+/**
+ * Guests sent per AI request. The API accepts up to 150, but each guest costs about 45 tokens and the
+ * Groq free tier caps a request (prompt plus reserved answer) at about 8,000 tokens per minute, so a
+ * 150-guest request is refused as too large. 60 guests keeps the request near 4,000 tokens.
+ */
+export const MAX_CONTEXT_GUESTS = 60;
 
 const words = (text: string) => new Set(text.toLowerCase().normalize("NFKD").split(/[^a-z0-9]+/).filter((w) => w.length >= 3));
 const familyWords = (familyGroupId: string) => familyGroupId.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3 && w !== "family");

@@ -48,6 +48,8 @@ function fitView(venue: Venue, width: number, height: number): View {
 }
 
 interface NodeHandlers {
+  /** False when the layout is frozen: nodes can be selected but not dragged or resized. */
+  editable: boolean;
   onSelect: (kind: Kind, id: string) => void;
   onMove: (kind: Kind, id: string, position: Point, final: boolean) => void;
   onTransformed: (kind: Kind, id: string, node: Konva.Node) => void;
@@ -57,6 +59,7 @@ const VenueObjectNode = memo(function VenueObjectNode({
   object,
   selected,
   onSelect,
+  editable,
   onMove,
   onTransformed,
 }: { object: VenueObject; selected: boolean } & NodeHandlers) {
@@ -71,7 +74,7 @@ const VenueObjectNode = memo(function VenueObjectNode({
       x={object.position.x}
       y={object.position.y}
       rotation={object.rotationDegrees}
-      draggable
+      draggable={editable}
       onMouseDown={(e) => {
         e.cancelBubble = true;
         onSelect("object", object.id);
@@ -133,6 +136,7 @@ const VenueObjectNode = memo(function VenueObjectNode({
 const TableNode = memo(function TableNode({
   table,
   selected,
+  editable,
   onSelect,
   onMove,
   onTransformed,
@@ -146,7 +150,7 @@ const TableNode = memo(function TableNode({
       x={table.position.x}
       y={table.position.y}
       rotation={table.rotationDegrees}
-      draggable={!table.locked}
+      draggable={editable && !table.locked}
       onMouseDown={(e) => {
         e.cancelBubble = true;
         onSelect("table", table.id);
@@ -214,7 +218,8 @@ const TableNode = memo(function TableNode({
 });
 
 export function VenueEditor2D() {
-  const { venue, selection, dispatch } = useVenueStore();
+  const { venue, selection, dispatch, frozenReason } = useVenueStore();
+  const editable = frozenReason === null;
   const containerRef = useRef<HTMLDivElement>(null);
   const size = useElementSize(containerRef);
   const layerRef = useRef<Konva.Layer>(null);
@@ -372,6 +377,7 @@ export function VenueEditor2D() {
                 key={object.id}
                 object={object}
                 selected={selection?.id === object.id}
+                editable={editable}
                 onSelect={onSelect}
                 onMove={onMove}
                 onTransformed={onTransformed}
@@ -382,6 +388,7 @@ export function VenueEditor2D() {
                 key={table.id}
                 table={table}
                 selected={selection?.id === table.id}
+                editable={editable}
                 onSelect={onSelect}
                 onMove={onMove}
                 onTransformed={onTransformed}
@@ -389,6 +396,9 @@ export function VenueEditor2D() {
             ))}
             <Transformer
               ref={transformerRef}
+              visible={editable}
+              resizeEnabled={editable}
+              rotateEnabled={editable}
               rotationSnaps={ROTATION_SNAPS}
               rotationSnapTolerance={6}
               keepRatio={keepRatio}

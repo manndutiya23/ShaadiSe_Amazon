@@ -133,7 +133,7 @@ export function PublishPage({ onNavigate, onOpenLookup }: { onNavigate: (s: Sect
               <h3 className="section-title">Nothing published yet</h3>
             )}
           </section>
-          {isOwner ? <GuestInvitationManager /> : <p className="notice">You coordinate this event. Publishing and guest links are owner-only, so the owner issues them.</p>}
+          {isOwner ? <GuestInvitationManager key={published?.revision.id ?? "none"} /> : <p className="notice">You coordinate this event. Publishing and guest links are owner-only, so the owner issues them.</p>}
         </>
       ) : (
         <section className="panel publish-share">

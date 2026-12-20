@@ -144,11 +144,18 @@ export function GuestLookup({ onExit }: { onExit?: () => void }) {
   const [publicLoading, setPublicLoading] = useState(false);
 
   useEffect(() => {
+    // Runs on load and whenever a new invitation link is opened in the same tab (only the #hash changes),
+    // so a previous guest's seat is never left on screen.
+    let current = 0;
+    const lookUpFromHash = () => {
     const parsed = parsePublicToken(window.location.hash);
     if (!parsed.provided) return;
+    const request = ++current;
     // Keep the SPA route, but remove the bearer credential from the address bar.
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/find`);
     setTokenLookupStarted(true);
+    setPublicResult(null);
+    setPublicError(null);
     if (!parsed.token) {
       setPublicError("We couldn't find a published seat for this invitation. Check the link or ask the welcome desk.");
       return;
@@ -166,16 +173,21 @@ export function GuestLookup({ onExit }: { onExit?: () => void }) {
           credentials: "omit",
         });
         const payload = await response.json().catch(() => null) as PublicGuestLookup | { error?: { message?: string } } | null;
+        if (request !== current) return;
         if (!response.ok || !payload || "error" in payload) {
           throw new Error("We couldn't find a published seat for this invitation. Check the link or ask the welcome desk.");
         }
         setPublicResult(payload as PublicGuestLookup);
       } catch {
-        setPublicError("We couldn't find a published seat for this invitation. Check the link or ask the welcome desk.");
+        if (request === current) setPublicError("We couldn't find a published seat for this invitation. Check the link or ask the welcome desk.");
       } finally {
-        setPublicLoading(false);
+        if (request === current) setPublicLoading(false);
       }
     })();
+    };
+    lookUpFromHash();
+    window.addEventListener("hashchange", lookUpFromHash);
+    return () => { current += 1; window.removeEventListener("hashchange", lookUpFromHash); };
   }, []);
   const resultRef = useRef<HTMLElement>(null);
   // On a phone the result sits below the form: bring it into view after a successful lookup.

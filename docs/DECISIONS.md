@@ -29,7 +29,7 @@ Record material changes here with date, owner, context, consequences and verific
 | Files | S3 for uploads, exports, assets and large workflow snapshots | Mann |
 | Compute | AWS Lambda for Node API, optimizer, ingestion and discrete tasks | Mann |
 | Optimization workflow | Step Functions Standard orchestrates validation → optimizer → validation → proposal persistence | Mann |
-| AI | Bedrock proposes structured constraints; user previews/approves; deterministic optimizer assigns | Joint |
+| AI | An LLM proposes structured constraints; user previews/approves; deterministic optimizer assigns. Provider for the hackathon demo: Groq, called server-side from the Node Lambda (changed 2026-12-20 from Bedrock, see change record) | Joint |
 | Observability | CloudWatch | Mann |
 | Persistence boundary | Python optimizer returns a proposal only; Node-owned workflow logic validates and persists; Python has no DynamoDB write permission | Team |
 | Plan lifecycle | Published revisions immutable; edits and rollbacks create new revisions | Team |
@@ -63,6 +63,24 @@ A proposal to change a frozen baseline requires a decision record and review by 
 - Affected contracts/workstreams: web 3D renderer only (`apps/web/src/domain/geometry.ts`, `toWorld` / `toWorldRotationY`). Canonical geometry, JSON Schemas, API payloads and the optimizer are unchanged; the optimizer uses the 2D data only. Also confirmed by Laksh and Gandharva: `position` is the centre of a table or venue object and rotation turns the shape about that centre, as both the web app and `services/optimizer/app/solver/geometry.py` already assume.
 - Time/deployment/demo risk: none beyond this documentation update; no stored data changes.
 - Acceptance criteria / verification: in the web app's side-by-side view, a table dragged or rotated in 2D appears in the same place and turned the same way in 3D, and walking in from the entrance keeps the mandap on the left as in the plan (checked in a browser, PR #3). Gandharva reports running the demo venue through the optimizer: completed, 0 unassigned.
+
+### 2026-12-20 — AI constraint interpretation uses Groq for the demo, not Bedrock
+- Owner: Mann (API), Laksh (web). Decided by the team on 20 Dec 2026.
+- Context/problem: the AI rule assistant was built on Groq (`apps/api/src/services/groq-constraint-interpreter.ts`, model `openai/gpt-oss-20b`). The baseline named Amazon Bedrock. Migrating on the last day risked breaking a working, approval-gated feature.
+- Options considered: (1) migrate to Bedrock before the demo; (2) keep Groq and document it accurately.
+- Decision: option 2. Groq stays for the demo. The key lives only in the API Lambda environment, never in the browser or in Git. The approval boundary is unchanged: the AI proposes `pending_approval` rules, the user approves them, and the deterministic optimizer seats guests.
+- Alternatives rejected and why: a last-minute Bedrock migration had no time for testing.
+- Affected contracts/workstreams: none. Docs must not claim Bedrock powers the feature.
+- Time/deployment/demo risk: the Groq free tier caps one request at about 8,000 tokens per minute. The web app sends at most 60 guests of context per request (`MAX_CONTEXT_GUESTS`); 150 guests was refused by Groq.
+- Acceptance criteria / verification: on the deployed site (20 Dec 2026) Groq proposed two keep-together rules in about 1 s; they became active only after approval.
+
+### 2026-12-20 — Venue is locked once seating exists (demo approach to stale geometry)
+- Owner: Laksh (web). Requested by Mann; see `services/optimizer/STALE_VENUE_GEOMETRY.md`.
+- Context/problem: editing the venue after a draft or published plan exists makes the saved seating stale.
+- Decision: in AWS mode, once an event has a seating draft or a published plan, the web app disables all venue edits and saving and explains why. Nothing is deleted, overwritten or rearranged. A different venue means a new event (the header now has **New event**).
+- Alternatives rejected and why: a full stale-geometry lifecycle (re-validate or migrate assignments) is out of scope for the sprint.
+- Affected contracts/workstreams: web only; no API or contract change.
+- Acceptance criteria / verification: on the deployed site the demo event's venue shows "Venue locked", Save is disabled and adding a table has no effect; 2D and 3D still load.
 
 ## Change record template
 

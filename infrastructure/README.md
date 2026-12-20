@@ -7,6 +7,14 @@
 
 The HTTP API CORS policy uses the Terraform input `web_allowed_origins`. The default allows only the two local Vite origins. Before hosting the React app on a real domain, set this input to the exact deployed origin (for example `https://seating.example.com`) plus any required development origin. Do not use wildcard origins. This is required for both owner API calls and guest lookup from phones scanning QR invitations.
 
+The hosted web origin is added automatically: `hosting.tf` appends `https://main.<amplify default domain>` to the development origins (`local.web_origins`), and both the API Gateway CORS policy and the application bucket CORS rule use that list.
+
+### Web app hosting (Amplify)
+
+`hosting.tf` creates the Amplify app `shaadise-web` (manual deployment, no Git connection or repository token) and its `main` production branch. Live URL: `terraform output web_app_url` (https://main.d2vfurqsygpa77.amplifyapp.com, created 20 Dec 2026). Deploy the web app with `AWS_PROFILE=<profile> bash infrastructure/aws/deploy-web.sh`; it builds `apps/web` in AWS-only mode from Terraform outputs and uploads the ZIP. Single-page-app paths without a file extension are rewritten to `/index.html`.
+
+The 20 Dec 2026 apply was targeted (`-target=aws_apigatewayv2_api.http -target=aws_s3_bucket_cors_configuration.application -target=aws_amplify_branch.web_main`; 2 added, 2 changed, 0 destroyed) because a full plan needs the API ZIP in `dist/` and the live Lambda environment differs from Terraform. **Before the next full apply:** build the current API ZIP, and set `groq_api_key` in an untracked `terraform.tfvars`, or the plan will replace the live Groq key with an empty value.
+
 ### Generated seating exports
 
 Exports use the existing private application bucket; no new bucket is introduced. Browser-generated PDF/CSV files are uploaded through short-lived, checksum-bound presigned PUT URLs to `events/{eventId}/exports/{exportId}/`. The API Lambda role has narrowly scoped PutObject/PutObjectTagging and GetObject permissions only for that namespace. The API verifies uploads with HeadObject and records event-scoped manifests in DynamoDB. The bucket remains encrypted, versioned and blocked from public access. Objects tagged `shaadise-kind=generated-export` expire after 90 days; noncurrent versions expire after 90 days. Browser uploads use the existing exact-origin `web_allowed_origins` CORS allowlist.

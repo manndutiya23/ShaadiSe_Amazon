@@ -134,14 +134,14 @@ resource "aws_s3_bucket_policy" "application_tls" {
 
 
 # Browser uploads CSV files directly to S3 using short-lived, signed PUT URLs.
-# Restrict origins to local development until the production frontend origin is known.
+# Origins: local development plus the hosted web app (hosting.tf).
 resource "aws_s3_bucket_cors_configuration" "application" {
   bucket = aws_s3_bucket.application.id
 
   cors_rule {
     allowed_headers = ["*"]
     allowed_methods = ["PUT", "GET", "HEAD"]
-    allowed_origins = var.web_allowed_origins
+    allowed_origins = local.web_origins
     expose_headers  = ["ETag", "x-amz-version-id"]
     max_age_seconds = 3000
   }

@@ -154,7 +154,7 @@ resource "aws_apigatewayv2_api" "http" {
     allow_credentials = false
     allow_headers     = ["authorization", "content-type", "x-request-id", "idempotency-key"]
     allow_methods     = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
-    allow_origins     = var.web_allowed_origins
+    allow_origins     = local.web_origins
     max_age           = 300
   }
 
