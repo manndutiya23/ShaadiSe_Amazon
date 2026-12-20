@@ -1,7 +1,21 @@
 # Optimizer scale report (400-500 guests)
 
-Recorded 2026-12-20 on `main` `59ba29a`. All data is synthetic. **Local measurement only**: nothing here was run on AWS,
-and the Node-started 400-500 guest run is still pending.
+Recorded 2026-12-20 on `main` `59ba29a`. All data is synthetic. The tables below are **local measurements**; the
+Node-started 450-guest run on AWS is recorded in the next section.
+
+## Node-started 450-guest run on AWS
+
+Run `b3ea30ff-be48-4326-bd46-d3d830090941`, 2026-12-20 10:54 UTC, started by Laksh from the web app (their report: signed
+in with the test user, venue saved, 450 guests imported through S3, browser calls sent through a local proxy because of
+the CORS preflight problem). Read back from the AWS console, without changing anything:
+
+* Step Functions: `Succeeded`, 2.464 s.
+* Optimizer log: `outcome=completed durationMs=370.4 guests=450 tables=59 assigned=450 unassigned=0 violations=0`.
+* Execution output: 450 assignments for 450 different guests on 45 tables, at most 10 on a table (the demo tables used
+  hold 10), no violations, no locks, no chair IDs, `familiesTogether` 1.
+
+**Not done:** `find_problems` against this run's S3 snapshot (the snapshot was not opened), and the Lambda memory and
+billed-time line. This is one run, not a benchmark.
 
 ## Reproduce
 

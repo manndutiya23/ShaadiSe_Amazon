@@ -426,6 +426,8 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 - **Local end-to-end check** (2026-12-20): web client code from `feat/web-event-context`, Node app code with PR #22
   and the real handler, AWS replaced by memory: 450-guest import, optimize, locked re-optimize and seating draft passed.
   Details and limits in `SCALE_REPORT.md`.
+- **Node-started 450-guest AWS run** (2026-12-20, run `b3ea30ff`, started by Laksh): Step Functions succeeded and the
+  optimizer logged 450 assigned, 0 unassigned, 0 violations. Details and what was not checked in `SCALE_REPORT.md`.
 
 ## Assumptions made (not decided by the contract; confirm with Mann)
 
@@ -454,9 +456,8 @@ Only evidence-backed statements go here. Nothing here is deployed to AWS.
 
 ## Next
 
-1. Joint end-to-end run with Mann at 400-500 guests (Cognito, Node API, workflow, proposal); steps and expected counts
-   are in `SCALE_REPORT.md`.
-2. After that run: record the run ID, Step Functions and CloudWatch evidence.
+1. Check the 2026-12-20 AWS run's snapshot and result with `tools/verify_workflow.py --check`.
+2. Stale venue geometry: agree the draft lifecycle with Mann.
 
 ## Open questions (to Mann / Laksh)
 
