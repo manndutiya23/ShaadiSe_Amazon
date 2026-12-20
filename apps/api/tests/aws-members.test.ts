@@ -37,7 +37,7 @@ test("coordinator discovers the event and owner can list members",async()=>{
 });
 test("revocation removes event discovery and retains the inactive membership",async()=>{
  const {app,rows}=setup();await req(app,"/events/"+EVENT+"/members","POST",{email:"coordinator@example.com"});
- const revoked=await req(app,"/events/"+EVENT+"/members/"+COORD,"DELETE");assert.equal(revoked.body.member.status,"revoked");
+ const invited=await req(app,"/events/"+EVENT+"/members","POST",{email:"coordinator@example.com"}); const revoked=await req(app,"/events/"+EVENT+"/members/"+invited.body.member.id,"DELETE");assert.equal(revoked.body.member.status,"revoked");
  const mine=await req(app,"/me/events","GET",undefined,coordEnv);assert.equal(mine.body.events.length,0);
  assert.equal(rows.get("EVENT#"+EVENT+"|MEMBER#"+COORD)?.status,"revoked");
 });
@@ -51,7 +51,7 @@ test("duplicate invitations are idempotent and revoked access can be restored",a
  const first=await req(app,"/events/"+EVENT+"/members","POST",{email:"coord@example.com"});
  const dupe=await req(app,"/events/"+EVENT+"/members","POST",{email:"coord@example.com"});
  assert.equal(first.response.status,201);assert.equal(dupe.body.alreadyActive,true);
- await req(app,"/events/"+EVENT+"/members/"+COORD,"DELETE");
+ const invited=await req(app,"/events/"+EVENT+"/members","POST",{email:"coord@example.com"}); await req(app,"/events/"+EVENT+"/members/"+invited.body.member.id,"DELETE");
  const restored=await req(app,"/events/"+EVENT+"/members","POST",{email:"coord@example.com"});
  assert.equal(restored.body.reactivated,true);assert.equal(invitations.length,1);
 });

@@ -37,7 +37,7 @@ export function registerAwsMemberRoutes(api:Hono<AppEnv>,deps:AwsMemberDependenc
    if(!event||typeof event.id!=="string"||typeof event.venueId!=="string")continue;
    events.push({eventId:event.id,...(typeof event.name==="string"?{name:event.name}:{}),venueId:event.venueId,role:"coordinator"});
   }
-  events.sort((a,b)=>(a.name??a.eventId).localeCompare(b.name??b.eventId));return c.json({events});
+  events.sort((a,b)=>(a.name??a.eventId).localeCompare(b.name??b.eventId));return c.json({events,hasMembershipHistory:keys.length>0});
  });
  api.get("/events/:eventId/members",async(c)=>{
   const eventId=c.req.param("eventId");if(!isUuid(eventId))return fail(c,400,"VALIDATION_ERROR","The event ID must be a UUID.");
@@ -46,7 +46,7 @@ export function registerAwsMemberRoutes(api:Hono<AppEnv>,deps:AwsMemberDependenc
   const members=records.filter((v):v is Membership=>isRecord(v)&&v.entityType==="MEMBERSHIP"&&v.role==="coordinator"&&typeof v.cognitoSub==="string"&&typeof v.email==="string"&&(v.status==="active"||v.status==="revoked")&&typeof v.id==="string"&&typeof v.createdAt==="string"&&typeof v.updatedAt==="string").map(publicMember).sort((a,b)=>a.email.localeCompare(b.email));
   return c.json({members});
  });
- api.post("/events/:eventId/members",async(c)=>{
+ const inviteCoordinator = async (c: Context<AppEnv>) => {
   const eventId=c.req.param("eventId");if(!isUuid(eventId))return fail(c,400,"VALIDATION_ERROR","The event ID must be a UUID.");
   const auth=await requireOwner(c,eventId,deps);if(isResponse(auth))return auth;
   const body:unknown=await c.req.json().catch(()=>null);
@@ -75,14 +75,17 @@ export function registerAwsMemberRoutes(api:Hono<AppEnv>,deps:AwsMemberDependenc
   const saved=await deps.putMembership(member);
   if(!saved){const winner=await deps.getItem<Membership>("EVENT#"+eventId,"MEMBER#"+identity.sub);if(winner?.role==="coordinator"&&winner.status==="active")return c.json({member:publicMember(winner),invitationSent:false,alreadyActive:true});return fail(c,409,"MEMBERSHIP_EXISTS","This account already has a membership record. Refresh the team list.");}
   return c.json({member:publicMember(member),invitationSent:identity.created,existingCognitoAccount:!identity.created},201);
- });
- api.delete("/events/:eventId/members/:memberSub",async(c)=>{
-  const eventId=c.req.param("eventId"),sub=c.req.param("memberSub");
-  if(!isUuid(eventId)||!sub||sub.length>128)return fail(c,400,"VALIDATION_ERROR","Provide a valid event ID and coordinator account ID.");
+ };
+ api.post("/events/:eventId/coordinator-invitations", inviteCoordinator);
+ api.post("/events/:eventId/members", inviteCoordinator);
+ api.delete("/events/:eventId/members/:membershipId",async(c)=>{
+  const eventId=c.req.param("eventId"),membershipId=c.req.param("membershipId");
+  if(!isUuid(eventId)||!membershipId||membershipId.length>128)return fail(c,400,"VALIDATION_ERROR","Provide a valid event ID and membership ID.");
   const auth=await requireOwner(c,eventId,deps);if(isResponse(auth))return auth;
-  if(sub===auth.principal.sub)return fail(c,409,"OWNER_MEMBERSHIP_PROTECTED","The event owner cannot revoke their own access.");
-  const member=await deps.getItem<Membership>("EVENT#"+eventId,"MEMBER#"+sub);
-  if(!member||member.role!=="coordinator"||member.cognitoSub!==sub)return fail(c,404,"MEMBER_NOT_FOUND","The coordinator membership was not found.");
+  const records=await deps.queryEventMembers(eventId);
+  const member=records.find((value):value is Membership=>isRecord(value)&&value.id===membershipId&&value.role==="coordinator"&&typeof value.cognitoSub==="string");
+  if(!member)return fail(c,404,"MEMBER_NOT_FOUND","The coordinator membership was not found.");
+  if(member.cognitoSub===auth.principal.sub)return fail(c,409,"OWNER_MEMBERSHIP_PROTECTED","The event owner cannot revoke their own access.");
   if(member.status==="revoked")return c.json({member:publicMember(member),idempotent:true});
   if(member.status!=="active")return fail(c,409,"MEMBERSHIP_STATE_INVALID","The coordinator membership has an unsupported status.");
   const revoked:Membership={...member,status:"revoked",updatedAt:now()};
