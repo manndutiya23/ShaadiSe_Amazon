@@ -247,6 +247,9 @@ resource "aws_apigatewayv2_stage" "default" {
       responseBytes = "$context.responseLength"
     })
   }
+
+  # Route settings can only be applied after API Gateway knows the route key.
+  depends_on = [aws_apigatewayv2_route.guest_lookup_post]
 }
 
 resource "aws_lambda_permission" "api_gateway" {
