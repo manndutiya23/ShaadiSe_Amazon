@@ -14,8 +14,8 @@ function setup(){
  const deps:AwsMemberDependencies={
   getItem:async<T>(PK,SK)=>(rows.get(PK+"|"+SK) as T|undefined)??null,
   queryEventMembers:async()=>[...rows.values()].filter(v=>v.PK===pk&&typeof v.SK==="string"&&String(v.SK).startsWith("MEMBER#")),
-  queryUserMembershipKeys:async(sub)=>[...rows.values()].filter(v=>v.GSI1PK==="USER#"+sub).map(v=>({PK:String(v.PK),SK:String(v.SK)})),
-  putMembership:async(item,expected)=>{const key=String(item.PK)+"|"+String(item.SK),old=rows.get(key);if(expected===undefined?old!==undefined:old?.updatedAt!==expected)return false;rows.set(key,item);return true;},
+  queryUserMembershipKeys:async(sub)=>[...rows.values()].filter(v=>v.PK==="USER#"+sub&&typeof v.SK==="string"&&String(v.SK).startsWith("EVENT#")).map(v=>({PK:String(v.membershipPK),SK:String(v.membershipSK)})),
+  putMembership:async(item,expected)=>{const key=String(item.PK)+"|"+String(item.SK),old=rows.get(key);const userKey="USER#"+String(item.cognitoSub)+"|EVENT#"+String(item.eventId),userOld=rows.get(userKey);if(expected===undefined?(old!==undefined||userOld!==undefined):(old?.updatedAt!==expected||userOld?.updatedAt!==expected))return false;rows.set(key,item);rows.set(userKey,{PK:"USER#"+String(item.cognitoSub),SK:"EVENT#"+String(item.eventId),entityType:"USER_MEMBERSHIP",membershipPK:item.PK,membershipSK:item.SK,cognitoSub:item.cognitoSub,eventId:item.eventId,role:item.role,status:item.status,updatedAt:item.updatedAt});return true;},
   createOrGetCognitoUser:async(email)=>{invitations.push(email);return{sub:COORD,email,created:true};}
  };
  return{app:createApp(api=>registerAwsMemberRoutes(api,deps)),rows,invitations};
@@ -28,18 +28,18 @@ test("owner invites a Cognito account and stores active event membership",async(
  const {app,rows,invitations}=setup();const r=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:" Coordinator@Example.com "});
  assert.equal(r.response.status,201);assert.equal(r.body.member.email,"coordinator@example.com");assert.equal(r.body.member.status,"active");assert.equal(r.body.invitationSent,true);
  assert.equal(invitations[0],"coordinator@example.com");
- const saved=rows.get("EVENT#"+EVENT+"|MEMBER#"+COORD);assert.equal(saved?.role,"coordinator");assert.equal(saved?.GSI1PK,"USER#"+COORD);assert.equal(saved?.GSI1SK,"EVENT#"+EVENT);
+ const saved=rows.get("EVENT#"+EVENT+"|MEMBER#"+COORD);assert.equal(saved?.role,"coordinator");assert.equal(saved?.GSI1PK,"USER#"+COORD);assert.equal(saved?.GSI1SK,"EVENT#"+EVENT);const userIndex=rows.get("USER#"+COORD+"|EVENT#"+EVENT);assert.equal(userIndex?.membershipPK,"EVENT#"+EVENT);
 });
 test("coordinator discovers the event and owner can list members",async()=>{
  const {app}=setup();await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coordinator@example.com"});
- const mine=await req(app,"/me/events","GET",undefined,coordEnv);assert.equal(mine.body.events.length,1);assert.equal(mine.body.events[0].eventId,EVENT);
+ const mine=await req(app,"/me/events","GET",undefined,coordEnv);assert.equal(mine.body.events.length,1);assert.equal(mine.body.events[0].eventId,EVENT);assert.equal(mine.body.hasMembershipHistory,true);
  const members=await req(app,"/events/"+EVENT+"/members");assert.equal(members.body.members.length,1);
 });
 test("revocation removes event discovery and retains the inactive membership",async()=>{
  const {app,rows}=setup();
  const invited=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"coordinator@example.com"}); const revoked=await req(app,"/events/"+EVENT+"/members/"+invited.body.member.id,"DELETE");assert.equal(revoked.body.member.status,"revoked");
- const mine=await req(app,"/me/events","GET",undefined,coordEnv);assert.equal(mine.body.events.length,0);
- assert.equal(rows.get("EVENT#"+EVENT+"|MEMBER#"+COORD)?.status,"revoked");
+ const mine=await req(app,"/me/events","GET",undefined,coordEnv);assert.equal(mine.body.events.length,0);assert.equal(mine.body.hasMembershipHistory,true);
+ assert.equal(rows.get("EVENT#"+EVENT+"|MEMBER#"+COORD)?.status,"revoked");assert.equal(rows.get("USER#"+COORD+"|EVENT#"+EVENT)?.status,"revoked");
 });
 test("only the owner can manage coordinator membership",async()=>{
  const {app}=setup();const r=await req(app,"/events/"+EVENT+"/coordinator-invitations","POST",{email:"x@example.com"},otherEnv);
