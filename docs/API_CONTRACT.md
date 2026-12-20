@@ -43,7 +43,7 @@ Optimization start returns `202 Accepted` with an `optimizationRunId`, status an
 | GET | `/events/{eventId}/imports/{importId}` | Owner | Import status/errors |
 | GET/PUT | `/events/{eventId}/venue` | Owner/coordinator | Venue read/update |
 | GET/POST/PATCH | `/events/{eventId}/constraints[/{constraintId}]` | Owner/coordinator | Constraints |
-| POST | `/events/{eventId}/ai/interpret-constraint` | Owner/coordinator | Bedrock preview |
+| POST | `/events/{eventId}/ai/interpret-constraint` | Owner/coordinator | Groq-backed structured preview |
 | POST | `/events/{eventId}/optimizations` | Owner/coordinator | Start Step Functions |
 | GET | `/events/{eventId}/optimizations/{runId}` | Owner/coordinator | Status/result |
 | GET/POST | `/events/{eventId}/seating/draft` | Owner/coordinator | Read or create a draft from a completed optimizer proposal/current published snapshot |
@@ -157,3 +157,16 @@ The optimizer receives a versioned request conforming to `optimization-request.s
 ## Contract change protocol
 
 A material contract change requires review by Mann and affected consumers. Update schema, fixtures, TypeScript types/validators, Python validation/tests and docs together. Prefer additive changes during implementation; call out breaking changes explicitly.
+
+
+## AI constraint interpretation (Groq adapter)
+
+POST /events/{eventId}/ai/interpret-constraint accepts an instruction, up to 10 conversation turns, and minimal guest/venue-object context. The instruction is limited to 1,000 characters; context is limited to 150 guests, 100 venue objects and a 48 KiB JSON body. The AWS composition requires a verified Cognito owner/coordinator membership. The local composition is intended only for local development.
+
+The Node API calls Groq's OpenAI-compatible Chat Completions API using openai/gpt-oss-20b by default and strict JSON Schema output. The model returns at most five candidate rules with interpretation, ambiguity notes, referenced entity IDs and confidence. The API checks returned references against the supplied event context and omits candidates with unknown guest, family or venue-object references. The browser validates the candidates again against its current guest and venue state.
+
+The model receives guest ID, display name, family group ID, age group, optional VIP flag, venue-object ID/type/label, the instruction and recent conversation turns. Private notes, dietary preferences and accessibility details are not sent. Requests requiring those unavailable details should produce a clarification instead of a guess. Guest display names are still sent to the external Groq service; use demo data unless the event owner has approved that processing.
+
+This endpoint returns suggestions only. It does not write DynamoDB, approve rules, call the optimizer or publish seating. The current UI holds candidates for review; approved constraints remain in the existing browser-side store and are included as active constraints in the next optimizer request. DynamoDB-backed AI candidate/approval persistence remains a separate integration task because the current guest and venue editor services are still local.
+
+Configure GROQ_API_KEY only in the Node API process environment for local development. The AWS Lambda uses the Terraform variable groq_api_key and GROQ_MODEL_ID. The variable is marked sensitive and the existing S3 Terraform state backend encrypts state at rest, but the key remains in Terraform state and Lambda configuration. Do not commit the value or share state access broadly. Replace this temporary environment-variable approach with a dedicated secret store before production deployment. Provider rate limits map to HTTP 429; provider/configuration failures return sanitized 502/503 errors.
