@@ -26,18 +26,32 @@ function emailValue(v:unknown):string|null{if(typeof v!=="string")return null;co
 export function registerAwsMemberRoutes(api:Hono<AppEnv>,deps:AwsMemberDependencies):void{
  const now=()=>new Date().toISOString();
  api.get("/me/events",async(c)=>{
-  const user=principal(c);if(!user)return fail(c,401,"UNAUTHENTICATED","Sign in before listing your event memberships.");
+  const user=principal(c);if(!user)return fail(c,401,"UNAUTHENTICATED","Sign in before listing your events.");
   const keys=await deps.queryUserMembershipKeys(user.sub);
-  const events:Array<{eventId:string;name?:string;venueId:string;role:"coordinator"}>=[];
+  const events:Array<{eventId:string;name?:string;venueId:string;role:"owner"|"coordinator"}>=[];
+  let hasMembershipHistory=false;
   for(const key of keys){
-   if(!key.PK.startsWith("EVENT#")||!key.SK.startsWith("MEMBER#"))continue;
-   const member=await deps.getItem<Json>(key.PK,key.SK);
-   if(member?.cognitoSub!==user.sub||member.role!=="coordinator"||member.status!=="active")continue;
+   if(!key.PK.startsWith("EVENT#")||key.SK!=="META"&& !key.SK.startsWith("MEMBER#"))continue;
+   const record=await deps.getItem<Json>(key.PK,key.SK);
+   if(!record)continue;
+   // Owner references point directly to EVENT#... / META. Trust the event's owner claim,
+   // not the user-index row, before returning it to the caller.
+   if(typeof record.ownerCognitoSub==="string"){
+    if(record.ownerCognitoSub!==user.sub||typeof record.id!=="string"||typeof record.venueId!=="string")continue;
+    events.push({eventId:record.id,...(typeof record.name==="string"?{name:record.name}:{}),venueId:record.venueId,role:"owner"});
+    continue;
+   }
+   // Coordinator references point to the event-scoped MEMBER row. Keep the history
+   // marker true even after revocation so a revoked coordinator is not treated as a new owner.
+   if(record.cognitoSub!==user.sub||record.role!=="coordinator")continue;
+   hasMembershipHistory=true;
+   if(record.status!=="active")continue;
    const event=await deps.getItem<Json>(key.PK,"META");
    if(!event||typeof event.id!=="string"||typeof event.venueId!=="string")continue;
    events.push({eventId:event.id,...(typeof event.name==="string"?{name:event.name}:{}),venueId:event.venueId,role:"coordinator"});
   }
-  events.sort((a,b)=>(a.name??a.eventId).localeCompare(b.name??b.eventId));return c.json({events,hasMembershipHistory:keys.length>0});
+  events.sort((a,b)=>(a.name??a.eventId).localeCompare(b.name??b.eventId)||a.role.localeCompare(b.role));
+  return c.json({events,hasMembershipHistory});
  });
  api.get("/events/:eventId/members",async(c)=>{
   const eventId=c.req.param("eventId");if(!isUuid(eventId))return fail(c,400,"VALIDATION_ERROR","The event ID must be a UUID.");
