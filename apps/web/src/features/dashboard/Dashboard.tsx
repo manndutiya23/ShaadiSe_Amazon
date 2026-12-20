@@ -12,7 +12,7 @@ type StepStatus = "ready" | "next" | "later";
 
 export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => void }) {
   const { venue } = useVenueStore();
-  const { guests } = useGuestStore();
+  const { guests, serviceMode: guestMode } = useGuestStore();
   const optimizer = useSeatingOptimization();
   const { published } = useRevisions();
   const target = useApiTarget();
@@ -93,7 +93,7 @@ export function Dashboard({ onNavigate }: { onNavigate: (section: SectionId) => 
           <p className="muted">
             {guests.length === 0
               ? "Upload a guest CSV on the Guests page."
-              : `${new Set(guests.map((g) => g.familyGroupId)).size} family groups · stored in this browser (mock, no API yet)`}
+              : `${new Set(guests.map((g) => g.familyGroupId)).size} family groups · ${guestMode === "mock" ? "stored in this browser (mock, no API yet)" : "stored on the AWS API for this event"}`}
           </p>
         </article>
         <article className="stat-card">

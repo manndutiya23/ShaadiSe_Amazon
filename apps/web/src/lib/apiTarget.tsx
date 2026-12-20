@@ -18,6 +18,9 @@ export const AWS_CONFIG = {
   } satisfies CognitoConfig,
 };
 
+/** Hosted builds (Amplify) set VITE_AWS_ONLY=true: there is no local API there, so AWS mode is fixed. */
+export const AWS_ONLY = (env.VITE_AWS_ONLY as string | undefined) === "true";
+
 export type ApiMode = "local" | "aws";
 
 interface ApiTarget {
@@ -53,7 +56,7 @@ function readTokens(): Tokens | null {
 }
 
 export function ApiTargetProvider({ children }: { children: ReactNode }) {
-  const [mode, setModeState] = useState<ApiMode>(() => (localStorage.getItem(MODE_KEY) === "aws" ? "aws" : "local"));
+  const [mode, setModeState] = useState<ApiMode>(() => (AWS_ONLY || localStorage.getItem(MODE_KEY) === "aws" ? "aws" : "local"));
   const [tokens, setTokens] = useState<Tokens | null>(readTokens);
   const [challenge, setChallenge] = useState<{ username: string; session: string } | null>(null);
   const config = AWS_CONFIG.cognito;
@@ -65,6 +68,7 @@ export function ApiTargetProvider({ children }: { children: ReactNode }) {
   }, [tokens]);
 
   const setMode = useCallback((next: ApiMode) => {
+    if (AWS_ONLY) return;
     localStorage.setItem(MODE_KEY, next);
     setModeState(next);
   }, []);

@@ -196,7 +196,14 @@ interface VenueStore extends State {
   /** AWS event without a saved venue: pick a template with startVenue. */
   missing: boolean;
   startVenue: (templateId: string) => void;
+  /** AWS mode: why the layout cannot be changed (a seating draft or published plan exists), or null. */
+  frozenReason: string | null;
+  /** Set by the seating store; see VenueFreezeSync. */
+  setFrozenReason: (reason: string | null) => void;
 }
+
+/** Actions that only load, select or report state; everything else changes the layout. */
+const READ_ONLY_ACTIONS = new Set<Action["type"]>(["loaded", "reset", "missing", "select", "saving", "saved", "failed"]);
 
 const VenueContext = createContext<VenueStore | null>(null);
 
@@ -241,10 +248,17 @@ export function VenueProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aws, eventId, venueId]);
 
+  // Changing the venue after seating exists would make the saved draft or published plan stale
+  // (the API then rejects optimization and publication), so the layout is frozen instead.
+  const [frozenReason, setFrozenReason] = useState<string | null>(null);
+  const frozenRef = useRef<string | null>(null);
+  frozenRef.current = frozenReason;
+
   // A template swapped in on an AWS event keeps the event's venue identity, so the optimizer and API agree.
   const identity = useRef({ aws, eventId, venueId, serverVersion });
   identity.current = { aws, eventId, venueId, serverVersion };
   const dispatch = useCallback((action: Action) => {
+    if (frozenRef.current && !READ_ONLY_ACTIONS.has(action.type)) return;
     const { aws: isAws, eventId: id, venueId: vid, serverVersion: version } = identity.current;
     if (isAws && id && action.type === "replace") {
       rawDispatch({ ...action, venue: { ...action.venue, id: vid, eventId: id, geometryVersion: version ?? 1 } });
@@ -275,6 +289,10 @@ export function VenueProvider({ children }: { children: ReactNode }) {
 
   const save = useCallback(async () => {
     if (!state.venue || state.saveState === "saving") return;
+    if (frozenRef.current) {
+      rawDispatch({ type: "failed", error: frozenRef.current });
+      return;
+    }
     rawDispatch({ type: "saving" });
     try {
       if (aws) {
@@ -291,8 +309,11 @@ export function VenueProvider({ children }: { children: ReactNode }) {
   }, [state.venue, state.saveState, aws, eventId, venueId, serverVersion, api.request]);
 
   const value = useMemo(
-    () => ({ ...state, dispatch, save, serviceMode: aws ? ("live" as const) : venueService.mode, savedOnServer: !aws || serverVersion !== null, missing, startVenue }),
-    [state, dispatch, save, aws, serverVersion, missing, startVenue],
+    () => ({
+      ...state, dispatch, save, serviceMode: aws ? ("live" as const) : venueService.mode, savedOnServer: !aws || serverVersion !== null, missing, startVenue,
+      frozenReason: aws ? frozenReason : null, setFrozenReason,
+    }),
+    [state, dispatch, save, aws, serverVersion, missing, startVenue, frozenReason],
   );
   return <VenueContext.Provider value={value}>{children}</VenueContext.Provider>;
 }

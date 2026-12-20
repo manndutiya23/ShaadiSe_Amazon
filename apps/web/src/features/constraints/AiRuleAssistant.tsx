@@ -38,7 +38,7 @@ export function AiRuleAssistant({
     try {
       const request = buildInterpretRequest(text, conversation, guests, venue);
       const attending = guests.filter((g) => g.status === "active").length;
-      setContextNote(request.context.guests.length < attending ? `Sent the ${request.context.guests.length} of ${attending} guests most relevant to your words (the API accepts up to ${MAX_CONTEXT_GUESTS}). Name a family or group if the AI misses someone.` : null);
+      setContextNote(request.context.guests.length < attending ? `Sent the ${request.context.guests.length} of ${attending} guests most relevant to your words (at most ${MAX_CONTEXT_GUESTS} per request). Name a family or group if the AI misses someone.` : null);
       const answer = await interpretInstruction(api.request, eventId, request, { eventId, guests, venue });
       const reply = answer.clarification ?? (answer.candidates.map((c) => c.interpretation).join(" ") || "No rule found in that instruction.");
       setConversation((turns) => [...turns, { role: "user" as const, text }, { role: "assistant" as const, text: reply }].slice(-10));

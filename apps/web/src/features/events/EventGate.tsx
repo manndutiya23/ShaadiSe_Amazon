@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useEventContext } from "../../lib/eventContext";
 import { demoEvent } from "../../mocks/demoVenue";
 import { ApiConnectionCard } from "../auth/ApiConnectionCard";
+import { AWS_ONLY } from "../../lib/apiTarget";
 
 /**
  * Shown in AWS mode until one event is resolved. No event-scoped store mounts behind it,
@@ -40,7 +41,7 @@ export function EventGate() {
         <section className="panel">
           <p className="eyebrow">AWS event</p>
           <h2>Sign in to open your wedding</h2>
-          <p className="muted">In AWS mode guests, venue and seating belong to an event on the deployed API. Sign in below, or switch back to Local to use the browser demo.</p>
+          <p className="muted">In AWS mode guests, venue and seating belong to an event on the deployed API. Sign in below{AWS_ONLY ? "." : ", or switch back to Local to use the browser demo."}</p>
         </section>
       )}
 

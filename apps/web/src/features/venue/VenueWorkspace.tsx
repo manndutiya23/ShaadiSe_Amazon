@@ -16,7 +16,8 @@ function isTyping(target: EventTarget | null) {
 }
 
 export function VenueWorkspace() {
-  const { venue, saveState, save, dispatch, error, serviceMode, savedOnServer, missing, startVenue } = useVenueStore();
+  const { venue, saveState, save, dispatch, error, serviceMode, savedOnServer, missing, startVenue, frozenReason } = useVenueStore();
+  const frozen = frozenReason !== null;
   const [view, setView] = useState<ViewMode>("split");
   const [templateId, setTemplateId] = useState("");
 
@@ -89,7 +90,7 @@ export function VenueWorkspace() {
           </span>
         </div>
 
-        <div className="toolbar-group">
+        <div className="toolbar-group" hidden={frozen}>
           <select aria-label="Venue template" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
             <option value="">Start from a template…</option>
             {VENUE_TEMPLATES.map((t) => (
@@ -125,7 +126,7 @@ export function VenueWorkspace() {
           <button
             type="button"
             className="btn btn-primary"
-            disabled={saveState === "saved" || saveState === "saving"}
+            disabled={frozen || saveState === "saved" || saveState === "saving"}
             onClick={() => void save()}
           >
             {saveLabel}
@@ -133,8 +134,13 @@ export function VenueWorkspace() {
         </div>
       </div>
 
+      {frozen && (
+        <p className="notice notice-warning venue-frozen" role="status">
+          <strong>Venue locked.</strong> {frozenReason} You can still look around in 2D and 3D.
+        </p>
+      )}
       <div className="venue-body" inert={isSaving}>
-        <ObjectPalette />
+        <div className="venue-side" inert={frozen}><ObjectPalette /></div>
         <div className={`venue-views view-${view}`}>
           {view !== "3d" && <VenueEditor2D />}
           {view !== "2d" && (
@@ -143,7 +149,7 @@ export function VenueWorkspace() {
             </Suspense>
           )}
         </div>
-        <PropertiesPanel />
+        <div className="venue-side" inert={frozen}><PropertiesPanel /></div>
       </div>
     </div>
   );

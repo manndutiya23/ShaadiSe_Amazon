@@ -113,10 +113,10 @@ The local Node server mounts the C3 optimization endpoints and calls FastAPI at 
 
 ## Current implementation boundary
 
-- **Web:** app shell, dashboard, venue workspace, 2D editor, 3D scene, synthetic guest CSV import and figurines exist. The C3 seating planner is wired to the local optimizer and shows assignments, unseated guests, violations and explanations. Custom constraint editing, manual assignment review/editing, publication, guest lookup and exports are not complete.
+- **Web:** app shell, dashboard, venue workspace, 2D editor, 3D scene, synthetic guest CSV import and figurines exist. The seating planner runs on the local optimizer or, in AWS mode, on the deployed workflow, and supports seating rules (with AI proposals), manual moves/swaps/locks, review, publication, revisions and rollback, guest invitations and exports.
 - **Node API:** health/error handling and a C3 local optimizer adapter exist. The adapter is mounted by `src/local-app.ts`; its run store is in memory and is intentionally not part of the Lambda app. API tests are committed but must be executed locally.
 - **Python optimizer:** deterministic optimizer and Lambda handler are implemented. Its progress log records 237 passing Python tests and an actual optimizer Lambda invocation in `ap-south-1`. This is separate from Node/Step Functions integration.
-- **Not yet integrated on AWS:** API Gateway → Node Lambda, Step Functions orchestration, DynamoDB application persistence, S3 ingestion/exports, Cognito and Bedrock.
+- **Deployed on AWS (verified 20 Dec 2026):** the web app on Amplify (https://main.d2vfurqsygpa77.amplifyapp.com) → Cognito → API Gateway → Node Lambda → DynamoDB, S3 CSV ingestion and exports, Step Functions → Python optimizer Lambda, guest invitation lookup. AI rule interpretation uses Groq from the Node Lambda, not Bedrock. See `docs/PROTOTYPE_STATUS.md` and `docs/DEMO_SCRIPT.md`.
 
 Do not claim a local route is an AWS-backed path or describe a component as integrated until its end-to-end evidence exists.
 
