@@ -52,7 +52,7 @@ if (mode === "build") {
     process.exit(1);
   }
   const venue = buildDemoVenue();
-  const request = buildOptimizationRequest({ eventId: DEMO_EVENT_ID, venue, guests, mode: "mixed", existingAssignments: [] });
+  const request = buildOptimizationRequest({ eventId: DEMO_EVENT_ID, venue, guests, mode: "mixed", constraints: [], existingAssignments: [] });
   writeFileSync(second, JSON.stringify(request));
   const seats = venue.tables.reduce((total, table) => total + table.capacity, 0);
   console.log(
